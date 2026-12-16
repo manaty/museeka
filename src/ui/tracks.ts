@@ -27,7 +27,7 @@ const TRACKS: Record<string, Record<Locale, TrackInfo>> = {
   }
 };
 
-export function trackInfo(path: Path3D): TrackInfo {
+export function trackInfo(path: Pick<Path3D, "id" | "name">): TrackInfo {
   return TRACKS[path.id]?.[locale] ?? { title: path.name, composer: "" };
 }
 

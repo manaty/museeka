@@ -9,10 +9,10 @@ import { clusterSpatialEvents, toSpatialScore } from "../../src/generation/clust
 import { parseMidiArrayBuffer } from "../../src/music/midi";
 import { velocityToGain } from "../../src/music/velocity";
 
-describe("generation pipeline", { timeout: 60_000 }, () => {
+describe("generation pipeline", () => {
   it("generates deterministic valid scenes", () => {
-    const first = generateSceneFromScores(demoScores, 12345);
-    const second = generateSceneFromScores(demoScores, 12345);
+    const first = generateSceneFromScores(demoScores);
+    const second = generateSceneFromScores(demoScores);
 
     expect(first.scene).toEqual(second.scene);
     expect(parseIslandScene(first.scene).paths).toHaveLength(5);
@@ -20,7 +20,7 @@ describe("generation pipeline", { timeout: 60_000 }, () => {
   });
 
   it("does not start the public melody path with foreign continuous drones active", () => {
-    const { scene } = generateSceneFromScores(demoScores, 12345);
+    const { scene } = generateSceneFromScores(demoScores);
     const path = scene.paths[0];
     const player = samplePathState(path, 0, 0);
     const activeContinuous = computeEncounters(player, scene.soundObjects)

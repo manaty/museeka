@@ -58,14 +58,6 @@
   opacity: 0.75;
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
 /* ── Welcome ─────────────────────────────────────────────────────────── */
 
 .welcome {
@@ -547,13 +539,33 @@
 
 .finale {
   position: absolute;
-  inset: auto 0 0;
-  display: grid;
-  justify-items: center;
-  padding: 120px var(--edge) max(34px, 5vh);
-  background: linear-gradient(0deg, rgba(5, 9, 30, 0.82), transparent);
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* The title hangs in the sky, so nothing covers the song drawn below. */
+  padding: 17vh var(--edge) max(34px, 5vh);
+  background: linear-gradient(0deg, rgba(5, 9, 30, 0.7), transparent 26%);
   text-align: center;
+  text-shadow: 0 1px 14px rgba(5, 9, 30, 0.75);
   animation: rise 1800ms ease 2200ms both;
+  pointer-events: none;
+}
+
+@media (max-aspect-ratio: 1) {
+  .finale {
+    padding-top: 22vh;
+  }
+}
+
+@media (max-height: 480px) {
+  .finale {
+    padding: 14vh var(--edge) 12px;
+  }
+
+  .finale-kicker {
+    display: none;
+  }
 }
 
 .finale p {
@@ -568,7 +580,7 @@
 .finale h2 {
   margin: 4px 0 8px;
   font-family: var(--display);
-  font-size: clamp(38px, 6vw, 78px);
+  font-size: clamp(34px, min(6vw, 10vh), 78px);
   font-weight: 400;
   line-height: 1.08;
   text-wrap: balance;
@@ -584,7 +596,9 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
-  margin-top: 24px;
+  margin-top: auto;
+  text-shadow: none;
+  pointer-events: auto;
 }
 
 .demo .finale-actions button {
@@ -667,4 +681,26 @@
   .sung span {
     animation: none;
   }
+}
+
+/* Someone watching their own island can go back to working on it. */
+.to-studio {
+  position: absolute;
+  top: max(18px, env(safe-area-inset-top));
+  left: var(--edge);
+  z-index: 2;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(11, 18, 48, 0.5);
+  color: var(--ink);
+  text-decoration: none;
+  transition: opacity 400ms ease;
+}
+
+.to-studio:hover {
+  background: var(--panel);
+}
+
+.demo.idle .to-studio {
+  opacity: 0;
 }

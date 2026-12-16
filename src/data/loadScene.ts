@@ -1,4 +1,5 @@
 import type { IslandScene } from "../core/types";
+import { readKeptIsland } from "./keptIsland";
 import { parseIslandScene } from "./schema";
 
 export async function loadScene(url = `${import.meta.env.BASE_URL}data/museeka_demo_scene.json`): Promise<IslandScene> {
@@ -11,4 +12,16 @@ export async function loadScene(url = `${import.meta.env.BASE_URL}data/museeka_d
   }
 
   return parseIslandScene(await response.json());
+}
+
+/** The island made in this browser's Studio, if there is one that still opens. */
+export function loadOwnIsland(): IslandScene | null {
+  const data = readKeptIsland();
+  if (!data) return null;
+  try {
+    return parseIslandScene(data);
+  } catch (caught) {
+    console.error(caught);
+    return null;
+  }
 }

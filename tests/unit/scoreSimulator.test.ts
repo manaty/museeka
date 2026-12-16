@@ -1,71 +1,116 @@
 import { describe, expect, it } from "vitest";
-import { demoScores } from "../../src/generation/demoScores";
-import { spatialFold } from "../../src/generation/spatialFold";
-import { simulateParcours } from "../../src/generation/scoreSimulator";
 import { buildExpectedNotes, compareProduced } from "../../src/generation/scoreCompare";
-import type { IslandScene } from "../../src/core/types";
+import { simulateParcours, type ProducedNote } from "../../src/generation/scoreSimulator";
+import type { AudioGenerator, MusicScore, Path3D, SoundObject, Terrain, Trigger, Vec3 } from "../../src/core/types";
 
-const TERRAIN: IslandScene["terrain"] = { type: "simple_island", radius: 64, heightScale: 10, seed: 12345 };
+const TERRAIN: Terrain = { type: "simple_island", radius: 64, heightScale: 10, seed: 1 };
+const HIGH = 60;
+
+/** A straight line along x at 10 m/s, well above the hills. */
+const path: Path3D = {
+  id: "line",
+  name: "Line",
+  duration: 8,
+  mode: "flying",
+  speedScale: 1,
+  constraints: { maxSpeed: 26, maxAcceleration: 260, maxCurvature: 4, minGroundClearance: 1, maxGroundClearance: 90 },
+  interpolation: "hermite",
+  points: [
+    { t: 0, p: [-40, HIGH, 0], v: [10, 0, 0] },
+    { t: 8, p: [40, HIGH, 0], v: [10, 0, 0] }
+  ]
+};
+
+function stone(position: Vec3, audio: AudioGenerator, trigger: Partial<Trigger> = {}): SoundObject {
+  return {
+    id: `stone_${position.join("_")}`,
+    kind: "stone",
+    transform: { position, rotation: [0, 0, 0], scale: [1, 1, 1] },
+    field: { shape: "sphere", params: { radius: 3 }, falloff: { distance: { type: "linear" } } },
+    trigger: { mode: "peak", threshold: 0.4, cooldown: 0.3, retrigger: true, ...trigger },
+    audio,
+    mappings: [],
+    visual: { model: "rock", color: "#ffffff" }
+  };
+}
+
+const note: AudioGenerator = { generator: "note", instrument: "piano", baseNote: "A4", duration: 1, velocity: 0.8 };
 
 describe("score simulator", () => {
-  it("emits at least one produced note for a melodic score", () => {
-    const ode = demoScores.find((score) => score.id === "path_01_ode_to_joy");
-    expect(ode).toBeDefined();
-    if (!ode) return;
-    const { path, objects } = spatialFold(ode, TERRAIN);
-    const result = simulateParcours(path, objects);
-    expect(result.produced.length).toBeGreaterThan(0);
-    expect(result.produced.every((note) => note.time >= 0 && note.time <= path.duration + 0.05)).toBe(true);
+  it("hears a stone once, as the firefly goes through it", () => {
+    const { produced } = simulateParcours(path, [stone([0, HIGH, 0], note)], TERRAIN);
+    expect(produced).toHaveLength(1);
+    expect(produced[0]).toMatchObject({ midi: 69, noteName: "A4", instrument: "piano", kind: "note" });
+    expect(Math.abs(produced[0].time - 4)).toBeLessThanOrEqual(0.041);
   });
 
-  it("produces drone-on and drone-off events for a continuous drone", () => {
-    const canon = demoScores.find((score) => score.id === "path_02_pachelbel");
-    expect(canon).toBeDefined();
-    if (!canon) return;
-    const { path, objects } = spatialFold(canon, TERRAIN);
-    const result = simulateParcours(path, objects);
-    const droneEvents = result.produced.filter((note) => note.kind === "drone-on" || note.kind === "drone-off");
-    expect(droneEvents.length).toBeGreaterThanOrEqual(2);
+  it("stays silent for a stone it only brushes", () => {
+    expect(simulateParcours(path, [stone([0, HIGH, 1.6], note)], TERRAIN).produced).toHaveLength(0);
+  });
+
+  it("plays a phrase in its own rhythm", () => {
+    const phrase: AudioGenerator = { generator: "phrase", instrument: "piano", notes: [{ dt: 0, note: "C4", duration: 0.3 }, { dt: 0.35, note: "E4", duration: 0.3 }, { dt: 0.5, note: "G4", duration: 0.3 }] };
+    const { produced } = simulateParcours(path, [stone([0, HIGH, 0], phrase)], TERRAIN);
+    expect(produced.map(({ midi }) => midi)).toEqual([60, 64, 67]);
+    expect(produced[1].time - produced[0].time).toBeCloseTo(0.35, 6);
+    expect(produced[2].time - produced[0].time).toBeCloseTo(0.5, 6);
+  });
+
+  it("holds a drone for as long as the firefly is inside", () => {
+    const drone: AudioGenerator = { generator: "drone", instrument: "warm_pad", notes: ["D3"], continuous: true };
+    const { produced } = simulateParcours(path, [stone([0, HIGH, 0], drone, { mode: "continuous", threshold: 0.2 })], TERRAIN);
+    expect(produced.map(({ kind }) => kind)).toEqual(["drone-on", "drone-off"]);
+    expect(produced[1].time).toBeGreaterThan(produced[0].time);
+  });
+
+  it("hears what live playback hears: never under the ground", () => {
+    const buried: Path3D = { ...path, points: path.points.map((point) => ({ ...point, p: [point.p[0], -20, 0] })) };
+    expect(simulateParcours(buried, [stone([0, -20, 0], note)], TERRAIN).produced).toHaveLength(0);
   });
 });
 
 describe("score comparator", () => {
-  it("attaches an analysis with counts on every generated plan", () => {
-    for (const score of demoScores) {
-      const { plan } = spatialFold(score, TERRAIN);
-      expect(plan.analysis).toBeDefined();
-      if (!plan.analysis) continue;
-      expect(plan.analysis.counts.expected).toBeGreaterThan(0);
-      expect(plan.analysis.counts.matched + plan.analysis.counts.missing).toBeLessThanOrEqual(plan.analysis.counts.expected);
-    }
+  const score: MusicScore = {
+    id: "score",
+    name: "Score",
+    tempo: 120,
+    duration: 3,
+    events: [
+      { id: "a", time: 0.5, duration: 0.4, kind: "note", notes: ["C4"], velocity: 0.8, channel: 0, instrument: "piano" },
+      { id: "b", time: 1, duration: 0.4, kind: "chord", notes: ["C4", "E4", "G4"], velocity: 0.8, channel: 0, instrument: "piano" },
+      {
+        id: "c",
+        time: 2,
+        duration: 0.6,
+        kind: "phrase",
+        notes: ["A4", "B4"],
+        phrase: [
+          { dt: 0, note: "A4", duration: 0.2 },
+          { dt: 0.45, note: "B4", duration: 0.15 }
+        ],
+        velocity: 0.8,
+        channel: 0,
+        instrument: "piano"
+      }
+    ]
+  };
+  const heard = (time: number, midi: number): ProducedNote => ({ time, midi, noteName: "", velocity: 0.8, duration: 0.2, instrument: "piano", sourceObjectId: "stone", kind: "note", pitchSemitones: 0 });
+  const exact = [heard(0.5, 60), heard(1, 60), heard(1, 64), heard(1, 67), heard(2, 69), heard(2.45, 71)];
+
+  it("expects every note at its written time, phrases included", () => {
+    expect(buildExpectedNotes(score).map(({ time, midi }) => [time, midi])).toEqual([[0.5, 60], [1, 60], [1, 64], [1, 67], [2, 69], [2.45, 71]]);
   });
 
-  it("builds the expected note count consistent with the source events", () => {
-    const ode = demoScores.find((score) => score.id === "path_01_ode_to_joy");
-    if (!ode) return;
-    const expected = buildExpectedNotes(ode);
-    // Ode has 15 melody notes + 7 phrase notes = 22 expected entries
-    expect(expected.length).toBe(22);
+  it("recognises an exact performance", () => {
+    expect(compareProduced(score, exact)).toMatchObject({ accuracy: 1, counts: { expected: 6, matched: 6, missing: 0, extra: 0, wrongPitch: 0 } });
   });
 
-  it("detects extra notes vs missing notes separately", () => {
-    const score = demoScores[0];
-    const expected = buildExpectedNotes(score);
-    // Build a fake produced list with one missing + one extra
-    const fakeProduced = [{
-      time: 99,
-      midi: 60,
-      noteName: "C4",
-      velocity: 0.5,
-      duration: 0.2,
-      instrument: "glass_bell" as const,
-      sourceObjectId: "fake",
-      kind: "note" as const,
-      pitchSemitones: 0
-    }];
-    const result = compareProduced(score, fakeProduced);
-    expect(result.counts.missing).toBe(expected.length);
-    expect(result.counts.extra).toBe(1);
-    expect(result.counts.matched).toBe(0);
+  it("tells missing, extra and wrong notes apart", () => {
+    const { counts } = compareProduced(score, [...exact.slice(1, 5), heard(2.45, 70), heard(2.8, 50)]);
+    expect(counts).toMatchObject({ missing: 1, wrongPitch: 1, extra: 1, matched: 4 });
+  });
+
+  it("does not accept a note that comes too late", () => {
+    expect(compareProduced(score, [heard(0.7, 60), ...exact.slice(1)]).counts).toMatchObject({ missing: 1, extra: 1 });
   });
 });

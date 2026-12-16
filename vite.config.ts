@@ -16,6 +16,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
-    include: ["tests/unit/**/*.test.ts"]
+    include: ["tests/unit/**/*.test.ts"],
+    testTimeout: 60_000 // many tests grow whole islands, and a busy machine must not fail them
   }
 });

@@ -1,14 +1,35 @@
 import * as THREE from "three";
 import type { Transform } from "../core/types";
 
-export type InstanceSpec = { transform: Transform; tint: THREE.Color; glow?: THREE.Color };
+export type InstanceSpec = {
+  transform: Transform;
+  tint: THREE.Color;
+  glow?: THREE.Color;
+  /** Seconds it waits before coming out of the ground. */
+  delay?: number;
+};
 
 export type FieldOptions = { sway?: number; castShadow?: boolean; doubleSided?: boolean };
 
 export type FieldUniforms = {
   uTime: { value: number };
   uGlowGain: { value: number };
+  /** Seconds since the stones started coming out of the ground. */
+  uRise: { value: number };
 };
+
+/** One stone takes this long to come up, and the last one waits this long to start. */
+export const RISE_ONE = 1.1;
+export const RISE_SPREAD = 2.6;
+
+const RISE_GLSL = /* glsl */ `
+  attribute float iDelay;
+  uniform float uRise;
+  float buriedBy() {
+    float left = 1.0 - clamp((uRise - iDelay) / ${RISE_ONE.toFixed(2)}, 0.0, 1.0);
+    return left * left * left * 4.6;
+  }
+`;
 
 const BAYER_GLSL = /* glsl */ `
   float bayer4(vec2 p) {
@@ -44,21 +65,21 @@ export class InstancedField {
     geometry.setAttribute("iTint", new THREE.InstancedBufferAttribute(tints, 3));
     geometry.setAttribute("iGlow", new THREE.InstancedBufferAttribute(glows, 3));
     geometry.setAttribute("iState", this.state);
+    geometry.setAttribute("iDelay", new THREE.InstancedBufferAttribute(Float32Array.from(instances, ({ delay = 0 }) => delay), 1));
 
     this.mesh = new THREE.InstancedMesh(geometry, createMaterial(uniforms, options.sway ?? 0, options.doubleSided ?? false), instances.length);
+    this.mesh.customDepthMaterial = createDepthMaterial(uniforms);
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = options.castShadow ?? true;
     this.mesh.receiveShadow = true;
+    instances.forEach(({ transform }, index) => this.place(index, transform));
+  }
 
-    const matrix = new THREE.Matrix4();
-    const rotation = new THREE.Euler();
-    const quaternion = new THREE.Quaternion();
-    instances.forEach(({ transform }, index) => {
-      const [rx, ry, rz] = transform.rotation.map((degrees) => THREE.MathUtils.degToRad(degrees));
-      quaternion.setFromEuler(rotation.set(rx, ry, rz));
-      matrix.compose(new THREE.Vector3(...transform.position), quaternion, new THREE.Vector3(...transform.scale));
-      this.mesh.setMatrixAt(index, matrix);
-    });
+  place(index: number, { position, rotation, scale }: Transform) {
+    const [rx, ry, rz] = rotation.map((degrees) => THREE.MathUtils.degToRad(degrees));
+    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz));
+    this.mesh.setMatrixAt(index, new THREE.Matrix4().compose(new THREE.Vector3(...position), turn, new THREE.Vector3(...scale)));
+    this.mesh.instanceMatrix.needsUpdate = true;
   }
 
   setState(index: number, flash: number, awake: number) {
@@ -72,8 +93,21 @@ export class InstancedField {
   dispose() {
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
+    this.mesh.customDepthMaterial?.dispose();
     this.mesh.dispose();
   }
+}
+
+/** Shadows come up with the stones that cast them. */
+function createDepthMaterial({ uRise }: FieldUniforms): THREE.Material {
+  const material = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uRise = uRise;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>\n${RISE_GLSL}`)
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.y -= buriedBy();");
+  };
+  return material;
 }
 
 function createMaterial(uniforms: FieldUniforms, sway: number, doubleSided: boolean): THREE.Material {
@@ -92,12 +126,14 @@ function createMaterial(uniforms: FieldUniforms, sway: number, doubleSided: bool
         uniform float uTime;
         uniform float uSway;
         varying vec3 vBase;
-        varying vec3 vEmit;`
+        varying vec3 vEmit;
+        ${RISE_GLSL}`
       )
       .replace(
         "#include <begin_vertex>",
         /* glsl */ `#include <begin_vertex>
         transformed *= 1.0 + iState.x * 0.14;
+        transformed.y -= buriedBy();
         vec2 swayAt = instanceMatrix[3].xz;
         float swayPhase = uTime * 1.3 + swayAt.x * 0.21 + swayAt.y * 0.17;
         transformed.xz += vec2(sin(swayPhase), cos(swayPhase * 0.8)) * uSway * position.y * position.y;

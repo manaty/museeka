@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { loadScene } from "../data/loadScene";
+  import { loadOwnIsland, loadScene } from "../data/loadScene";
   import type { IslandScene, Path3D } from "../core/types";
   import { MuseekaRenderer } from "../graphics/MuseekaRenderer";
   import { MuseekaRuntime, type RuntimeMode, type RuntimeSnapshot } from "../runtime/MuseekaRuntime";
@@ -22,7 +22,10 @@
   const baseUrl = import.meta.env.BASE_URL;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const touchPrimary = window.matchMedia?.("(pointer: coarse)").matches ?? false;
-  const debugAvailable = new URLSearchParams(window.location.search).has("debug");
+  const query = new URLSearchParams(window.location.search);
+  const debugAvailable = query.has("debug");
+  /** The visitor's own island, from the Studio's "Watch full screen". */
+  const ownIsland = query.get("island") === "mine" ? loadOwnIsland() : null;
 
   const SPLASH_MS = 1850;
   /** Lets the camera get under way before the first note. */
@@ -45,7 +48,7 @@
   let selectedPathId = "";
   let samplesReady = false;
   let sampleProgress = 0;
-  let showSplash = !reducedMotion;
+  let showSplash = !reducedMotion && !ownIsland;
 
   let time = 0;
   let playing = false;
@@ -75,7 +78,7 @@
   $: paths = scene?.paths ?? [];
   $: path = paths.find((candidate) => candidate.id === selectedPathId) ?? null;
   $: info = path ? trackInfo(path) : { title: "", composer: "" };
-  $: nextPath = neighbour(paths, selectedPathId, 1);
+  $: nextPath = paths.length > 1 ? neighbour(paths, selectedPathId, 1) : null;
   $: idle = phase === "playing" && mode === "path" && playing && panel === "none" && idleFor > IDLE_SECONDS;
 
   function neighbour(list: Path3D[], id: string, offset: number): Path3D | null {
@@ -86,7 +89,7 @@
 
   onMount(async () => {
     try {
-      scene = await loadScene();
+      scene = ownIsland ?? (await loadScene());
     } catch (caught) {
       console.error(caught);
       error = t("error_load");
@@ -150,7 +153,7 @@
     if (phase === "playing" && mode === "path") {
       endedFor = !next.playing && next.time >= next.duration ? endedFor + dt : 0;
       if (endedFor > FINALE_HOLD_SECONDS) enterFinale();
-    } else if (phase === "finale" && !reducedMotion) {
+    } else if (phase === "finale" && nextPath && !reducedMotion) {
       finaleFor += dt;
       if (finaleFor > AUTO_NEXT_SECONDS) step(1);
     }
@@ -202,7 +205,7 @@
 
   function step(offset: number) {
     const target = neighbour(paths, selectedPathId, offset);
-    if (target) choose(target.id);
+    if (target && target.id !== selectedPathId) choose(target.id);
   }
 
   function enterFinale() {
@@ -377,6 +380,10 @@
     {/if}
   {/if}
 
+  {#if ownIsland && mode === "path"}
+    <a class="to-studio" href="{baseUrl}studio/#/music" data-testid="back-to-studio">← {t("back_to_studio")}</a>
+  {/if}
+
   {#if caption}
     {#key caption}
       <p class="caption" class:flying={mode === "freefly"} role="status" data-testid="caption">{caption}</p>
@@ -408,9 +415,11 @@
       </div>
 
       <div class="transport">
-        <button on:click={() => step(-1)} aria-label={t("previous_track")}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M19 5.5v13L9 12Z" /><path d="M6 5.5v13" /></svg>
-        </button>
+        {#if nextPath}
+          <button on:click={() => step(-1)} aria-label={t("previous_track")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M19 5.5v13L9 12Z" /><path d="M6 5.5v13" /></svg>
+          </button>
+        {/if}
         <button class="play" on:click={togglePlay} aria-label={playing ? t("pause") : t("play")} data-testid="play-toggle">
           {#if playing}
             <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" /></svg>
@@ -418,9 +427,11 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M8 4.8v14.4L19.5 12Z" /></svg>
           {/if}
         </button>
-        <button on:click={() => step(1)} aria-label={t("next_track")} data-testid="next-track">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M5 5.5v13L15 12Z" /><path d="M18 5.5v13" /></svg>
-        </button>
+        {#if nextPath}
+          <button on:click={() => step(1)} aria-label={t("next_track")} data-testid="next-track">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M5 5.5v13L15 12Z" /><path d="M18 5.5v13" /></svg>
+          </button>
+        {/if}
       </div>
 
       <div class="extras">
@@ -510,16 +521,18 @@
     </section>
   {/if}
 
-  {#if phase === "finale" && nextPath}
+  {#if phase === "finale"}
     <section class="finale" data-testid="finale">
       <p class="finale-kicker">{t("finale_kicker")}</p>
       <h2>{info.title}</h2>
       <p class="finale-stats">{noteCount} {t("finale_notes")}, {awakeStones.size} {t("finale_stones")}</p>
       <div class="finale-actions">
-        <button class="next" on:click={() => step(1)} data-testid="finale-next">
-          {#if !reducedMotion}<span class="next-fill" style={`transform: scaleX(${Math.min(1, finaleFor / AUTO_NEXT_SECONDS)})`}></span>{/if}
-          <span>{t("finale_next")}{locale === "fr" ? " :" : ":"} {trackInfo(nextPath).title}</span>
-        </button>
+        {#if nextPath}
+          <button class="next" on:click={() => step(1)} data-testid="finale-next">
+            {#if !reducedMotion}<span class="next-fill" style={`transform: scaleX(${Math.min(1, finaleFor / AUTO_NEXT_SECONDS)})`}></span>{/if}
+            <span>{t("finale_next")}{locale === "fr" ? " :" : ":"} {trackInfo(nextPath).title}</span>
+          </button>
+        {/if}
         <button on:click={playFromTop}>{t("replay")}</button>
         <button on:click={enterFreeFly}>{t("fly")}</button>
       </div>

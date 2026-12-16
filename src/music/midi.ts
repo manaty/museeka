@@ -19,7 +19,7 @@ const DEFAULT_INSTRUMENT: InstrumentId = "piano";
  * Channel 10 (= track.channel === 9) is always drums in GM.
  */
 export function instrumentFromGm(program: number, channel: number): InstrumentId {
-  if (channel === 9) return "woodblock"; // GM drum channel
+  if (channel === DRUM_CHANNEL) return "woodblock";
   // Piano family (0-7)
   if (program <= 7) return "piano";
   // Chromatic percussion (8-15): celesta, glockenspiel, music box, vibraphone, marimba, xylophone
@@ -56,18 +56,11 @@ export function instrumentFromGm(program: number, channel: number): InstrumentId
   return "warm_pad";
 }
 
-function eventKindFromTrack(trackName: string, duration: number, noteCount: number): MusicEvent["kind"] {
-  const lower = trackName.toLowerCase();
-  if (lower.includes("drum") || lower.includes("perc")) {
-    return "percussion";
-  }
-  if (duration > 2.5) {
-    return "drone";
-  }
-  if (noteCount > 1) {
-    return "chord";
-  }
-  return "note";
+/** General MIDI keeps channel 10, counted from 0, for drums. */
+const DRUM_CHANNEL = 9;
+
+export function isDrumTrack({ name, channel }: Pick<MusicTrack, "name" | "channel">): boolean {
+  return channel === DRUM_CHANNEL || /drum|perc/i.test(name);
 }
 
 export async function parseMidiFile(file: File): Promise<MusicScore> {
@@ -108,23 +101,26 @@ export function parseMidiArrayBuffer(buffer: ArrayBuffer, name = "Imported MIDI"
 
   // Group notes per track so chord detection happens within each instrument
   // (avoids merging notes from different instruments that happen to overlap).
-  const events: MusicEvent[] = [];
-  tracks.forEach((track, trackIndex) => {
+  const beatOf = beatCounter({ tempo, ppq: midi.header.ppq, tracks });
+  const events = tracks.flatMap((track, trackIndex) => {
     const instrument = trackInstruments[trackIndex] ?? DEFAULT_INSTRUMENT;
-    const rawNotes = track.notes.map((note) => ({
+    const drums = isDrumTrack(track);
+    const rawNotes = track.notes.map((note): MusicEvent => ({
       id: note.id,
       time: note.time,
       duration: note.duration,
-      kind: eventKindFromTrack(track.name, note.duration, 1),
+      kind: drums ? "percussion" : note.duration > 2.5 ? "drone" : "note",
       notes: [note.note],
       velocity: note.velocity,
       channel: note.channel,
       instrument
     }));
-    events.push(...groupMidiNotes(rawNotes));
+    return groupMidiNotes(rawNotes, { beatOf });
   });
   events.sort((a, b) => a.time - b.time);
-  const duration = Math.max(...tracks.flatMap((track) => track.notes.map((note) => note.time + note.duration)), ...events.map((event) => event.time + event.duration), 8);
+  // A symphony has more notes than a function takes arguments.
+  const endOf = (notes: Array<{ time: number; duration: number }>) => notes.reduce((end, { time, duration }) => Math.max(end, time + duration), 0);
+  const duration = Math.max(8, endOf(events), ...tracks.map((track) => endOf(track.notes)));
 
   return {
     id: `midi_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
@@ -137,61 +133,73 @@ export function parseMidiArrayBuffer(buffer: ArrayBuffer, name = "Imported MIDI"
   };
 }
 
-export function groupMidiNotes(notes: MusicEvent[], chordWindow = 0.05, phraseGap = 0.18): MusicEvent[] {
-  const sorted = [...notes].sort((a, b) => a.time - b.time || a.notes[0].localeCompare(b.notes[0]));
+export type GroupingOptions = {
+  /** Notes starting within this many seconds sound together. */
+  chordWindow?: number;
+  /** Notes following each other faster than this run together as a phrase. */
+  phraseGap?: number;
+  /** Beat a note falls in. A phrase stays within one, so repeated figures stay alike. */
+  beatOf?: (note: MusicEvent) => number;
+};
+
+/** Groups single notes into what one object can play: a note, a chord or a short run. */
+export function groupMidiNotes(notes: MusicEvent[], { chordWindow = 0.05, phraseGap = 0.18, beatOf = () => 0 }: GroupingOptions = {}): MusicEvent[] {
+  const onsetsOf = (some: MusicEvent[]) => {
+    const onsets: MusicEvent[][] = [];
+    for (const note of [...some].sort((a, b) => a.time - b.time || a.notes[0].localeCompare(b.notes[0]))) {
+      const current = onsets[onsets.length - 1];
+      if (current && note.time - current[0].time <= chordWindow) current.push(note);
+      else onsets.push([note]);
+    }
+    return onsets;
+  };
+  const onsets = onsetsOf(notes.filter((note) => note.kind !== "percussion"));
+
+  const together = (group: MusicEvent[], kind: MusicEvent["kind"]): MusicEvent => ({
+    ...group[0],
+    kind,
+    notes: group.map((note) => note.notes[0]),
+    duration: Math.max(...group.map((note) => note.time + note.duration)) - group[0].time,
+    velocity: Math.max(...group.map((note) => note.velocity))
+  });
+
   const grouped: MusicEvent[] = [];
-  let index = 0;
-
-  while (index < sorted.length) {
-    const current = sorted[index];
-    const chord = [current];
-    let cursor = index + 1;
-
-    while (cursor < sorted.length && Math.abs(sorted[cursor].time - current.time) <= chordWindow) {
-      chord.push(sorted[cursor]);
-      cursor += 1;
-    }
-
-    if (chord.length >= 2) {
-      grouped.push({
-        ...current,
-        id: `chord_${current.id}`,
-        kind: "chord",
-        notes: chord.map((note) => note.notes[0]),
-        duration: Math.max(...chord.map((note) => note.duration)),
-        velocity: Math.max(...chord.map((note) => note.velocity))
-      });
-      index = cursor;
+  for (let index = 0; index < onsets.length; ) {
+    const beat = beatOf(onsets[index][0]);
+    let end = index + 1;
+    while (end < onsets.length && onsets[end][0].time - onsets[end - 1][0].time <= phraseGap && beatOf(onsets[end][0]) === beat && end - index < MAX_RUN) end += 1;
+    if (end - index >= MIN_RUN) {
+      const run = onsets.slice(index, end).flat();
+      const phrase = run.map((note) => ({ dt: note.time - run[0].time, note: note.notes[0], duration: note.duration, velocity: note.velocity }));
+      grouped.push({ ...together(run, "phrase"), phrase });
+      index = end;
       continue;
     }
-
-    const phrase = [current];
-    cursor = index + 1;
-
-    while (cursor < sorted.length && sorted[cursor].time - phrase[phrase.length - 1].time <= phraseGap && phrase.length < 5) {
-      phrase.push(sorted[cursor]);
-      cursor += 1;
-    }
-
-    if (phrase.length >= 3) {
-      grouped.push({
-        ...current,
-        id: `phrase_${current.id}`,
-        kind: "phrase",
-        notes: phrase.map((note) => note.notes[0]),
-        duration: phrase[phrase.length - 1].time + phrase[phrase.length - 1].duration - current.time,
-        velocity: Math.max(...phrase.map((note) => note.velocity))
-      });
-      index = cursor;
-      continue;
-    }
-
-    grouped.push(current);
+    const [onset] = onsets.slice(index, index + 1);
+    grouped.push(onset.length > 1 ? together(onset, "chord") : onset[0]);
     index += 1;
   }
 
-  return grouped.map((event, eventIndex) => ({
-    ...event,
-    id: `${event.kind}_${eventIndex}_${event.notes.join("_")}`
-  }));
+  // However many drums are struck at once, it is one knock on one stone.
+  for (const hits of onsetsOf(notes.filter((note) => note.kind === "percussion"))) grouped.push({ ...together(hits, "percussion"), notes: [hits[0].notes[0]] });
+
+  return grouped.sort((a, b) => a.time - b.time).map((event, eventIndex) => ({ ...event, id: `${event.kind}_${eventIndex}_${event.notes.join("_")}` }));
+}
+
+const MIN_RUN = 3;
+const MAX_RUN = 12;
+
+/** Numbers the beats of a score, halved or doubled until one lasts about a breath. */
+export function beatCounter(score: Pick<MusicScore, "tempo" | "ppq" | "tracks">): (note: MusicEvent) => number {
+  const secondsPerBeat = 60 / Math.max(1, score.tempo);
+  let beats = 1;
+  while (secondsPerBeat * beats > 0.9) beats /= 2;
+  while (secondsPerBeat * beats < 0.45) beats *= 2;
+  const ticks = new Map((score.tracks ?? []).flatMap((track) => track.notes.map((note) => [note.id, note.ticks] as const)));
+  const early = 1 / 12; // a played note may come slightly before its beat
+  return (note) => {
+    const tick = ticks.get(note.id);
+    const position = tick !== undefined && score.ppq ? tick / score.ppq : note.time / secondsPerBeat;
+    return Math.floor(position / beats + early);
+  };
 }

@@ -14,16 +14,18 @@ export type StoredMidi = {
   /** When true, the MIDI is part of the default catalogue shipped with the
    * app (loaded from /data/midi/*). Such items can't be deleted by the user. */
   builtin?: boolean;
+  /** Path id the player knows the piece by, for its title and composer. */
+  track?: string;
 };
 
 /** Default MIDIs shipped in public/data/midi/. Available everywhere as
  * builtin items merged with localStorage entries. */
-export const BUILTIN_MIDIS: Array<{ id: string; fileName: string; displayName: string }> = [
-  { id: "builtin_ode_to_joy",    fileName: "01-ode-to-joy.mid",     displayName: "Ode to Joy" },
-  { id: "builtin_pachelbel",     fileName: "02-pachelbel-canon.mid", displayName: "Canon in D" },
-  { id: "builtin_frere_jacques", fileName: "03-frere-jacques.mid",   displayName: "Frère Jacques" },
-  { id: "builtin_bach_prelude",  fileName: "04-bach-prelude-c.mid",  displayName: "Prelude in C (BWV 846)" },
-  { id: "builtin_greensleeves",  fileName: "05-greensleeves.mid",    displayName: "Greensleeves" }
+export const BUILTIN_MIDIS: Array<{ id: string; fileName: string; displayName: string; track: string }> = [
+  { id: "builtin_ode_to_joy",    fileName: "01-ode-to-joy.mid",      displayName: "Ode to Joy",             track: "path-ode-to-joy" },
+  { id: "builtin_pachelbel",     fileName: "02-pachelbel-canon.mid", displayName: "Canon in D",             track: "path-pachelbel-canon" },
+  { id: "builtin_frere_jacques", fileName: "03-frere-jacques.mid",   displayName: "Frère Jacques",          track: "path-frere-jacques" },
+  { id: "builtin_bach_prelude",  fileName: "04-bach-prelude-c.mid",  displayName: "Prelude in C (BWV 846)", track: "path-bach-prelude-c" },
+  { id: "builtin_greensleeves",  fileName: "05-greensleeves.mid",    displayName: "Greensleeves",           track: "path-greensleeves" }
 ];
 
 export function listMidis(): StoredMidi[] {
@@ -69,12 +71,15 @@ function trimScoreForStorage(score: MusicScore): MusicScore {
   return rest as MusicScore;
 }
 
+/** Thrown when a song does not fit. It stays in the library all the same, until the page is closed. */
 export class MidiStorageQuotaError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "MidiStorageQuotaError";
   }
 }
+
+const unsavedMidis: StoredMidi[] = [];
 
 export function saveMidi(entry: StoredMidi): void {
   if (typeof window === "undefined") return;
@@ -85,9 +90,8 @@ export function saveMidi(entry: StoredMidi): void {
     window.localStorage?.setItem(MIDI_KEY, JSON.stringify(items));
   } catch (err) {
     if (err instanceof DOMException && (err.name === "QuotaExceededError" || err.code === 22)) {
-      throw new MidiStorageQuotaError(
-        "Stockage local saturé — supprime des MIDIs déjà importés pour faire de la place. Limite navigateur ~5 Mo."
-      );
+      unsavedMidis.push(entry);
+      throw new MidiStorageQuotaError(`No room left in this browser for ${entry.fileName}.`);
     }
     throw err;
   }
@@ -95,12 +99,14 @@ export function saveMidi(entry: StoredMidi): void {
 
 export function deleteMidi(id: string): void {
   if (typeof window === "undefined") return;
+  const unsaved = unsavedMidis.findIndex((m) => m.id === id);
+  if (unsaved >= 0) return void unsavedMidis.splice(unsaved, 1);
   const items = listMidis().filter((m) => m.id !== id);
   window.localStorage?.setItem(MIDI_KEY, JSON.stringify(items));
 }
 
 export function getMidi(id: string): StoredMidi | undefined {
-  return listMidis().find((m) => m.id === id);
+  return [...listMidis(), ...unsavedMidis].find((m) => m.id === id);
 }
 
 export function makeMidiId(): string {
@@ -129,7 +135,8 @@ export async function fetchBuiltinMidis(): Promise<StoredMidi[]> {
         importedAt: 0,
         score,
         melodyCandidates: extractMelodyCandidates(score, entry.id),
-        builtin: true
+        builtin: true,
+        track: entry.track
       } satisfies StoredMidi;
     })
   ).then((items) => {
@@ -142,7 +149,7 @@ export async function fetchBuiltinMidis(): Promise<StoredMidi[]> {
 /** Merge built-in MIDIs (first) with user-imported MIDIs from localStorage. */
 export async function listAllMidis(): Promise<StoredMidi[]> {
   const builtins = await fetchBuiltinMidis();
-  return [...builtins, ...listMidis()];
+  return [...builtins, ...listMidis(), ...unsavedMidis];
 }
 
 /** Lookup a MIDI by id, searching both built-in cache and localStorage. */
@@ -169,7 +176,11 @@ export function clearStudioScene() {
 }
 
 export function downloadJson(filename: string, data: unknown) {
-  const blob = new Blob([`${JSON.stringify(data, null, 2)}\n`], { type: "application/json" });
+  downloadText(filename, `${JSON.stringify(data, null, 2)}\n`);
+}
+
+export function downloadText(filename: string, json: string) {
+  const blob = new Blob([json], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

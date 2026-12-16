@@ -12,7 +12,8 @@ export function createKeyboardListener() {
   let attached = false;
 
   const handleDown = (event: KeyboardEvent) => {
-    if (event.repeat) return;
+    // Shortcuts belong to the browser: Ctrl+W must never be part of flying.
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
     keys.add(key);
     if ([" ", "shift"].includes(key) || key.startsWith("arrow")) {
@@ -24,19 +25,22 @@ export function createKeyboardListener() {
     keys.delete(event.key.toLowerCase());
   };
 
+  const releaseAll = () => keys.clear();
+
   return {
     attach() {
       if (attached) return;
       window.addEventListener("keydown", handleDown);
       window.addEventListener("keyup", handleUp);
-      window.addEventListener("blur", () => keys.clear());
+      window.addEventListener("blur", releaseAll);
       attached = true;
     },
     detach() {
       if (!attached) return;
       window.removeEventListener("keydown", handleDown);
       window.removeEventListener("keyup", handleUp);
-      keys.clear();
+      window.removeEventListener("blur", releaseAll);
+      releaseAll();
       attached = false;
     },
     state(): KeyboardState {
@@ -48,7 +52,7 @@ export function createKeyboardListener() {
       if (keys.has("d") || keys.has("arrowright")) right += 1;
       if (keys.has("a") || keys.has("q") || keys.has("arrowleft")) right -= 1;
       if (keys.has(" ")) up += 1;
-      if (keys.has("control") || keys.has("c")) up -= 1;
+      if (keys.has("c")) up -= 1;
       return { forward, right, up, sprint: keys.has("shift") };
     }
   };

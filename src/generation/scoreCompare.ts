@@ -1,8 +1,10 @@
-import type { InstrumentId, MusicScore } from "../core/types";
+import type { InstrumentId, MusicScore, RenderAnalysis } from "../core/types";
 import type { ProducedNote } from "./scoreSimulator";
-import { noteNameToMidi } from "./spatialFold";
+import { noteNameToMidi } from "../music/notes";
+import { phraseNotes } from "../music/phrase";
 
-const TIME_TOLERANCE = 0.6;
+/** Further from its written time than this, a note is wrong rather than loose. */
+const TIME_TOLERANCE = 0.12;
 const PITCH_TOLERANCE_SEMITONES = 0;
 const PITCH_MISMATCH_PENALTY = 100;
 const INF_COST = 1e9;
@@ -24,22 +26,6 @@ export type NoteMatch = {
   status: "matched" | "wrong-pitch" | "wrong-time" | "ok";
 };
 
-export type ComparisonResult = {
-  expected: ExpectedNote[];
-  matches: NoteMatch[];
-  missing: ExpectedNote[];
-  extra: ProducedNote[];
-  counts: {
-    expected: number;
-    produced: number;
-    matched: number;
-    wrongPitch: number;
-    missing: number;
-    extra: number;
-  };
-  accuracy: number;
-};
-
 export function buildExpectedNotes(score: MusicScore): ExpectedNote[] {
   const expected: ExpectedNote[] = [];
 
@@ -57,13 +43,12 @@ export function buildExpectedNotes(score: MusicScore): ExpectedNote[] {
     }
 
     if (event.kind === "phrase") {
-      const step = event.notes.length > 1 ? event.duration / event.notes.length : event.duration;
-      event.notes.forEach((noteName, index) => {
+      phraseNotes(event).forEach((note, index) => {
         expected.push({
           id: `exp_${event.id}_${index}`,
-          time: event.time + index * step,
-          midi: noteNameToMidi(noteName),
-          instrument: event.instrument,
+          time: event.time + note.dt,
+          midi: noteNameToMidi(note.note),
+          instrument: note.instrument ?? event.instrument,
           kind: "phrase",
           sourceEventId: event.id
         });
@@ -115,16 +100,20 @@ export function buildExpectedNotes(score: MusicScore): ExpectedNote[] {
   return expected;
 }
 
+/** The ear does not care which kind of object a note came from; drums have no pitch to compare. */
 function producedKindMatches(expectedKind: ExpectedNote["kind"], producedKind: ProducedNote["kind"]): boolean {
-  if (expectedKind === "drone") return producedKind === "drone-on";
-  if (expectedKind === "percussion") return producedKind === "percussion";
-  if (expectedKind === "chord") return producedKind === "chord";
-  if (expectedKind === "phrase") return producedKind === "phrase" || producedKind === "note";
-  return producedKind === "note" || producedKind === "phrase";
+  if (producedKind === "drone-off") return false;
+  if (expectedKind === "percussion") return producedKind === "percussion" || producedKind === "phrase";
+  return producedKind !== "percussion";
 }
 
-function pairCost(exp: ExpectedNote, prod: ProducedNote): number {
-  if (prod.instrument !== exp.instrument) return INF_COST;
+export type CompareOptions = {
+  /** Count a note as in place whatever instrument plays it. */
+  anyInstrument?: boolean;
+};
+
+function pairCost(exp: ExpectedNote, prod: ProducedNote, { anyInstrument }: CompareOptions): number {
+  if (!anyInstrument && prod.instrument !== exp.instrument) return INF_COST;
   if (!producedKindMatches(exp.kind, prod.kind)) return INF_COST;
   const timeDelta = Math.abs(prod.time - exp.time);
   if (timeDelta > TIME_TOLERANCE) return INF_COST;
@@ -227,7 +216,7 @@ const HUNGARIAN_WINDOW_OVERLAP_SECONDS = TIME_TOLERANCE; // ensures any candidat
  * cross-window matching candidate is still considered exactly once (the
  * window that contains the expected note's centre wins).
  */
-function windowedAssignment(expected: ExpectedNote[], produced: ProducedNote[]): number[] {
+function windowedAssignment(expected: ExpectedNote[], produced: ProducedNote[], options: CompareOptions): number[] {
   const N = expected.length;
   const M = produced.length;
   const assignment = new Array<number>(N).fill(-1);
@@ -262,7 +251,7 @@ function windowedAssignment(expected: ExpectedNote[], produced: ProducedNote[]):
     }
     if (localExp.length === 0 || localProd.length === 0) continue;
 
-    const cost: number[][] = localExp.map((i) => localProd.map((j) => pairCost(expected[i], produced[j])));
+    const cost: number[][] = localExp.map((i) => localProd.map((j) => pairCost(expected[i], produced[j], options)));
     const localAssign = hungarian(cost);
 
     for (let li = 0; li < localExp.length; li += 1) {
@@ -282,11 +271,12 @@ function windowedAssignment(expected: ExpectedNote[], produced: ProducedNote[]):
   return assignment;
 }
 
-export function compareProduced(score: MusicScore, produced: ProducedNote[]): ComparisonResult {
+export function compareProduced(score: MusicScore, produced: ProducedNote[], options: CompareOptions = {}): RenderAnalysis {
   const expected = buildExpectedNotes(score);
 
   if (expected.length === 0) {
     return {
+      produced,
       expected,
       matches: [],
       missing: [],
@@ -301,7 +291,7 @@ export function compareProduced(score: MusicScore, produced: ProducedNote[]): Co
   const sortedExpected = [...expected].sort((a, b) => a.time - b.time);
   const sortedProduced = [...produced].sort((a, b) => a.time - b.time);
 
-  const assignment = windowedAssignment(sortedExpected, sortedProduced);
+  const assignment = windowedAssignment(sortedExpected, sortedProduced, options);
 
   // Map back to original (unsorted) indices
   const expIndexMap = new Map<ExpectedNote, number>();
@@ -346,6 +336,7 @@ export function compareProduced(score: MusicScore, produced: ProducedNote[]): Co
   const wrongPitch = matches.filter((m) => m.status === "wrong-pitch").length;
 
   return {
+    produced,
     expected,
     matches,
     missing,

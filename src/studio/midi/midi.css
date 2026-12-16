@@ -1,0 +1,273 @@
+/* The Studio's MIDI page: a shelf of songs, and the one being looked at. */
+
+.midi {
+  display: grid;
+  gap: 32px;
+}
+
+.midi > header {
+  display: grid;
+  gap: 10px;
+}
+
+.midi > header h1 {
+  font-size: clamp(34px, 5vw, 48px);
+}
+
+.midi > header p {
+  font-size: 18px;
+}
+
+.midi .desk {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 48px;
+  align-items: start;
+}
+
+.midi aside,
+.midi article {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.midi ul,
+.midi ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.midi label.main {
+  cursor: pointer;
+}
+
+.midi details summary {
+  color: var(--ember);
+  cursor: pointer;
+}
+
+/* ── Songs ───────────────────────────────────────────────────────────── */
+
+.midi .library li {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--line);
+}
+
+.midi .library li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.midi .library li.chosen {
+  background: rgba(255, 217, 138, 0.13);
+}
+
+.midi .library button:not(.round) {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+}
+
+.midi .library span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.midi .library strong {
+  font-weight: 600;
+}
+
+.midi .sources {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.midi .sources a {
+  color: var(--ink);
+}
+
+.midi .sources small {
+  display: block;
+}
+
+/* ── The song ────────────────────────────────────────────────────────── */
+
+.midi article > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.midi article > header h2 {
+  font-size: 34px;
+}
+
+.midi article > header .main {
+  padding: 0 28px;
+}
+
+.midi h3 {
+  margin: 0 0 6px;
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 400;
+}
+
+.midi .player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.midi .player .link {
+  align-self: center;
+}
+
+.midi .player time {
+  margin-left: auto;
+}
+
+.midi .roll {
+  position: relative;
+  height: 250px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.32);
+}
+
+.midi .roll:has(:focus-visible) {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+}
+
+.midi .roll svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke: none;
+}
+
+.midi .roll .written {
+  will-change: opacity;
+}
+
+.midi .roll .dim {
+  opacity: 0.5;
+}
+
+.midi .roll line {
+  stroke: var(--ink);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* The whole roll is the slider. */
+.midi .roll input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.midi .roll input::-webkit-slider-thumb {
+  width: 1px;
+}
+
+.midi .roll input::-moz-range-thumb {
+  width: 1px;
+}
+
+.midi .legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.midi .legend li::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 2px;
+  background: var(--kind);
+}
+
+.midi .melodies {
+  margin: 12px 0;
+}
+
+.midi .melodies li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.midi .melodies li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.midi .melodies li.chosen {
+  background: rgba(255, 217, 138, 0.13);
+}
+
+.midi .melodies li > div {
+  flex: 1 1 260px;
+}
+
+.midi .table {
+  overflow: auto;
+  max-height: 360px;
+  margin-top: 12px;
+}
+
+.midi table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.midi th,
+.midi td {
+  padding: 5px 12px 5px 0;
+  text-align: left;
+}
+
+.midi th {
+  position: sticky;
+  top: 0;
+  background: #131c43;
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+@media (max-width: 860px) {
+  .midi .desk {
+    grid-template-columns: none;
+  }
+
+  .midi .roll {
+    height: 190px;
+  }
+}

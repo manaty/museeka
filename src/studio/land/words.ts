@@ -1,0 +1,61 @@
+import { locale } from "../../ui/i18n";
+
+const fr = {
+  title: "Le terrain",
+  hint: "Appuie sur l'île pour la modeler. Fais glisser la mer pour tourner autour.",
+  tool: "Outil",
+  raise: "Élever",
+  lower: "Creuser",
+  smooth: "Adoucir",
+  level: "Aplanir",
+  reach: "Pinceau",
+  strength: "Force",
+  width: "Largeur de l'île",
+  hills: "Hauteur des collines",
+  plants: "Replanter autrement",
+  colors: "Couleurs",
+  natural: "Naturelles",
+  byAltitude: "Selon l'altitude",
+  altitudeOf: (index: number) => `Altitude de la couleur ${index}`,
+  color: (index: number) => `Couleur ${index}`,
+  addColor: "Ajouter une couleur",
+  removeColor: (index: number) => `Retirer la couleur ${index}`,
+  sea: "Mer",
+  summit: "Sommet",
+  above: "Vue du ciel",
+  undo: "Défaire",
+  startOver: "Repartir de l'île d'origine",
+  grow: "Faire pousser une île ici",
+  stage: "Le terrain de ton île. Appuie sur la terre pour la modeler, fais glisser la mer pour tourner, pince ou fais défiler pour approcher."
+};
+
+const en: typeof fr = {
+  title: "The land",
+  hint: "Press on the island to shape it. Drag the sea to turn around it.",
+  tool: "Tool",
+  raise: "Raise",
+  lower: "Dig",
+  smooth: "Smooth",
+  level: "Flatten",
+  reach: "Brush",
+  strength: "Strength",
+  width: "Width of the island",
+  hills: "Height of the hills",
+  plants: "Plant it differently",
+  colors: "Colors",
+  natural: "Natural",
+  byAltitude: "By altitude",
+  altitudeOf: (index) => `Altitude of color ${index}`,
+  color: (index) => `Color ${index}`,
+  addColor: "Add a color",
+  removeColor: (index) => `Remove color ${index}`,
+  sea: "Sea",
+  summit: "Summit",
+  above: "View from above",
+  undo: "Undo",
+  startOver: "Back to the original island",
+  grow: "Grow an island here",
+  stage: "The land of your island. Press on the ground to shape it, drag the sea to turn, pinch or scroll to come closer."
+};
+
+export const words = locale === "fr" ? fr : en;
