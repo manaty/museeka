@@ -2,6 +2,13 @@ import type { Encounter, PlayerState, SoundObject } from "./types";
 import { evaluateField } from "./fields";
 import { distance, dot, length, normalize, scale, sub } from "./vec3";
 
+/**
+ * Seconds of path time between two looks at the sound fields. Scenes are tuned
+ * and scored on this grid, and live playback listens on the same one, so every
+ * visitor hears the verified notes whatever their screen's refresh rate.
+ */
+export const ENCOUNTER_STEP = 0.02;
+
 export function computeEncounter(player: PlayerState, object: SoundObject): Encounter {
   const objectPosition = object.transform.position;
   const relativePosition = sub(objectPosition, player.position);

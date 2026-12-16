@@ -111,6 +111,19 @@ export type SampleLoadProgress = {
   ready: boolean;
 };
 
+/** A note that really sounded, and the object on the island that sang it. */
+export type NoteEvent = {
+  objectId: string;
+  notes: string[];
+};
+
+export type AudioEngineOptions = {
+  /** Instruments to preload. Defaults to the whole library (Studio). */
+  instruments?: InstrumentId[];
+};
+
+const ALL_INSTRUMENTS: InstrumentId[] = ["glass_bell", "warm_pad", "flute", "woodblock", "low_pad", "pluck", "crystal", "piano", "violin", "cello"];
+
 function toneDuration(seconds: number): string | number {
   return Math.max(0.05, seconds);
 }
@@ -261,11 +274,26 @@ export class AudioEngine {
   private samplePreparation: Promise<void> | null = null;
   private loadedSampleInstruments = new Set<InstrumentId>();
   private sampleProgressListeners = new Set<(progress: SampleLoadProgress) => void>();
-  private readonly sampleInstrumentIds: InstrumentId[] = ["glass_bell", "warm_pad", "flute", "woodblock", "low_pad", "pluck", "crystal", "piano", "violin", "cello"];
+  private readonly sampleInstrumentIds: InstrumentId[];
+  private readonly limiter = new Tone.Limiter(-1.5);
+  private readonly reverb = new Tone.Reverb({ decay: 3.8, preDelay: 0.03, wet: 1 });
+  private readonly reverbSend = new Tone.Gain(0.3);
+  private pendingNotes: NoteEvent[] = [];
 
-  constructor() {
-    this.output.toDestination();
+  constructor(options: AudioEngineOptions = {}) {
+    this.sampleInstrumentIds = options.instruments?.length ? options.instruments : ALL_INSTRUMENTS;
+    this.limiter.toDestination();
+    this.output.connect(this.limiter);
+    this.output.chain(this.reverbSend, this.reverb, this.limiter);
     this.output.connect(this.analyser);
+  }
+
+  /** Notes sounded since the last call. */
+  takeNotes(): NoteEvent[] {
+    if (this.pendingNotes.length === 0) return [];
+    const notes = this.pendingNotes;
+    this.pendingNotes = [];
+    return notes;
   }
 
   async start() {
@@ -317,6 +345,7 @@ export class AudioEngine {
       voice.everTriggered = false;
     }
     this.triggerStates.clear();
+    this.pendingNotes = [];
   }
 
   dispose() {
@@ -328,6 +357,9 @@ export class AudioEngine {
     }
     this.recorder?.dispose();
     this.analyser.dispose();
+    this.reverbSend.dispose();
+    this.reverb.dispose();
+    this.limiter.dispose();
     this.output.dispose();
     this.continuousVoices.clear();
     this.instruments.clear();
@@ -410,6 +442,7 @@ export class AudioEngine {
       voice.synth.triggerAttack(voice.activeNotes, Tone.now(), 0.45);
       voice.active = true;
       voice.everTriggered = true;
+      this.pendingNotes.push({ objectId: object.id, notes: voice.activeNotes });
     }
 
     if (encounter.field.intensity < object.trigger.threshold * 0.5 && voice.active) {
@@ -435,14 +468,14 @@ export class AudioEngine {
           state.peakIntensity = intensity;
           state.rising = true;
         } else if (state.rising && intensity < state.peakIntensity - 0.005 && cooledDown && state.peakIntensity >= peakGuard) {
-          this.playGenerator(object.audio, this.mappedParams(object, encounter));
+          this.sing(object, encounter);
           state.lastTriggeredAt = elapsed;
           state.rising = false;
           state.peakIntensity = intensity;
         }
       } else {
         if (state.rising && state.peakIntensity >= peakGuard && cooledDown) {
-          this.playGenerator(object.audio, this.mappedParams(object, encounter));
+          this.sing(object, encounter);
           state.lastTriggeredAt = elapsed;
           state.rising = false;
         }
@@ -454,13 +487,18 @@ export class AudioEngine {
     } else {
       const entered = intensity >= threshold && state.lastIntensity < threshold;
       if (entered && cooledDown) {
-        this.playGenerator(object.audio, this.mappedParams(object, encounter));
+        this.sing(object, encounter);
         state.lastTriggeredAt = elapsed;
       }
     }
 
     state.lastIntensity = intensity;
     this.triggerStates.set(object.id, state);
+  }
+
+  private sing(object: SoundObject, encounter: Encounter) {
+    this.playGenerator(object.audio, this.mappedParams(object, encounter));
+    this.pendingNotes.push({ objectId: object.id, notes: this.notesForGenerator(object.audio) });
   }
 
   async startDebugRecording() {
@@ -514,6 +552,9 @@ export class AudioEngine {
 
   private playGenerator(generator: AudioGenerator, params: MappedParams) {
     const synth = this.getPooledInstrument(generator.instrument);
+    // An instrument outside the preloaded set is still fetching: Tone throws
+    // if asked to play it, which would take the whole frame loop down.
+    if (synth instanceof Tone.Sampler && !synth.loaded) return;
     const volume = Math.max(0, Math.min(1, params.volume ?? 0.85));
     const velocityScale = volume * Math.max(0.1, params.brightness ?? 0.85);
     synth.volume.value = Tone.gainToDb(Math.max(0.0001, volume));

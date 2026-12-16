@@ -30,6 +30,11 @@ export class PlaybackController {
     this.previousTime = 0;
   }
 
+  seek(time: number) {
+    this.time = Math.max(0, Math.min(this.path.duration, time));
+    this.previousTime = this.time;
+  }
+
   update(dt: number): PlayerState {
     this.previousTime = this.time;
 

@@ -8,13 +8,16 @@ export type Locale = "fr" | "en";
 
 const STRINGS = {
   // Loading + start screen
-  app_subtitle:       { fr: "Une île-instrument",                                      en: "An island-instrument" },
+  tagline:            { fr: "Une île où chaque pierre garde une note.",                en: "An island where every stone keeps a note." },
+  sound_hint:         { fr: "Monte le son, ou mets un casque",                         en: "Turn your sound up, or wear headphones" },
   loading_samples:    { fr: "Chargement des instruments",                              en: "Loading instruments" },
   samples_ready:      { fr: "Instruments prêts",                                       en: "Instruments ready" },
   scene_loading:      { fr: "Chargement de la scène",                                  en: "Loading scene" },
   loading_short:      { fr: "Chargement",                                              en: "Loading" },
-  start_button:       { fr: "Lancer Museeka",                                          en: "Start Museeka" },
-  start_button_wait:  { fr: "Chargement des samples",                                  en: "Loading samples" },
+  start_button:       { fr: "Réveiller l'île",                                         en: "Wake the island" },
+  error_title:        { fr: "L'île n'a pas pu s'ouvrir",                               en: "The island could not open" },
+  error_webgl:        { fr: "Museeka a besoin de WebGL 2. Active l'accélération graphique ou essaie un navigateur récent.", en: "Museeka needs WebGL 2. Turn on hardware acceleration or try a recent browser." },
+  error_load:         { fr: "Vérifie ta connexion, puis recharge la page.",            en: "Check your connection, then reload the page." },
   manaty_logo_alt:    { fr: "Manaty Games",                                            en: "Manaty Games" },
 
   // Studio shell
@@ -55,23 +58,40 @@ const STRINGS = {
   studio_music_desc:          { fr: "Spatialiser la musique sur la scène, note à note.",         en: "Spatialise the music on the scene, note by note." },
   studio_music_planned:       { fr: "Génération automatique du parcours · Édition note à note · Ajout/suppression d'objets en direct · Édition du tracé · Mesure d'accuracy en temps réel · Export de la scène finale", en: "Automatic parcours generation · Note-by-note editing · Live add/remove of objects · Path editing · Real-time accuracy measurement · Export of the final scene" },
 
-  // HUD
+  // Player
   brand:              { fr: "Museeka",                                                 en: "Museeka" },
-  mode_freefly_label: { fr: "Mode libre",                                              en: "Free-fly mode" },
-  mode_path:          { fr: "Parcours",                                                en: "Parcours" },
-  mode_freefly:       { fr: "Vol libre",                                               en: "Free fly" },
-  parcours_label:     { fr: "Parcours",                                                en: "Track" },
+  caption_concept:    { fr: "Aucune bande-son : chaque note vient d'une pierre que la luciole frôle.", en: "There is no backing track. Each note comes from a stone the firefly brushes past." },
+  player_label:       { fr: "Lecteur",                                                 en: "Player" },
+  play:               { fr: "Lecture",                                                 en: "Play" },
+  pause:              { fr: "Pause",                                                   en: "Pause" },
+  previous_track:     { fr: "Morceau précédent",                                       en: "Previous piece" },
+  next_track:         { fr: "Morceau suivant",                                         en: "Next piece" },
+  seek:               { fr: "Position dans le morceau",                                en: "Position in the piece" },
+  choose_track:       { fr: "Choisir un morceau",                                      en: "Choose a piece" },
+  settings:           { fr: "Réglages",                                                en: "Settings" },
+  fullscreen:         { fr: "Plein écran",                                             en: "Full screen" },
+  mute:               { fr: "Couper le son",                                           en: "Mute" },
+  unmute:             { fr: "Remettre le son",                                         en: "Unmute" },
   speed:              { fr: "Vitesse",                                                 en: "Speed" },
   volume:             { fr: "Volume",                                                  en: "Volume" },
   debug:              { fr: "Debug",                                                   en: "Debug" },
+  open_studio:        { fr: "Ouvrir le Studio",                                        en: "Open the Studio" },
+  github:             { fr: "Code sur GitHub",                                         en: "Code on GitHub" },
+
+  // Free fly
+  fly:                { fr: "Voler soi-même",                                          en: "Fly it yourself" },
+  fly_exit:           { fr: "Revenir à la musique",                                    en: "Back to the music" },
+  fly_intro:          { fr: "À toi de jouer : frôle les pierres.",                     en: "Your turn to play: brush past the stones." },
   controls_label:     { fr: "Contrôles",                                               en: "Controls" },
-  play:               { fr: "Play",                                                    en: "Play" },
-  pause:              { fr: "Pause",                                                   en: "Pause" },
-  restart:            { fr: "Restart",                                                 en: "Restart" },
-  open_studio:        { fr: "Ouvrir le Studio →",                                      en: "Open Studio →" },
-  github:             { fr: "GitHub ↗",                                                en: "GitHub ↗" },
-  hud_expand:         { fr: "Déployer le menu",                                        en: "Expand menu" },
-  hud_collapse:       { fr: "Replier le menu",                                         en: "Collapse menu" },
+  rise:               { fr: "Monter",                                                  en: "Rise" },
+  descend:            { fr: "Descendre",                                               en: "Descend" },
+
+  // Finale
+  finale_kicker:      { fr: "Voici, dessiné sur l'île",                                en: "Drawn across the island" },
+  finale_notes:       { fr: "notes chantées",                                          en: "notes sung" },
+  finale_stones:      { fr: "pierres éveillées",                                       en: "stones awake" },
+  finale_next:        { fr: "Ensuite",                                                 en: "Next" },
+  replay:             { fr: "Réécouter",                                               en: "Play again" },
 
   // Driver picker
   driver_fps:         { fr: "Souris + clavier (FPS)",                                  en: "Mouse + keyboard (FPS)" },
