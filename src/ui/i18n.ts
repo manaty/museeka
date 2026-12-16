@@ -22,7 +22,13 @@ const STRINGS = {
 
   // Studio shell
   studio_title:               { fr: "Museeka Studio",                                              en: "Museeka Studio" },
-  studio_subtitle:            { fr: "Huit outils pour analyser, composer et spatialiser la musique", en: "Eight tools to analyze, compose, and spatialize music" },
+  studio_subtitle:            { fr: "Donne-lui une musique : il en fait une île.",                en: "Give it a song and it grows an island." },
+  studio_yours:               { fr: "Ton île chante : {songs}",                                   en: "Your island sings: {songs}" },
+  studio_first_island:        { fr: "Faire pousser une île",                                      en: "Grow an island" },
+  studio_open_island:         { fr: "Ouvrir mon île",                                             en: "Open my island" },
+  studio_watch:               { fr: "La voir en plein écran",                                     en: "Watch it full screen" },
+  studio_prepare:             { fr: "Préparer ton île",                                           en: "Prepare your island" },
+  studio_study:               { fr: "Étudier la musique",                                         en: "Study the music" },
   studio_back_to_home:        { fr: "← Retour à l'accueil",                                       en: "← Back to home" },
   studio_legacy_link:         { fr: "Ouvrir le Studio classique →",                               en: "Open the classic Studio →" },
   studio_coming_soon:         { fr: "Bientôt",                                                    en: "Coming soon" },
@@ -30,7 +36,7 @@ const STRINGS = {
 
   // Per-editor titles + descriptions
   studio_midi_title:          { fr: "MIDI",                                                       en: "MIDI" },
-  studio_midi_desc:           { fr: "Importer, visualiser et analyser des fichiers MIDI.",        en: "Import, visualize, and analyse MIDI files." },
+  studio_midi_desc:           { fr: "Ajouter tes morceaux, les écouter et voir leurs notes.",    en: "Add your songs, listen to them and see their notes." },
   studio_midi_planned:        { fr: "Import multi-fichiers · Piano roll interactif · Analyse événementielle · Édition note à note · Quantize / transpose · Export MIDI", en: "Multi-file import · Interactive piano roll · Event analysis · Note-by-note editing · Quantize / transpose · MIDI export" },
 
   studio_melody_title:        { fr: "Melody Lab",                                                 en: "Melody Lab" },
@@ -42,20 +48,19 @@ const STRINGS = {
   studio_cloud_title:         { fr: "Cloud privé",                                                en: "Private cloud" },
   studio_cloud_desc:          { fr: "Synchroniser corpus personnel et annotations avec Supabase pour les retrouver sur tous tes appareils.", en: "Sync your personal corpus and annotations with Supabase across devices." },
 
-  studio_scene_title:         { fr: "Scène",                                                      en: "Scene" },
-  studio_scene_desc:          { fr: "Sculpter la forme et le terrain de ton île.",                en: "Sculpt the shape and terrain of your island." },
+  studio_scene_title:         { fr: "Le terrain",                                                 en: "The land" },
+  studio_scene_desc:          { fr: "Sculpter ses collines et ses rivages, choisir ses couleurs.", en: "Sculpt its hills and shores, choose its colors." },
   studio_scene_planned:       { fr: "Paramètres de terrain (rayon, hauteur) · Heightmap personnalisée · Preview 3D en direct · Couleurs et matières · Export de scènes", en: "Terrain parameters (radius, height) · Custom heightmap · Live 3D preview · Colors and materials · Scene export" },
 
   studio_instruments_title:   { fr: "Instruments",                                                en: "Instruments" },
-  studio_instruments_desc:    { fr: "Charger et configurer les samples de chaque instrument.",    en: "Load and configure the samples of each instrument." },
+  studio_instruments_desc:    { fr: "Écouter les dix voix de Museeka.",                           en: "Hear the ten voices of Museeka." },
   studio_instruments_planned: { fr: "Bibliothèque des 10 instruments · Aperçu rapide · Upload de samples personnalisés · Édition de l'enveloppe (ADSR) · Mapping note → sample", en: "Library of 10 instruments · Quick preview · Custom sample upload · ADSR envelope editing · Note → sample mapping" },
 
   studio_objects_title:       { fr: "Objets",                                                     en: "Objects" },
-  studio_objects_desc:        { fr: "Créer des modèles, choisir couleurs et formes, associer un instrument.", en: "Build models, pick colors and shapes, attach an instrument." },
+  studio_objects_desc:        { fr: "Choisir l'allure de chaque instrument sur l'île.",          en: "Choose how each instrument looks on the island." },
   studio_objects_planned:     { fr: "Bibliothèque de presets visuels · Création de nouvelles formes · Choix de la couleur / texture · Définition du champ (sphère, ellipsoïde…) · Association à un instrument", en: "Visual preset library · New shape creation · Color / texture picker · Field definition (sphere, ellipsoid…) · Bind to an instrument" },
 
-  studio_music_title:         { fr: "Musique",                                                    en: "Music" },
-  studio_music_desc:          { fr: "Spatialiser la musique sur la scène, note à note.",         en: "Spatialise the music on the scene, note by note." },
+  studio_music_title:         { fr: "Mon île",                                                    en: "My island" },
   studio_music_planned:       { fr: "Génération automatique du parcours · Édition note à note · Ajout/suppression d'objets en direct · Édition du tracé · Mesure d'accuracy en temps réel · Export de la scène finale", en: "Automatic parcours generation · Note-by-note editing · Live add/remove of objects · Path editing · Real-time accuracy measurement · Export of the final scene" },
 
   // Player

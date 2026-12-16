@@ -1,105 +1,56 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy } from "svelte";
+  import type { InstrumentId } from "../../core/types";
+  import { usualLook } from "../../generation/stones";
   import { t } from "../../ui/i18n";
-  import { navigate } from "../router";
-  import { AudioEngine } from "../../audio/AudioEngine";
-  import type { InstrumentId, SoundObject } from "../../core/types";
+  import { instrumentIds, instrumentName } from "../../ui/names";
+  import { createListener, sampleOf } from "../instruments/listen";
+  import { words } from "../instruments/words";
+  import "../kit.css";
+  import "../instruments/instruments.css";
 
-  // Built-in instrument catalogue shown in the editor.
-  const INSTRUMENTS: Array<{
-    id: InstrumentId;
-    label: string;
-    color: string;
-    sampleNote: string;
-    description: string;
-  }> = [
-    { id: "glass_bell", label: "Glass Bell", color: "#ffd770", sampleNote: "C5", description: "Cloches cristallines aiguës." },
-    { id: "warm_pad",   label: "Warm Pad",   color: "#a4b0ff", sampleNote: "A3", description: "Nappe enveloppante et ronde." },
-    { id: "flute",      label: "Flute",      color: "#9be9ff", sampleNote: "G5", description: "Souffle aérien et chantant." },
-    { id: "woodblock",  label: "Woodblock",  color: "#f6c98f", sampleNote: "C4", description: "Bois percussif sec." },
-    { id: "low_pad",    label: "Low Pad",    color: "#b89dff", sampleNote: "F2", description: "Pad grave et profond." },
-    { id: "pluck",      label: "Pluck",      color: "#8ff0d2", sampleNote: "E4", description: "Pincé léger, court attaque." },
-    { id: "crystal",    label: "Crystal",    color: "#d2d7ff", sampleNote: "B4", description: "Tintement aérien." },
-    { id: "piano",      label: "Piano",      color: "#ecd9b5", sampleNote: "C4", description: "Piano acoustique sample." },
-    { id: "violin",     label: "Violin",     color: "#ff9a5a", sampleNote: "A4", description: "Cordes aiguës chantantes." },
-    { id: "cello",      label: "Cello",      color: "#c97746", sampleNote: "C3", description: "Cordes graves chaleureuses." }
-  ];
+  const listener = createListener();
+  let sounding: InstrumentId | null = null;
+  let loading: InstrumentId | null = null;
+  let notice = "";
+  let quiet: ReturnType<typeof setTimeout> | undefined;
 
-  let engine: AudioEngine | null = null;
-  let loadedPercent = 0;
-  let ready = false;
-  let activeId: InstrumentId | null = null;
-  let error = "";
-
-  onMount(async () => {
-    try {
-      engine = new AudioEngine();
-      await engine.start();
-      await engine.prepareSamples((progress) => {
-        loadedPercent = progress.percent;
-        ready = progress.ready;
-      });
-    } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught);
-    }
+  onDestroy(() => {
+    clearTimeout(quiet);
+    listener.dispose();
   });
 
-  onDestroy(() => engine?.dispose());
-
-  function previewObject(instrument: InstrumentId, note: string): SoundObject {
-    return {
-      id: `preview_${instrument}_${note}`,
-      kind: "preview",
-      transform: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
-      field: { shape: "sphere", params: { radius: 3 }, falloff: { distance: { type: "linear" } } },
-      trigger: { mode: "peak", threshold: 0.4, cooldown: 0.1, retrigger: true },
-      audio: { generator: "note", instrument, baseNote: note, duration: 1.2, velocity: 0.9 },
-      mappings: [],
-      visual: { model: "crystal", color: "#fff1a8", activeGlow: false }
-    };
-  }
-
-  async function play(id: InstrumentId, note: string) {
-    if (!engine || !ready) return;
-    activeId = id;
+  async function listen(id: InstrumentId) {
+    notice = "";
+    loading = id;
     try {
-      engine.triggerPreview(previewObject(id, note));
+      await listener.play(sampleOf(id));
+      clearTimeout(quiet);
+      sounding = id;
+      quiet = setTimeout(() => (sounding = null), 1600);
     } catch (caught) {
-      error = caught instanceof Error ? caught.message : String(caught);
+      console.error(caught);
+      notice = words.failed;
     }
-    setTimeout(() => {
-      if (activeId === id) activeId = null;
-    }, 600);
+    if (loading === id) loading = null;
   }
 </script>
 
-<section class="instruments-editor">
+<section class="kit voices">
   <header>
     <h1>{t("studio_instruments_title")}</h1>
-    <p class="lead">{t("studio_instruments_desc")}</p>
-    {#if !ready && !error}
-      <p class="loading">{t("loading_samples")} · {loadedPercent}%</p>
-    {/if}
-    {#if error}
-      <p class="error">{error}</p>
-    {/if}
+    <p>{words.listenHint}</p>
   </header>
+  {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
 
-  <div class="instrument-grid">
-    {#each INSTRUMENTS as ins}
-      <div class="instrument-card" style="--accent: {ins.color}" class:active={activeId === ins.id}>
-        <span class="swatch" style="background: {ins.color}"></span>
-        <div class="meta">
-          <h3>{ins.label}</h3>
-          <p class="id">{ins.id}</p>
-          <p class="desc">{ins.description}</p>
-        </div>
-        <button class="preview" on:click={() => play(ins.id, ins.sampleNote)} disabled={!ready}>
-          ▶ {ins.sampleNote}
+  <ul class="instruments">
+    {#each instrumentIds as id (id)}
+      <li>
+        <button style={`--voice: ${usualLook(id).color}`} class:sounding={sounding === id} class:loading={loading === id} on:click={() => listen(id)} data-testid={`listen-${id}`}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.8v14.4L19.5 12Z" /></svg>
+          <span><strong>{instrumentName(id)}</strong>{words.voices[id]}</span>
         </button>
-      </div>
+      </li>
     {/each}
-  </div>
-
-  <button class="back" on:click={() => navigate("home")}>{t("studio_back_to_home")}</button>
+  </ul>
 </section>

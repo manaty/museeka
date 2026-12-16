@@ -24,4 +24,24 @@ Pendant un morceau, la lumière passe de l'heure dorée à la nuit. Chaque pierr
 - La qualité graphique baisse d'elle-même si la machine ne suit pas (`QUALITY` dans `MuseekaRenderer.ts`).
 - Raccourcis : `Espace` lecture, `←` `→` morceau, `F` vol libre, `M` son. `/?debug` ajoute l'option de debug dans les réglages.
 
+## Comment une île pousse
+
+`src/generation/` transforme des partitions en pierres et en vols :
+
+1. `src/music/arrange.ts` et `stops.ts` ramènent un morceau à une suite de moments : une note, un accord, un trait rapide ou une percussion par pierre.
+2. `weaver.ts` pose les pierres et dessine le vol en même temps. Un passage qui revient survole les mêmes pierres. Un trajet n'est gardé que si la vraie courbe, à sa vraie vitesse (`FLIGHT_LIMITS` dans `flight.ts`), ne réveille aucune autre pierre.
+3. `scoreSimulator.ts` refait chaque vol et `scoreCompare.ts` compare les notes entendues à la partition.
+
+`npm run build` refait l'île de la démo et s'arrête si un morceau n'est pas joué note pour note. Après un changement du générateur, lancer `npm run generate:scene` et committer les fichiers modifiés de `public/data/` : les tests comparent cette île aux fichiers MIDI.
+
+## Le Studio
+
+- **Mon île** (`/studio/#/music`) : choisir des morceaux, faire pousser l'île, puis toucher une pierre pour l'écouter, la déplacer ou la transformer. L'île s'ouvre ensuite dans le lecteur public (`/?island=mine`).
+- **Le terrain** (`#/scene`) : sculpter l'île, choisir sa taille et ses couleurs.
+- **MIDI** (`#/midi`) : ajouter des morceaux, les écouter en entier ou mélodie par mélodie.
+- **Instruments** et **Objets** (`#/instruments`, `#/objects`) : écouter les dix voix, choisir l'allure de chacune sur l'île.
+- **Studio classique** (`#/legacy`) : l'ancien éditeur, avec l'analyse détaillée du rendu.
+
+Morceaux, terrain et île restent dans le navigateur (`localStorage`). L'île pousse dans un worker (`src/studio/island/`), la page reste fluide.
+
 La démo utilise du matériel musical traditionnel (domaine public) et des samples d'instruments. Voir `public/audio/ATTRIBUTION.md`.

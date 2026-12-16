@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import { t, type StringKey, locale } from "../ui/i18n";
   import { navigate, readRoute, subscribe, type Route } from "./router";
   import Home from "./pages/Home.svelte";
@@ -10,17 +10,32 @@
   import SceneEditor from "./pages/SceneEditor.svelte";
   import InstrumentsEditor from "./pages/InstrumentsEditor.svelte";
   import ObjectsEditor from "./pages/ObjectsEditor.svelte";
-  import MusicEditor from "./pages/MusicEditor.svelte";
+  import IslandMaker from "./pages/IslandMaker.svelte";
   import LegacyEditor from "./pages/LegacyEditor.svelte";
 
   if (typeof document !== "undefined") document.documentElement.lang = locale;
 
   let route: Route = readRoute();
   let unsub: (() => void) | null = null;
+  /** Where the home page was left, so that coming back finds the same place. */
+  let homeScroll = 0;
 
   onMount(() => {
-    unsub = subscribe((r) => (route = r));
+    unsub = subscribe(open);
   });
+
+  async function open(next: Route) {
+    if (next === route) return;
+    if (route === "home") homeScroll = window.scrollY;
+    route = next;
+    await tick();
+    window.scrollTo(0, next === "home" ? homeScroll : 0);
+  }
+
+  function goHome() {
+    homeScroll = 0;
+    navigate("home");
+  }
 
   onDestroy(() => unsub?.());
 
@@ -33,7 +48,7 @@
     scene: SceneEditor,
     instruments: InstrumentsEditor,
     objects: ObjectsEditor,
-    music: MusicEditor,
+    music: IslandMaker,
     legacy: LegacyEditor
   };
 
@@ -54,19 +69,13 @@
   $: pageTitleKey = ROUTE_TITLES[route];
 </script>
 
-<main class="studio-shell-v2" class:fullbleed={route === "legacy"}>
+<main class="studio-shell-v2" class:fullbleed={route === "legacy"} class:open={route === "home"} class:stagewide={route === "music" || route === "scene"}>
   <header class="studio-header">
-    <a class="brand" href="#/" on:click|preventDefault={() => navigate("home")}>
+    <a class="brand" href="#/" on:click|preventDefault={goHome}>
       <span class="logo">●</span>
       {t("studio_title")}
     </a>
-    {#if route !== "home"}
-      <nav class="breadcrumb" aria-label="Breadcrumb">
-        <a href="#/" on:click|preventDefault={() => navigate("home")}>{t("studio_title")}</a>
-        <span class="sep">›</span>
-        <span class="current">{pageTitleKey ? t(pageTitleKey) : ""}</span>
-      </nav>
-    {/if}
+    {#if pageTitleKey}<span class="page-name">{t(pageTitleKey)}</span>{/if}
     <div class="header-right">
       <a class="demo-link" href="../">← Museeka</a>
     </div>

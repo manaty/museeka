@@ -1,3 +1,4 @@
+import "@fontsource/marcellus/latin-400.css";
 import "./styles.css";
 import { mount } from "svelte";
 import StudioApp from "./studio/StudioApp.svelte";

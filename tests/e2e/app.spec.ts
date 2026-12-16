@@ -122,3 +122,90 @@ test("studio imports MIDI, edits objects and keeps export available", async ({ p
   await expect(page.getByTestId("object-inspector")).toBeVisible();
   await expect(page.getByTestId("export-json")).toBeVisible();
 });
+
+test("the Studio grows an island that sings every note, keeps it, and opens it in the public player", async ({ page }) => {
+  await page.goto("/studio/");
+  await page.getByTestId("open-island-maker").click();
+  await expect(page.getByTestId("song-choices").locator("input:checked")).toHaveCount(1);
+  await page.getByTestId("grow").click();
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-state", "good", { timeout: 60_000 });
+  await expectCanvasHasVariedPixels(page, "island-maker");
+
+  await page.reload();
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-state", "good", { timeout: 30_000 });
+
+  await page.getByTestId("watch").click();
+  await expect(page.getByTestId("start-button")).toBeEnabled({ timeout: 45_000 });
+  await page.getByTestId("start-button").click();
+  await expect(page.locator(".sung span").first()).toBeAttached({ timeout: 20_000 });
+  await page.getByTestId("back-to-studio").click();
+  await expect(page.getByTestId("transport")).toBeVisible();
+});
+
+test("a MIDI file added to the Studio becomes an island", async ({ page }) => {
+  await page.goto("/studio/#/midi");
+  await expect(page.getByTestId("midi-library").getByRole("listitem")).toHaveCount(5);
+  await page.getByTestId("midi-file").setInputFiles({ name: "one-note.mid", mimeType: "audio/midi", buffer: Buffer.from(minimalMidi) });
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("one-note");
+  await page.getByTestId("midi-to-island").click();
+  const chosen = page.getByTestId("song-choices").getByRole("listitem").filter({ has: page.locator("input:checked") });
+  await expect(chosen).toHaveText(/one-note/);
+  await page.getByTestId("grow").click();
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-state", "good", { timeout: 60_000 });
+});
+
+test("land sculpted in the Studio carries the next island", async ({ page }) => {
+  await page.goto("/studio/#/scene");
+  const stage = page.getByTestId("land-stage");
+  await expect(stage.locator("canvas")).toBeVisible();
+  const { x, y, width, height } = (await stage.boundingBox())!;
+  await page.mouse.move(x + width * 0.45, y + height * 0.62);
+  await page.mouse.down();
+  await page.mouse.move(x + width * 0.55, y + height * 0.62, { steps: 20 });
+  await page.mouse.up();
+  await expect(page.getByTestId("undo")).toBeVisible();
+  await page.getByTestId("grow-here").click();
+  await expect(page.getByTestId("own-land")).toBeChecked();
+  await page.getByTestId("grow").click();
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-state", "good", { timeout: 60_000 });
+});
+
+test("sounds that failed to load can be asked for again", async ({ page }) => {
+  let offline = true;
+  let fetched = 0;
+  await page.route(
+    (url) => url.pathname.endsWith(".mp3") && !url.search,
+    (route) => {
+      if (offline) return route.abort();
+      fetched += 1;
+      return route.continue();
+    }
+  );
+  await page.goto("/studio/#/instruments");
+  await page.getByTestId("listen-cello").click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  offline = false;
+  await page.getByTestId("listen-cello").click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect.poll(() => fetched).toBe(10);
+});
+
+test("on a phone, every Studio page opens at its top, fits the screen and leads back to the same place", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/studio/");
+  const scrolled = () => page.evaluate(() => window.scrollY);
+  const cards = page.locator("[data-testid^=studio-card-]");
+  await expect(cards).toHaveCount(7);
+  for (const id of await cards.evaluateAll((all) => all.map((card) => card.getAttribute("data-testid")!))) {
+    const card = page.getByTestId(id);
+    await card.scrollIntoViewIfNeeded();
+    const place = await scrolled();
+    await card.click();
+    await expect(card).toHaveCount(0);
+    await expect.poll(scrolled, id).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), id).toBeLessThanOrEqual(390);
+    await page.goBack();
+    await expect(card).toBeVisible();
+    await expect.poll(scrolled, id).toBe(place);
+  }
+});
