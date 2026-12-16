@@ -80,6 +80,7 @@ const STRINGS = {
   speed:              { fr: "Vitesse",                                                 en: "Speed" },
   volume:             { fr: "Volume",                                                  en: "Volume" },
   debug:              { fr: "Debug",                                                   en: "Debug" },
+  create_island:      { fr: "Créer mon île",                                           en: "Create my island" },
   open_studio:        { fr: "Ouvrir le Studio",                                        en: "Open the Studio" },
   back_to_studio:     { fr: "Studio",                                                  en: "Studio" },
   github:             { fr: "Code sur GitHub",                                         en: "Code on GitHub" },
@@ -98,6 +99,7 @@ const STRINGS = {
   finale_stones:      { fr: "pierres éveillées",                                       en: "stones awake" },
   finale_next:        { fr: "Ensuite",                                                 en: "Next" },
   replay:             { fr: "Réécouter",                                               en: "Play again" },
+  close:              { fr: "Fermer",                                                  en: "Close" },
 
   // Driver picker
   driver_fps:         { fr: "Souris + clavier (FPS)",                                  en: "Mouse + keyboard (FPS)" },

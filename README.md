@@ -22,6 +22,8 @@ Pendant un morceau, la lumière passe de l'heure dorée à la nuit. Chaque pierr
 - L'image ne réagit qu'aux notes réellement jouées (`RuntimeSnapshot.notes`), jamais à une timeline.
 - La lecture écoute les champs sonores sur la même grille de 20 ms que le simulateur (`ENCOUNTER_STEP`) : les notes vérifiées à la génération sont celles qu'on entend, quel que soit l'écran.
 - La qualité graphique baisse d'elle-même si la machine ne suit pas (`QUALITY` dans `MuseekaRenderer.ts`).
+- Pierres et décors (`src/graphics/sculptures.ts`) ont deux finesses : simple au loin et pour les ombres, détaillée près de la caméra.
+- À la fin de chaque morceau, une carte présente pendant dix secondes une fonction du Studio, chaque fois une autre (`src/ui/invitations.ts`). Le reste du temps, un lien « Créer mon île » reste en vue.
 - Raccourcis : `Espace` lecture, `←` `→` morceau, `F` vol libre, `M` son. `/?debug` ajoute l'option de debug dans les réglages.
 
 ## Comment une île pousse
@@ -41,6 +43,8 @@ Pendant un morceau, la lumière passe de l'heure dorée à la nuit. Chaque pierr
 - **MIDI** (`#/midi`) : ajouter des morceaux, les écouter en entier ou mélodie par mélodie.
 - **Instruments** et **Objets** (`#/instruments`, `#/objects`) : écouter les dix voix, choisir l'allure de chacune sur l'île.
 - **Studio classique** (`#/legacy`) : l'ancien éditeur, avec l'analyse détaillée du rendu.
+
+Les petits films des cartes (`public/films/`) sont tournés dans le vrai Studio. Quand une page change d'allure, lancer `npm run film:studio` pour tous les refaire, ou `npm run film:studio -- land stones` pour quelques-uns. Il faut `ffmpeg` avec `libsvtav1`, et le Chromium de Playwright ou le chemin d'un autre dans `CHROMIUM`.
 
 Morceaux, terrain et île restent dans le navigateur (`localStorage`). L'île pousse dans un worker (`src/studio/island/`), la page reste fluide.
 

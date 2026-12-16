@@ -1,0 +1,86 @@
+import { hasKeptIsland } from "../data/keptIsland";
+import type { Route } from "../studio/router";
+import { locale, type Locale } from "./i18n";
+
+type Words = { title: string; text: string; action: string };
+
+/** One thing the Studio can do, shown for a moment between two pieces. */
+export type Invitation = Words & {
+  id: string;
+  href: string;
+  /** Address of its film and of the picture that stands in for it, without extension. */
+  film: string;
+};
+
+/** In the order visitors meet them. The films are made by `npm run film:studio`. */
+export const INVITATIONS: Array<Record<Locale, Words> & { id: string; page: Route; film?: string }> = [
+  {
+    id: "island",
+    page: "music",
+    fr: { title: "Et si tu créais ton île ?", text: "Choisis un morceau ou apporte le tien. Le Studio en fait une île que tu peux survoler.", action: "Créer mon île" },
+    en: { title: "What would your island look like?", text: "Pick a song or bring your own. The Studio grows it into an island you can fly over.", action: "Create my island" }
+  },
+  {
+    id: "land",
+    page: "scene",
+    fr: { title: "Sculpte le terrain", text: "Élève des montagnes, creuse des lacs et choisis les couleurs du sol.", action: "Sculpter une île" },
+    en: { title: "Shape the land", text: "Raise mountains, dig lakes and choose the colors of the ground.", action: "Shape an island" }
+  },
+  {
+    id: "midi",
+    page: "midi",
+    fr: { title: "Apporte ta musique", text: "Ajoute un fichier MIDI : tu vois ses notes, tu écoutes ses mélodies, puis tu en fais une île.", action: "Ajouter un morceau" },
+    en: { title: "Bring your own music", text: "Add a MIDI file to see its notes, listen to its melodies, then turn it into an island.", action: "Add a song" }
+  },
+  {
+    id: "stones",
+    page: "music",
+    fr: { title: "Déplace les pierres", text: "Touche une pierre de ton île pour l'entendre. Tu peux la glisser ailleurs : la luciole change de route pour la rejoindre.", action: "Essayer" },
+    en: { title: "Move the stones", text: "Tap a stone on your island to hear it. Drag it somewhere else, and the firefly changes course to meet it.", action: "Try it" }
+  },
+  {
+    id: "objects",
+    page: "objects",
+    fr: { title: "Habille tes notes", text: "Écoute dix instruments, et donne à chacun sa forme et sa couleur : oiseau, fleur, cristal, temple…", action: "Choisir les formes" },
+    en: { title: "Dress up your notes", text: "Listen to ten instruments, and give each one a shape and a color: bird, flower, crystal, temple…", action: "Choose the shapes" }
+  },
+  {
+    id: "melody",
+    page: "melody",
+    fr: { title: "Compose une mélodie", text: "Pose des notes sur la grille, écoute le résultat, et découvre ce qui rend un air facile à reconnaître.", action: "Ouvrir le Melody Lab" },
+    en: { title: "Write a melody", text: "Place notes on the grid, listen to them, and find out what makes a tune easy to recognize.", action: "Open the Melody Lab" }
+  },
+  {
+    id: "corpus",
+    page: "corpus",
+    film: `corpus.${locale}`,
+    fr: { title: "Dis ce que tu ressens", text: "De courtes mélodies à écouter et à décrire : joyeuses, nostalgiques, faciles à fredonner ?", action: "Écouter et noter" },
+    en: { title: "Say how it feels", text: "Listen to short melodies and describe them: joyful, nostalgic, easy to hum?", action: "Listen and rate" }
+  }
+];
+
+const KEY = "museeka.invitation.v1";
+let last = "";
+try {
+  last = window.localStorage.getItem(KEY) ?? "";
+} catch {
+  // No storage here: the round starts again with each visit.
+}
+
+/** The invitation for the next pause. They take turns, from one visit to the next. */
+export function nextInvitation(): Invitation {
+  // Someone who already has an island has accepted the first one.
+  const round = INVITATIONS.filter(({ id }) => id !== "island" || !hasKeptIsland());
+  const { id, page, film = id, [locale]: words } = round[(round.findIndex(({ id }) => id === last) + 1) % round.length];
+  return { id, href: `${import.meta.env.BASE_URL}studio/#/${page}`, film: `${import.meta.env.BASE_URL}films/${film}`, ...words };
+}
+
+/** Marks an invitation as seen, so that the next pause brings another one. */
+export function rememberInvitation({ id }: Invitation): void {
+  last = id;
+  try {
+    window.localStorage.setItem(KEY, id);
+  } catch {
+    // Remembered until the page closes.
+  }
+}

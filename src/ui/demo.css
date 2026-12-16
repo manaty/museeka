@@ -204,7 +204,7 @@
 
 .caption {
   position: absolute;
-  top: clamp(28px, 9vh, 92px);
+  top: clamp(62px, 9vh, 92px);
   left: 50%;
   width: min(34ch, calc(100vw - 2 * var(--edge)));
   margin: 0;
@@ -227,6 +227,53 @@
   0%, 12% { opacity: 0; }
   24%, 84% { opacity: 1; }
   100% { opacity: 0; }
+}
+
+/* The way to the Studio. It stays in sight, only fainter while nobody moves. */
+.to-studio {
+  position: absolute;
+  top: max(calc(var(--edge) - 8px), 12px, env(safe-area-inset-top));
+  left: var(--edge);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(11, 18, 48, 0.5);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: opacity 700ms ease, visibility 700ms, border-color 200ms, background-color 200ms;
+}
+
+.to-studio:hover {
+  border-color: var(--ember);
+  background: var(--panel);
+}
+
+.demo .to-studio svg {
+  width: 17px;
+  height: 17px;
+  margin-left: -3px;
+  stroke: var(--ember);
+  stroke-width: 2.4;
+}
+
+.demo.idle .to-studio {
+  opacity: 0.78;
+}
+
+/* Someone watching their own island knows the way. */
+.demo.idle .to-studio.leaves:not(:focus-visible) {
+  opacity: 0;
+}
+
+.to-studio.gone {
+  visibility: hidden;
+  opacity: 0;
 }
 
 .player {
@@ -382,6 +429,16 @@
   border-radius: 14px;
   background: var(--panel);
   backdrop-filter: blur(18px);
+}
+
+/* Phones on their side have no room above the player: it covers the player instead. */
+@media (max-height: 480px) {
+  .popover {
+    bottom: 12px;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    background: rgba(11, 18, 48, 0.97);
+  }
 }
 
 .popover.tracks {
@@ -554,13 +611,13 @@
 
 @media (max-aspect-ratio: 1) {
   .finale {
-    padding-top: 22vh;
+    padding-top: max(22vh, 176px); /* below an invitation, even on a small phone */
   }
 }
 
 @media (max-height: 480px) {
   .finale {
-    padding: 14vh var(--edge) 12px;
+    padding: max(14vh, 58px) var(--edge) 12px;
   }
 
   .finale-kicker {
@@ -622,9 +679,264 @@
   position: relative;
 }
 
+/* ── Invitations to the Studio, between two pieces ───────────────────── */
+
+.invitation {
+  position: absolute;
+  right: var(--edge);
+  bottom: max(34px, 5vh);
+  width: clamp(320px, 25vw, 400px);
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--line), 0 24px 80px rgba(3, 6, 22, 0.6);
+  backdrop-filter: blur(18px);
+  text-align: left;
+  text-shadow: none;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(36px) scale(0.96);
+  transition: opacity 450ms ease, visibility 450ms, transform 450ms ease-in;
+  pointer-events: auto;
+}
+
+.invitation.shown {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition: opacity 500ms ease, transform 900ms cubic-bezier(0.16, 0.84, 0.32, 1);
+}
+
+.invitation img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  background: var(--night);
+}
+
+.invitation .words {
+  padding: 16px 22px 24px;
+}
+
+.invitation .from {
+  color: var(--ember);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.invitation h3 {
+  margin: 3px 0 7px;
+  font-family: var(--display);
+  font-size: 25px;
+  font-weight: 400;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.invitation .about {
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.invitation a {
+  display: inline-grid;
+  place-items: center;
+  min-height: 44px;
+  margin-top: 15px;
+  padding: 0 24px;
+  border-radius: 999px;
+  background: var(--ember);
+  color: #2a1a08;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.invitation:hover a {
+  background: #ffe7b0;
+}
+
+/* The whole card leads to the Studio. */
+.invitation a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.demo .invitation .close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+}
+
+.demo .close svg {
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  border-radius: 50%;
+  background: rgba(8, 12, 36, 0.62);
+}
+
+.demo .close:hover svg {
+  background: var(--night);
+}
+
+.invitation .left {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  transform-origin: left;
+  background: var(--ember);
+}
+
+/* Where the buttons need the bottom corner, it sits above them. */
+@media (max-width: 1240px) {
+  .invitation {
+    bottom: calc(max(34px, 5vh) + 62px);
+  }
+}
+
+@media (max-height: 800px) and (max-width: 1240px), (max-height: 700px) {
+  .invitation img {
+    aspect-ratio: 2;
+  }
+}
+
+@media (max-height: 700px) and (max-width: 1240px), (max-height: 600px) {
+  .invitation img {
+    aspect-ratio: 2.5;
+  }
+
+  .invitation .about {
+    display: none;
+  }
+}
+
+/* Screens taller than wide: it comes down from the top like a message, over nothing but sky. */
+@media (max-aspect-ratio: 1) {
+  .invitation {
+    inset: max(12px, env(safe-area-inset-top)) 0 auto;
+    display: flex;
+    width: min(560px, calc(100vw - 24px));
+    margin: 0 auto;
+    border-radius: 18px;
+    transform: translateY(-36px) scale(0.96);
+  }
+
+  .invitation picture {
+    flex: none;
+    width: 34%;
+  }
+
+  .invitation img {
+    height: 100%;
+    aspect-ratio: auto;
+  }
+
+  /* Words are read from their beginning. */
+  .invitation img[src*="corpus"] {
+    object-position: left;
+  }
+
+  .invitation .words {
+    flex: 1;
+    padding: 12px 14px 16px 16px;
+  }
+
+  .invitation h3 {
+    margin: 1px 34px 0 0;
+    font-size: 20px;
+  }
+
+  .invitation a {
+    min-height: 36px;
+    margin-top: 10px;
+    padding: 0 18px;
+    font-size: 14px;
+  }
+
+  .demo .invitation .close {
+    top: 0;
+    right: 0;
+  }
+}
+
+@media (max-aspect-ratio: 1) and (max-width: 600px) {
+  .invitation .about {
+    display: none;
+  }
+}
+
+@media (max-aspect-ratio: 1) and (min-width: 601px) {
+  .invitation .about {
+    margin-top: 4px;
+    font-size: 14px;
+  }
+}
+
+/* Phones on their side: a small one, beside the song. */
+@media (max-height: 480px) {
+  .finale h2 {
+    font-size: clamp(26px, 4.3vw, 10vh);
+  }
+
+  .finale-stats {
+    font-size: 14px;
+  }
+
+  .invitation {
+    right: 12px;
+    bottom: 66px;
+    width: clamp(168px, 26vw, 230px);
+    border-radius: 16px;
+  }
+
+  .invitation img {
+    aspect-ratio: 2;
+  }
+
+  .invitation .words {
+    padding: 9px 12px 14px;
+  }
+
+  .invitation h3 {
+    margin: 0;
+    font-size: 17px;
+  }
+
+  .invitation a {
+    min-height: 34px;
+    margin-top: 8px;
+    padding: 0 16px;
+    font-size: 14px;
+  }
+
+  .demo .invitation .close {
+    top: 0;
+    right: 0;
+  }
+}
+
+@media (max-height: 330px) {
+  .invitation picture {
+    display: none;
+  }
+
+  .demo .finale-actions button {
+    padding: 0 14px;
+  }
+}
+
 .debug-panel {
   position: absolute;
-  top: var(--edge);
+  top: calc(var(--edge) + 48px);
   left: var(--edge);
   display: grid;
   gap: 5px;
@@ -657,6 +969,10 @@
     font-size: 20px;
   }
 
+  .sung {
+    top: 21px;
+  }
+
   .sung span {
     font-size: 21px;
   }
@@ -666,6 +982,18 @@
     right: 50%;
     bottom: 168px;
     transform: translateX(50%);
+  }
+}
+
+@media (max-width: 480px) {
+  .to-studio {
+    padding: 0 15px;
+    font-size: 14px;
+  }
+
+  /* The oldest notes leave room for it. */
+  .sung:not(.flying) span:nth-last-child(n + 5) {
+    display: none;
   }
 }
 
@@ -681,26 +1009,4 @@
   .sung span {
     animation: none;
   }
-}
-
-/* Someone watching their own island can go back to working on it. */
-.to-studio {
-  position: absolute;
-  top: max(18px, env(safe-area-inset-top));
-  left: var(--edge);
-  z-index: 2;
-  padding: 10px 18px;
-  border-radius: 999px;
-  background: rgba(11, 18, 48, 0.5);
-  color: var(--ink);
-  text-decoration: none;
-  transition: opacity 400ms ease;
-}
-
-.to-studio:hover {
-  background: var(--panel);
-}
-
-.demo.idle .to-studio {
-  opacity: 0;
 }

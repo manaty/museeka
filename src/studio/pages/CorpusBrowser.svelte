@@ -431,7 +431,7 @@
   .sliders label span { color:#b7b7af; font-size:.88rem; } .sliders output { color:#f0d477; font:700 .85rem ui-monospace,monospace; }
   .sliders input { grid-column:1 / -1; width:100%; padding:0; accent-color:#f0d477; }
   .impressions { display:flex; gap:.45rem; align-items:center; flex-wrap:wrap; margin-top:1rem; }
-  .impressions > span { color:#9d9e96; margin-right:.3rem; } .impressions label { padding:.4rem .55rem; border:1px solid #3d3e38; border-radius:99px; color:#c9c9c2; font-size:.85rem; }
+  .impressions > span { color:#9d9e96; margin-right:.3rem; } .impressions label { display:flex; align-items:center; gap:.4rem; accent-color:#f0d477; padding:.4rem .7rem; border:1px solid #3d3e38; border-radius:99px; color:#c9c9c2; font-size:.85rem; }
   .save-row { display:flex; gap:.55rem; align-items:center; flex-wrap:wrap; margin-top:1rem; } .saved { color:#8ff0d2; font-size:.88rem; }
   .metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.55rem; margin:.7rem 0; }
   .metrics div { background:#22231f; border-radius:.55rem; padding:.7rem; } .metrics strong { display:block; font-size:1.2rem; color:#f0d477; } .metrics span { color:#96978f; font-size:.8rem; }

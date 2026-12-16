@@ -12,7 +12,7 @@ import { buildCameraRail, sampleCameraRail, type CameraRail } from "./cameraRail
 import { BeamSystem, createAmbientFireflies, createGlowTexture, ParticleSystem, RippleSystem, SongRibbon } from "./effects";
 import { InstancedField, RISE_ONE, RISE_SPREAD, type FieldOptions, type FieldUniforms, type InstanceSpec } from "./InstancedField";
 import { createGround, createSea, rockLine, rootY, SEA_LEVEL, softNoise, surfaceNormal, surfaceY, type Patch } from "./island";
-import { grassGeometry, modelGeometry, type ModelId } from "./models";
+import { grassGeometry, hasFineModel, modelGeometry, type ModelId } from "./models";
 import { createMood, DAY_MOOD, duskMood, glowColorFor, type Mood } from "./palette";
 import { applyMoodToSky, createSkyDome, createSkyUniforms } from "./sky";
 
@@ -54,10 +54,10 @@ const FREE_FLY_MOOD = 0.6;
 const IDLE_MOOD = 0.04;
 /** Starts at `DESKTOP_QUALITY` or `TOUCH_QUALITY` and steps down if frames run long. */
 const QUALITY = [
-  { pixelRatio: 0.75, samples: 0, bloom: false },
-  { pixelRatio: 1, samples: 0, bloom: true },
-  { pixelRatio: 1, samples: 2, bloom: true },
-  { pixelRatio: 1.5, samples: 4, bloom: true }
+  { pixelRatio: 0.75, samples: 0, bloom: false, detail: 0.5 },
+  { pixelRatio: 1, samples: 0, bloom: true, detail: 0.65 },
+  { pixelRatio: 1, samples: 2, bloom: true, detail: 0.8 },
+  { pixelRatio: 1.5, samples: 4, bloom: true, detail: 1 }
 ] as const;
 const DESKTOP_QUALITY = 3;
 const TOUCH_QUALITY = 2;
@@ -129,10 +129,10 @@ export class MuseekaRenderer {
 
   /** Plants, rocks and fireflies; the stones live apart because they can be edited. */
   private readonly sceneryGroup = new THREE.Group();
-  private scenery: Array<{ field: InstancedField; spots: Transform[] }> = [];
+  private scenery: Array<{ field: InstancedField; model: ModelId | "grass"; spots: Transform[] }> = [];
   private readonly stoneGroup = new THREE.Group();
   private singers = new Map<string, Singer>();
-  private fields: InstancedField[] = [];
+  private fields: Array<{ field: InstancedField; model: ModelId }> = [];
   private beams!: BeamSystem;
   private readonly ring = createRing();
   private selectedId: string | null = null;
@@ -396,6 +396,7 @@ export class MuseekaRenderer {
     this.updateAvatar(snapshot, dt);
     this.updateSingers(snapshot, dt);
     this.updateCamera(snapshot, dt);
+    this.updateDetail(dt);
 
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene3d, this.camera);
@@ -572,12 +573,26 @@ export class MuseekaRenderer {
       this.beams.setState(index, singer.flash, singer.awake);
       index += 1;
     }
-    for (const field of this.fields) field.commitState();
+    for (const { field } of this.fields) field.commitState();
     this.beams.commitState();
 
     this.reveal += ((this.shot === "finale" ? 1 : 0) - this.reveal) * damp(0.9, dt);
     this.beams.uniforms.uReveal.value = this.reveal;
     if (this.ribbon) this.ribbon.uniforms.uReveal.value = this.reveal;
+  }
+
+  /** Draws what is near the camera from fine models, which are made one a frame at most. */
+  private updateDetail(dt: number) {
+    const drawn = [...this.fields, ...this.scenery];
+    for (const { field, model } of drawn) {
+      if (model === "grass" || field.refined) continue;
+      const ready = hasFineModel(model);
+      field.refine(modelGeometry(model, true));
+      if (!ready) break;
+    }
+    this.camera.updateMatrixWorld();
+    const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+    for (const { field } of drawn) field.lookFrom(this.camera.position, view, QUALITY[this.quality].detail, dt);
   }
 
   private sing(singer: Singer) {
@@ -898,15 +913,15 @@ export class MuseekaRenderer {
       return sprouts;
     };
     const scaleOf = (size: number, [smallest, largest]: [number, number]) => smallest + size * (largest - smallest);
-    const grow = (model: ModelId | THREE.BufferGeometry, sprouts: Sprout[], sizes: [number, number], colors: string[], options?: FieldOptions) => {
+    const grow = (model: ModelId | "grass", sprouts: Sprout[], sizes: [number, number], colors: string[], options?: FieldOptions) => {
       if (sprouts.length === 0) return;
       const spots = sprouts.map(({ position, turn, stretch, size }): Transform => {
         const scale = scaleOf(size, sizes);
         return { position, rotation: [0, turn * 360, 0], scale: [scale, scale * (0.85 + stretch * 0.4), scale] };
       });
       const instances = spots.map((transform, index) => ({ transform, tint: new THREE.Color(colors[Math.floor(sprouts[index].hue * colors.length)]) }));
-      const field = new InstancedField(typeof model === "string" ? modelGeometry(model) : model, instances, this.fieldUniforms, options);
-      this.scenery.push({ field, spots });
+      const field = new InstancedField(model === "grass" ? grassGeometry() : modelGeometry(model), instances, this.fieldUniforms, options);
+      this.scenery.push({ field, model, spots });
       this.sceneryGroup.add(field.mesh);
     };
     const clearOf = (x: number, z: number, distance: number) => occupied.every(([ox, , oz]) => Math.hypot(ox - x, oz - z) > distance);
@@ -937,7 +952,7 @@ export class MuseekaRenderer {
     grow("tree", trees, treeSizes, ["#4f9b55", "#5da050", "#3f8a5c", "#79a848", "#d98f5a", "#e0a3a0"], { sway: 0.0022 });
     grow("rock", rocks, [0.4, 1.2], ["#888888"]);
     grow("flower", flowers, [0.4, 0.8], ["#ff8d7d", "#e89cff", "#ffd27a", "#ffffff", "#8fb7ff"], { sway: 0.05, castShadow: false });
-    grow(grassGeometry(), grass, [0.8, 1.7], ["#67a54b", "#86b852", "#4f9650"], { sway: 0.2, castShadow: false, doubleSided: true });
+    grow("grass", grass, [0.8, 1.7], ["#67a54b", "#86b852", "#4f9650"], { sway: 0.2, castShadow: false, doubleSided: true });
 
     const perches = scatter(5, 260, 0.95, (_, y) => y > 0.6).map(({ position: [x, y, z], stretch }) => new THREE.Vector3(x, y + 1.2 + stretch * 4, z));
     const night = this.ambient?.uniforms.uNight.value ?? 0;
@@ -978,7 +993,7 @@ export class MuseekaRenderer {
     for (const [model, entries] of byModel) {
       const field = new InstancedField(modelGeometry(model), entries.map((entry) => entry.spec), { ...this.fieldUniforms, uRise: this.rise });
       this.stoneGroup.add(field.mesh);
-      this.fields.push(field);
+      this.fields.push({ field, model });
       entries.forEach((entry, slot) => homes.set(entry.id, { field, slot }));
     }
     this.scene.soundObjects.forEach((object, index) => {
