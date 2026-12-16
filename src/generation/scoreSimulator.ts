@@ -1,10 +1,10 @@
 import type { AudioGenerator, Encounter, InstrumentId, MappingOutput, Path3D, PlayerState, SoundObject } from "../core/types";
-import { computeEncounters } from "../core/encounter";
+import { computeEncounters, ENCOUNTER_STEP } from "../core/encounter";
 import { evaluateMapping } from "../core/mappings";
 import { samplePathState } from "../core/path";
 import { midiToNoteName, noteNameToMidi } from "./spatialFold";
 
-const SIM_DT = 0.02;
+const SIM_DT = ENCOUNTER_STEP;
 
 export type ProducedNote = {
   time: number;

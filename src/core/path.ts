@@ -12,7 +12,12 @@ function catmullRom(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: number): Vec3 {
 }
 
 function sortedPoints(path: Path3D): PathPoint[] {
-  return [...path.points].sort((a, b) => a.t - b.t);
+  // Sampled several times per frame, and points are nearly always in order.
+  const { points } = path;
+  for (let index = 1; index < points.length; index += 1) {
+    if (points[index].t < points[index - 1].t) return [...points].sort((a, b) => a.t - b.t);
+  }
+  return points;
 }
 
 export function samplePathAtTime(path: Path3D, time: number): Vec3 {

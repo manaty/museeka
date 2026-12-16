@@ -16,6 +16,20 @@ function applyDistanceFalloff(raw: number, field: SoundField): number {
   return applyCurve(raw, curve);
 }
 
+/** Distance from an object's centre beyond which its field is certainly zero. */
+export function fieldReach(field: SoundField): number {
+  switch (field.shape) {
+    case "sphere":
+      return field.params.radius;
+    case "ellipsoid":
+      return Math.max(...field.params.radius);
+    case "cone":
+      return field.params.range;
+    case "ring":
+      return Math.hypot(field.params.centerRadius + field.params.thickness, Math.max(...field.params.heightRange.map(Math.abs)));
+  }
+}
+
 export function evaluateField(field: SoundField, transform: Transform, worldPosition: Vec3): FieldOutput {
   const localPosition = sub(worldPosition, transform.position);
 
