@@ -1,7 +1,7 @@
 <script lang="ts">
   import * as Tone from "tone";
   import { onDestroy, onMount, tick } from "svelte";
-  import type { AudioGenerator, FoldingPlan, FoldingStep, GenerationReport, IslandScene, MusicEvent, MusicEventKind, MusicScore, PathPoint, SoundField, SoundObject, SoundObjectVisual, SpatialScore } from "../core/types";
+  import type { AudioGenerator, FoldingPlan, IslandScene, MusicEvent, MusicEventKind, MusicScore, SoundField, SoundObject, SoundObjectVisual, SpatialScore } from "../core/types";
   import type { AudioDebugAnalysis } from "../audio/AudioEngine";
   import { terrainGroundY } from "../core/terrain";
   import { parseIslandScene } from "../data/schema";
@@ -10,6 +10,7 @@
   import { toSpatialScore } from "../generation/clustering";
   import { generateSceneFromScores } from "../generation/sceneGenerator";
   import { parseMidiFile } from "../music/midi";
+  import { phraseNotes } from "../music/phrase";
   import { velocityToGain } from "../music/velocity";
   import { MuseekaRenderer } from "../graphics/MuseekaRenderer";
   import { MuseekaRuntime, type RuntimeMode } from "../runtime/MuseekaRuntime";
@@ -77,11 +78,7 @@
   let audioRecordingUrl = "";
   let sourceScores: MusicScore[] = [];
   let spatialScores: SpatialScore[] = [];
-  let generationReports: GenerationReport[] = [];
   let foldingPlans: FoldingPlan[] = [];
-  let foldingStepIndex = -1;
-  let foldingPlaying = false;
-  let foldingPlayTimer = 0;
   let analysisOnlyErrors = true;
   const ANALYSIS_DISPLAY_LIMIT = 80;
 
@@ -101,11 +98,8 @@
   $: selectedPath = scene?.paths.find((path) => path.id === selectedPathId) ?? scene?.paths[0] ?? null;
   $: selectedScore = sourceScores.find((score) => pathIdForScore(score.id) === selectedPathId) ?? sourceScores[0] ?? null;
   $: selectedSpatialScore = selectedScore ? (spatialScores.find((score) => score.id === `${selectedScore.id}_spatial`) ?? null) : null;
-  $: selectedReport = selectedPath ? (generationReports.find((report) => report.pathId === selectedPath.id) ?? null) : null;
   $: selectedFoldingPlan = selectedPath ? (foldingPlans.find((plan) => plan.pathId === selectedPath.id) ?? null) : null;
-  $: foldingTotalSteps = selectedFoldingPlan?.steps.length ?? 0;
-  $: foldingStep = selectedFoldingPlan && foldingStepIndex >= 0 ? (selectedFoldingPlan.steps[Math.min(foldingStepIndex, foldingTotalSteps - 1)] ?? null) : null;
-  $: analysisAllRows = selectedFoldingPlan?.analysis ? buildAnalysisRows(selectedFoldingPlan.analysis) : [];
+  $: analysisAllRows = selectedFoldingPlan ? buildAnalysisRows(selectedFoldingPlan.analysis) : [];
   $: filteredAnalysisRows = analysisOnlyErrors ? analysisAllRows.filter((row) => row.status !== "matched") : analysisAllRows;
   $: analysisRows = filteredAnalysisRows.slice(0, ANALYSIS_DISPLAY_LIMIT);
   $: analysisRowsTotal = filteredAnalysisRows.length;
@@ -115,7 +109,6 @@
   $: analyzedEvents = selectedScore?.events.slice(0, studioStage === "analysis" ? 80 : 16) ?? [];
   $: phraseMotifs = selectedScore ? phraseMotifsForScore(selectedScore) : [];
   $: phraseMotifLabels = phraseMotifLabelsByEvent(phraseMotifs);
-  $: foldedClusters = selectedReport?.clusters.slice(0, 14) ?? [];
   $: visualMidiNotes = selectedScore ? notesForScore(selectedScore) : [];
   $: displayedMidiNotes = visualMidiNotes.slice(0, 700);
   $: rawMidiRows = selectedScore ? rawRowsForScore(selectedScore) : [];
@@ -126,46 +119,23 @@
 
   onMount(async () => {
     try {
-      const generatedDemo = generateSceneFromScores(demoScores, 12345);
+      const generatedDemo = generateSceneFromScores(demoScores);
       const savedScene = loadStudioScene();
       scene = savedScene ?? generatedDemo.scene;
       sourceScores = savedScene ? [] : demoScores;
       spatialScores = savedScene ? [] : demoScores.map(toSpatialScore);
-      generationReports = savedScene ? [] : generatedDemo.reports;
       foldingPlans = savedScene ? [] : generatedDemo.plans;
       selectedPathId = scene.settings.defaultPathId;
       selectedObjectId = scene.soundObjects[0]?.id ?? "";
-      foldingStepIndex = computeLastStepIndex();
       loop(lastTime);
     } catch (caught) {
       status = caught instanceof Error ? caught.message : String(caught);
     }
   });
 
-  function computeLastStepIndex(): number {
-    const plan = foldingPlans.find((candidate) => candidate.pathId === selectedPathId) ?? foldingPlans[0];
-    return plan ? plan.steps.length - 1 : -1;
-  }
-
-  function partialSceneForStep(step: FoldingStep | null): IslandScene | null {
-    if (!scene) return null;
-    if (!step) return scene;
-    const stepPath: PathPoint[] = step.pathSnapshot.length >= 2 ? step.pathSnapshot : [{ t: 0, p: [0, 14, -30] }, { t: 1, p: [0, 14, 30] }];
-    const fullPath = scene.paths.find((candidate) => candidate.id === selectedPathId) ?? scene.paths[0];
-    if (!fullPath) return scene;
-    const stagedPath = { ...fullPath, points: stepPath };
-    return {
-      ...scene,
-      paths: scene.paths.map((path) => (path.id === stagedPath.id ? stagedPath : path)),
-      soundObjects: step.objectsAfter.length > 0 ? step.objectsAfter : scene.soundObjects,
-      settings: { ...scene.settings, defaultPathId: stagedPath.id }
-    };
-  }
-
   onDestroy(() => {
     cancelAnimationFrame(frame);
     stopMidiPlayback();
-    stopFoldingPlayback();
     detachDriver();
     renderer?.dispose();
     runtime?.dispose();
@@ -178,14 +148,10 @@
     runtime?.dispose();
     await tick();
     if (!host) return;
-    const lastIndex = computeLastStepIndex();
-    const activeScene = foldingStepIndex >= 0 && foldingStepIndex < lastIndex && foldingStep
-      ? partialSceneForStep(foldingStep) ?? scene
-      : scene;
-    renderer = new MuseekaRenderer(host, activeScene);
-    renderer.setSelectedPath(selectedPathId || activeScene.settings.defaultPathId);
+    renderer = new MuseekaRenderer(host, scene);
+    renderer.setSelectedPath(selectedPathId || scene.settings.defaultPathId);
     renderer.setDebug(debug);
-    runtime = new MuseekaRuntime(activeScene);
+    runtime = new MuseekaRuntime(scene);
     runtime.setPlaying(studioPlaying);
   }
 
@@ -196,69 +162,12 @@
       return;
     }
 
-    stopFoldingPlayback();
     detachDriver();
     runtimeMode = "path";
     renderer?.dispose();
     renderer = null;
     runtime?.dispose();
     runtime = null;
-  }
-
-  function setFoldingStepIndex(index: number) {
-    const lastIndex = (selectedFoldingPlan?.steps.length ?? 0) - 1;
-    foldingStepIndex = Math.max(-1, Math.min(lastIndex, index));
-    void rebuildRenderer();
-  }
-
-  function nextFoldingStep() {
-    const lastIndex = (selectedFoldingPlan?.steps.length ?? 0) - 1;
-    if (foldingStepIndex >= lastIndex) {
-      stopFoldingPlayback();
-      return;
-    }
-    setFoldingStepIndex(foldingStepIndex + 1);
-  }
-
-  function previousFoldingStep() {
-    setFoldingStepIndex(foldingStepIndex - 1);
-  }
-
-  function resetFolding() {
-    stopFoldingPlayback();
-    setFoldingStepIndex(0);
-  }
-
-  function jumpToFinalFolding() {
-    stopFoldingPlayback();
-    setFoldingStepIndex((selectedFoldingPlan?.steps.length ?? 0) - 1);
-  }
-
-  function stopFoldingPlayback() {
-    if (foldingPlayTimer) {
-      window.clearTimeout(foldingPlayTimer);
-      foldingPlayTimer = 0;
-    }
-    foldingPlaying = false;
-  }
-
-  function playAllFoldingSteps() {
-    if (foldingPlaying) {
-      stopFoldingPlayback();
-      return;
-    }
-    foldingPlaying = true;
-    const tick = () => {
-      if (!foldingPlaying) return;
-      const lastIndex = (selectedFoldingPlan?.steps.length ?? 0) - 1;
-      if (foldingStepIndex >= lastIndex) {
-        stopFoldingPlayback();
-        return;
-      }
-      setFoldingStepIndex(foldingStepIndex + 1);
-      foldingPlayTimer = window.setTimeout(tick, 900);
-    };
-    foldingPlayTimer = window.setTimeout(tick, 600);
   }
 
   type AnalysisRow = {
@@ -280,7 +189,7 @@
     return `${names[pc]}${octave}`;
   }
 
-  function buildAnalysisRows(analysis: NonNullable<FoldingPlan["analysis"]>): AnalysisRow[] {
+  function buildAnalysisRows(analysis: FoldingPlan["analysis"]): AnalysisRow[] {
     const rows: AnalysisRow[] = [];
     for (const match of analysis.matches) {
       rows.push({
@@ -323,7 +232,7 @@
   }
 
   function exportRenderAnalysis() {
-    if (!selectedFoldingPlan || !selectedFoldingPlan.analysis || !selectedScore) return;
+    if (!selectedFoldingPlan || !selectedScore) return;
     const payload = {
       score: {
         id: selectedScore.id,
@@ -332,28 +241,10 @@
         events: selectedScore.events
       },
       pathId: selectedFoldingPlan.pathId,
-      anchors: selectedFoldingPlan.anchors,
-      motifs: selectedFoldingPlan.motifs.map((motif) => ({
-        id: motif.id,
-        signature: motif.signature,
-        occurrences: motif.occurrences.length,
-        reuseScore: motif.reuseScore
-      })),
       analysis: selectedFoldingPlan.analysis
     };
     downloadJson(`museeka_render_analysis_${selectedScore.id}.json`, payload);
     status = `Analyse du rendu exportée pour ${selectedScore.name}.`;
-  }
-
-  function describeStepKind(kind: FoldingStep["kind"]): string {
-    switch (kind) {
-      case "init_anchors": return "Init ancres";
-      case "weave_motif": return "Motif";
-      case "weave_residual_note": return "Notes résiduelles";
-      case "weave_aggregate": return "Agrégats";
-      case "check_speed": return "Vitesse";
-      case "smooth": return "Lissage";
-    }
   }
 
   function loop(now: number) {
@@ -430,7 +321,6 @@
     selectedPathId = scene.settings.defaultPathId;
     selectedObjectId = scene.soundObjects.find((object) => object.id === selectedObjectId)?.id ?? scene.soundObjects[0]?.id ?? "";
     status = message;
-    foldingStepIndex = computeLastStepIndex();
     if (studioStage === "spatial-fold") {
       void rebuildRenderer();
     }
@@ -521,15 +411,13 @@
 
   function notesForEvent(event: MusicEvent): VisualMidiNote[] {
     if (event.kind === "phrase") {
-      const step = event.notes.length > 1 ? event.duration / event.notes.length : 0;
-      const duration = Math.max(0.08, step * 0.8 || event.duration);
-      return event.notes.map((note, index) => ({
+      return phraseNotes(event).map((note, index) => ({
         id: `${event.id}_${index}`,
-        note,
-        midi: noteMidiNumber(note),
-        time: event.time + index * step,
-        duration,
-        velocity: event.velocity,
+        note: note.note,
+        midi: noteMidiNumber(note.note),
+        time: event.time + note.dt,
+        duration: note.duration,
+        velocity: note.velocity ?? event.velocity,
         channel: event.channel,
         trackName: "Score analysé",
         kind: event.kind
@@ -712,8 +600,6 @@
 
   function selectPath() {
     stopMidiPlayback();
-    stopFoldingPlayback();
-    foldingStepIndex = computeLastStepIndex();
     renderer?.setSelectedPath(selectedPathId);
     if (!scene) return;
     selectedObjectId = scene.soundObjects.find((object) => object.id.startsWith(`${selectedPathId}_`))?.id ?? scene.soundObjects[0]?.id ?? "";
@@ -729,12 +615,11 @@
 
     stopMidiPlayback();
     const score = await parseMidiFile(file);
-    const generated = generateSceneFromScores([score], 777);
+    const generated = generateSceneFromScores([score], { seed: 777 });
     sourceScores = [score];
     spatialScores = [toSpatialScore(score)];
-    generationReports = generated.reports;
     foldingPlans = generated.plans;
-    setScene(generated.scene, `MIDI importé: ${score.events.length} événements, ${generated.scene.soundObjects.length} objets, ${generated.plans[0]?.motifs.length ?? 0} motifs détectés.`);
+    setScene(generated.scene, `MIDI importé: ${score.events.length} événements, ${generated.scene.soundObjects.length} objets.`);
   }
 
   async function importJson(event: Event) {
@@ -744,7 +629,6 @@
     stopMidiPlayback();
     sourceScores = [];
     spatialScores = [];
-    generationReports = [];
     foldingPlans = [];
     setScene(parseIslandScene(JSON.parse(await file.text())), "Scène JSON importée.");
   }
@@ -1082,100 +966,57 @@
             <h2>2. Spatial + Pliage</h2>
             <div class="chip-row">
               <span>{selectedSpatialScore?.events.length ?? 0} évts spatial</span>
-              <span>{selectedFoldingPlan?.anchors.length ?? 0} ancres pitch</span>
-              <span>{selectedFoldingPlan?.motifs.length ?? 0} motifs</span>
-              <span>{selectedFoldingPlan?.aggregates.length ?? 0} agrégats</span>
+              <span>{scene.soundObjects.length} pierres sur l'île</span>
               <span>{Math.round((selectedFoldingPlan?.reuseRate ?? 0) * 100)}% réutilisation</span>
             </div>
 
             {#if selectedFoldingPlan}
-              <div class="fold-timeline" data-testid="fold-timeline">
-                <div class="fold-controls">
-                  <button on:click={resetFolding} title="Île vierge">⏮︎</button>
-                  <button on:click={previousFoldingStep} disabled={foldingStepIndex <= 0}>◀︎</button>
-                  <button class="primary" on:click={playAllFoldingSteps} data-testid="fold-play-all">
-                    {foldingPlaying ? "⏸︎ Pause" : "▶︎ Tout dérouler"}
-                  </button>
-                  <button on:click={nextFoldingStep} disabled={foldingStepIndex >= foldingTotalSteps - 1}>▶︎</button>
-                  <button on:click={jumpToFinalFolding} title="État final">⏭︎</button>
-                  <span class="fold-progress">{Math.max(0, foldingStepIndex + 1)} / {foldingTotalSteps}</span>
+              <div class="analysis-panel" data-testid="render-analysis">
+                <div class="analysis-header">
+                  <h3>Analyse du rendu (simulation déterministe)</h3>
+                  <button on:click={exportRenderAnalysis} data-testid="export-analysis">Exporter JSON</button>
+                </div>
+                <div class="chip-row">
+                  <span class="chip-good">{selectedFoldingPlan.analysis.counts.matched} correctes</span>
+                  <span class="chip-warn">{selectedFoldingPlan.analysis.counts.wrongPitch} hauteur fausse</span>
+                  <span class="chip-bad">{selectedFoldingPlan.analysis.counts.missing} manquantes</span>
+                  <span class="chip-bad">{selectedFoldingPlan.analysis.counts.extra} en trop</span>
+                  <span>sur {selectedFoldingPlan.analysis.counts.expected} attendues · précision {(selectedFoldingPlan.analysis.accuracy * 100).toFixed(1)}%</span>
                 </div>
 
-                <ol class="fold-step-list">
-                  {#each selectedFoldingPlan.steps as step, index}
-                    <li class:active={index === foldingStepIndex} class:past={index < foldingStepIndex}>
-                      <button on:click={() => setFoldingStepIndex(index)}>
-                        <b>{index + 1}. {describeStepKind(step.kind)}</b>
-                        <em>{step.description}</em>
-                      </button>
-                    </li>
-                  {/each}
-                </ol>
-              </div>
-
-              {#if selectedFoldingPlan.motifs.length > 0}
-                <div class="motif-panel" data-testid="detected-motifs">
-                  <h3>Motifs réutilisés</h3>
-                  <div class="motif-list">
-                    {#each selectedFoldingPlan.motifs as motif}
-                      <div class="motif-row">
-                        <b>{motif.id} · {motif.occurrences.length} occurrences</b>
-                        <span>intervalles: {motif.signature.intervals.join(" ")}</span>
-                        <em>gain {motif.reuseScore} note(s)</em>
-                      </div>
-                    {/each}
-                  </div>
+                <div class="analysis-controls">
+                  <label class="inline">
+                    <input type="checkbox" bind:checked={analysisOnlyErrors} />
+                    Afficher uniquement les erreurs
+                  </label>
                 </div>
-              {/if}
 
-              {#if selectedFoldingPlan.analysis}
-                <div class="analysis-panel" data-testid="render-analysis">
-                  <div class="analysis-header">
-                    <h3>Analyse du rendu (simulation déterministe)</h3>
-                    <button on:click={exportRenderAnalysis} data-testid="export-analysis">Exporter JSON</button>
+                <div class="analysis-table">
+                  <div class="analysis-row analysis-head">
+                    <span>t attendu</span>
+                    <span>type</span>
+                    <span>note att.</span>
+                    <span>note prod.</span>
+                    <span>Δ semitones</span>
+                    <span>Δ temps</span>
+                    <span>statut</span>
                   </div>
-                  <div class="chip-row">
-                    <span class="chip-good">{selectedFoldingPlan.analysis.counts.matched} correctes</span>
-                    <span class="chip-warn">{selectedFoldingPlan.analysis.counts.wrongPitch} hauteur fausse</span>
-                    <span class="chip-bad">{selectedFoldingPlan.analysis.counts.missing} manquantes</span>
-                    <span class="chip-bad">{selectedFoldingPlan.analysis.counts.extra} en trop</span>
-                    <span>sur {selectedFoldingPlan.analysis.counts.expected} attendues · précision {(selectedFoldingPlan.analysis.accuracy * 100).toFixed(1)}%</span>
-                  </div>
-
-                  <div class="analysis-controls">
-                    <label class="inline">
-                      <input type="checkbox" bind:checked={analysisOnlyErrors} />
-                      Afficher uniquement les erreurs
-                    </label>
-                  </div>
-
-                  <div class="analysis-table">
-                    <div class="analysis-row analysis-head">
-                      <span>t attendu</span>
-                      <span>type</span>
-                      <span>note att.</span>
-                      <span>note prod.</span>
-                      <span>Δ semitones</span>
-                      <span>Δ temps</span>
-                      <span>statut</span>
+                  {#each analysisRows as row}
+                    <div class="analysis-row analysis-status-{row.status}">
+                      <span>{row.expectedTime}</span>
+                      <span>{row.kind}</span>
+                      <span>{row.expectedNote}</span>
+                      <span>{row.producedNote}</span>
+                      <span>{row.midiDelta}</span>
+                      <span>{row.timeDelta}</span>
+                      <span>{row.statusLabel}</span>
                     </div>
-                    {#each analysisRows as row}
-                      <div class="analysis-row analysis-status-{row.status}">
-                        <span>{row.expectedTime}</span>
-                        <span>{row.kind}</span>
-                        <span>{row.expectedNote}</span>
-                        <span>{row.producedNote}</span>
-                        <span>{row.midiDelta}</span>
-                        <span>{row.timeDelta}</span>
-                        <span>{row.statusLabel}</span>
-                      </div>
-                    {/each}
-                  </div>
-                  {#if analysisRowsTotal > analysisRows.length}
-                    <small class="pipeline-hint">{analysisRows.length} lignes affichées sur {analysisRowsTotal}.</small>
-                  {/if}
+                  {/each}
                 </div>
-              {/if}
+                {#if analysisRowsTotal > analysisRows.length}
+                  <small class="pipeline-hint">{analysisRows.length} lignes affichées sur {analysisRowsTotal}.</small>
+                {/if}
+              </div>
             {:else}
               <p class="pipeline-hint">Aucun plan de pliage disponible pour ce parcours (scène JSON importée sans source MIDI).</p>
             {/if}

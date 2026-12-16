@@ -78,13 +78,15 @@ describe("fieldReach", () => {
     ] as const;
     for (const field of fields as unknown as SoundObject["field"][]) {
       const reach = fieldReach(field);
+      const audible: number[][] = [];
       for (let x = -10; x <= 10; x += 0.8) {
         for (let y = -10; y <= 10; y += 0.8) {
           for (let z = -10; z <= 10; z += 0.8) {
-            if (Math.hypot(x, y, z) > reach) expect(evaluateField(field, transform, [x, y, z]).intensity).toBe(0);
+            if (Math.hypot(x, y, z) > reach && evaluateField(field, transform, [x, y, z]).intensity !== 0) audible.push([x, y, z]);
           }
         }
       }
+      expect(audible, field.shape).toEqual([]);
     }
   });
 });

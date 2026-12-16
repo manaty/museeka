@@ -44,7 +44,7 @@
     error = "";
     try {
       const score: MusicScore = { ...entry.score, id: `path_${entry.id}`, name: entry.score.name || entry.fileName };
-      const result = generateSceneFromScores([score], seed);
+      const result = generateSceneFromScores([score], { seed });
       scene = result.scene;
       plan = result.plans[0] ?? null;
       await tick();

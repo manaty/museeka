@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FreeFlyController } from "../../src/runtime/FreeFlyController";
+import { createKeyboardListener } from "../../src/runtime/inputs/keyboard";
 
 describe("FreeFlyController", () => {
   it("moves forward toward decreasing Z when yaw=0 and forward=1", () => {
@@ -47,6 +48,18 @@ describe("FreeFlyController", () => {
     expect(dist).toBeLessThan(3);
   });
 
+  it("glides over hills and does not drop back into them", () => {
+    const ctrl = new FreeFlyController();
+    ctrl.initialize([0, 3, 0], 0, 0);
+    const hill = (_x: number, z: number) => (z < -10 ? 12 : 2);
+    let state;
+    for (let i = 0; i < 100; i += 1) {
+      state = ctrl.update(0.02, { forward: 1, right: 0, up: 0, lookDx: 0, lookDy: 0, targetPoint: null, sprint: false }, hill);
+      expect(state.position[1]).toBeGreaterThanOrEqual(hill(state.position[0], state.position[2]));
+    }
+    expect(state!.position[1]).toBe(12);
+  });
+
   it("never lets the player fall below the minimum altitude", () => {
     const ctrl = new FreeFlyController();
     ctrl.initialize([0, 5, 0], 0, 0);
@@ -56,5 +69,33 @@ describe("FreeFlyController", () => {
     }
     if (!state) throw new Error("no state");
     expect(state.position[1]).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("flight keys", () => {
+  const press = (key: string, modifiers: KeyboardEventInit = {}) => window.dispatchEvent(new KeyboardEvent("keydown", { key, ...modifiers }));
+
+  it("leaves browser shortcuts alone", () => {
+    const keyboard = createKeyboardListener();
+    keyboard.attach();
+    press("Control", { ctrlKey: true });
+    press("w", { ctrlKey: true });
+    expect(keyboard.state()).toEqual({ forward: 0, right: 0, up: 0, sprint: false });
+    keyboard.detach();
+  });
+
+  it("moves with WASD, ZQSD or arrows, rises with space and descends with C", () => {
+    const keyboard = createKeyboardListener();
+    keyboard.attach();
+    for (const key of ["w", "z", "ArrowUp"]) {
+      press(key);
+      expect(keyboard.state().forward).toBe(1);
+      window.dispatchEvent(new KeyboardEvent("keyup", { key }));
+    }
+    press("c");
+    expect(keyboard.state().up).toBe(-1);
+    window.dispatchEvent(new Event("blur"));
+    expect(keyboard.state().up).toBe(0);
+    keyboard.detach();
   });
 });

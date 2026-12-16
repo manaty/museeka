@@ -1,7 +1,7 @@
 import { demoScores } from "../src/generation/demoScores";
 import { generateSceneFromScores } from "../src/generation/sceneGenerator";
 
-const { plans } = generateSceneFromScores(demoScores, 12345);
+const { plans } = generateSceneFromScores(demoScores);
 
 let totalExpected = 0;
 let totalMatched = 0;

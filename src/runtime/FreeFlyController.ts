@@ -26,6 +26,7 @@ const DAMPING = 8;
 const BASE_SPEED = 16;
 const SPRINT_MULTIPLIER = 2.4;
 const TARGET_ARRIVE_RADIUS = 1.5;
+const LOWEST = () => 2;
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -71,7 +72,8 @@ export class FreeFlyController {
     return [Math.sin(this.yaw) * cosPitch, Math.sin(this.pitch), -Math.cos(this.yaw) * cosPitch];
   }
 
-  update(dt: number, input: FreeFlyInput = EMPTY_INPUT): PlayerState {
+  /** `lowestAt` is how low one may fly over each spot of the island. */
+  update(dt: number, input: FreeFlyInput = EMPTY_INPUT, lowestAt: (x: number, z: number) => number = LOWEST): PlayerState {
     this.yaw += input.lookDx;
     this.pitch = clamp(this.pitch + input.lookDy, -MAX_PITCH, MAX_PITCH);
 
@@ -79,7 +81,6 @@ export class FreeFlyController {
       this.currentTarget = [...input.targetPoint];
     }
 
-    const cosPitch = Math.cos(this.pitch);
     const forwardDir: Vec3 = [Math.sin(this.yaw), 0, -Math.cos(this.yaw)];
     const rightDir: Vec3 = [Math.cos(this.yaw), 0, Math.sin(this.yaw)];
 
@@ -108,16 +109,15 @@ export class FreeFlyController {
     this.previousPosition = [...this.position];
     this.position = add(this.position, scale(this.velocity, dt));
 
-    if (this.position[1] < 2) {
-      this.position[1] = 2;
+    const lowest = lowestAt(this.position[0], this.position[2]);
+    if (this.position[1] < lowest) {
+      this.position[1] = lowest;
       this.velocity[1] = Math.max(0, this.velocity[1]);
     }
 
     // Keep yaw bounded to avoid drift
     if (this.yaw > Math.PI) this.yaw -= Math.PI * 2;
     if (this.yaw < -Math.PI) this.yaw += Math.PI * 2;
-
-    void cosPitch;
 
     const moved = sub(this.position, this.previousPosition);
     return {

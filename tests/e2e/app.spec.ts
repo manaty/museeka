@@ -117,8 +117,7 @@ test("studio imports MIDI, edits objects and keeps export available", async ({ p
   await expect(page.getByTestId("analysis-events")).toContainText("note");
   await page.getByTestId("studio-stage-spatial-fold").click();
   await expectCanvasHasVariedPixels(page, "studio-canvas-host");
-  await expect(page.getByTestId("spatial-fold-panel")).toContainText("ancres pitch");
-  await expect(page.getByTestId("fold-timeline")).toBeVisible();
+  await expect(page.getByTestId("render-analysis")).toContainText("1 correctes");
   await page.getByTestId("add-object").click();
   await expect(page.getByTestId("object-inspector")).toBeVisible();
   await expect(page.getByTestId("export-json")).toBeVisible();

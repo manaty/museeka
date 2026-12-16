@@ -1,6 +1,7 @@
 import * as Tone from "tone";
 import type { AudioGenerator, Encounter, InstrumentId, MappingOutput, SoundObject } from "../core/types";
 import { evaluateMapping } from "../core/mappings";
+import { FREE_GUARD, PATH_GUARD, restingTrigger, stepTrigger, type TriggerState } from "../core/trigger";
 import { velocityToGain } from "../music/velocity";
 import bassAs1 from "tonejs-instrument-bass-electric-mp3/As1.mp3?url";
 import bassCs2 from "tonejs-instrument-bass-electric-mp3/Cs2.mp3?url";
@@ -62,14 +63,6 @@ import celloE4 from "tonejs-instrument-cello-mp3/E4.mp3?url";
 import celloA4 from "tonejs-instrument-cello-mp3/A4.mp3?url";
 import celloC5 from "tonejs-instrument-cello-mp3/C5.mp3?url";
 
-type TriggerState = {
-  lastIntensity: number;
-  lastTriggeredAt: number;
-  peakIntensity: number;
-  rising: boolean;
-  everTriggered: boolean;
-};
-
 type ContinuousVoice = {
   synth: MuseekaInstrument;
   notes: string[];
@@ -121,6 +114,13 @@ export type AudioEngineOptions = {
   /** Instruments to preload. Defaults to the whole library (Studio). */
   instruments?: InstrumentId[];
 };
+
+/**
+ * Seconds between a trigger and its sound. Tone waits 100 ms by default, long
+ * enough to hear a stone after it lights up. This still covers one frame, which
+ * lets notes found mid-frame keep their exact spacing.
+ */
+const LOOK_AHEAD = 0.025;
 
 const ALL_INSTRUMENTS: InstrumentId[] = ["glass_bell", "warm_pad", "flute", "woodblock", "low_pad", "pluck", "crystal", "piano", "violin", "cello"];
 
@@ -260,6 +260,9 @@ function createInstrument(instrument: InstrumentId, output: Tone.Gain, onload?: 
   return synth.connect(output);
 }
 
+/** Browsers only let sound start from a click: call this inside one when the music comes later. */
+export const allowSound = () => Tone.start();
+
 export class AudioEngine {
   private started = false;
   private masterVolume = 0.8;
@@ -279,9 +282,11 @@ export class AudioEngine {
   private readonly reverb = new Tone.Reverb({ decay: 3.8, preDelay: 0.03, wet: 1 });
   private readonly reverbSend = new Tone.Gain(0.3);
   private pendingNotes: NoteEvent[] = [];
+  private lateBy = 0;
 
   constructor(options: AudioEngineOptions = {}) {
     this.sampleInstrumentIds = options.instruments?.length ? options.instruments : ALL_INSTRUMENTS;
+    Tone.getContext().lookAhead = LOOK_AHEAD;
     this.limiter.toDestination();
     this.output.connect(this.limiter);
     this.output.chain(this.reverbSend, this.reverb, this.limiter);
@@ -333,6 +338,21 @@ export class AudioEngine {
       : this.samplePreparation;
   }
 
+  /** Loads one instrument. Throws when its sounds cannot be fetched; asking again tries again. */
+  async prepareInstrument(instrument: InstrumentId) {
+    const voice = this.getPooledInstrument(instrument);
+    await Tone.loaded().catch(() => {});
+    if (!(voice instanceof Tone.Sampler) || voice.loaded) return;
+    if (this.instruments.get(instrument) === voice) this.instruments.delete(instrument);
+    voice.dispose();
+    throw new Error(`The sounds of ${instrument} could not be loaded.`);
+  }
+
+  /** Fades everything out, as when a recording is paused, until told otherwise. */
+  hush(quiet: boolean) {
+    this.output.gain.rampTo(quiet ? 0 : 1, 0.08);
+  }
+
   setMasterVolume(volume: number) {
     this.masterVolume = Math.max(0, Math.min(1, volume));
     Tone.Destination.volume.value = Tone.gainToDb(Math.max(0.0001, this.masterVolume));
@@ -365,19 +385,19 @@ export class AudioEngine {
     this.instruments.clear();
   }
 
-  /** When true (free-fly mode), the trigger uses a lower peak guard so the
-   * user can brush an anchor with much more tolerance. In parcours mode the
-   * guard is strict to filter overshoot brushes from the deflection algo. */
+  /** When true (free-fly mode), a looser pass still makes an object sing. */
   private permissivePeakGuard = false;
 
   setPermissivePeakGuard(value: boolean) {
     this.permissivePeakGuard = value;
   }
 
-  update(objects: SoundObject[], encounters: Encounter[], elapsed: number) {
+  /** `lateBy`: seconds since this moment happened, when a frame covers several. */
+  update(objects: SoundObject[], encounters: Encounter[], elapsed: number, lateBy = 0) {
     if (!this.started) {
       return;
     }
+    this.lateBy = Math.min(LOOK_AHEAD, Math.max(0, lateBy));
 
     const encounterById = new Map(encounters.map((encounter) => [encounter.objectId, encounter]));
 
@@ -395,9 +415,12 @@ export class AudioEngine {
     this.accumulateRecordingAnalysis();
   }
 
-  triggerPreview(object: SoundObject) {
+  /** Sounds an object, or just a voice, without anyone flying past it. */
+  triggerPreview({ id, audio }: Pick<SoundObject, "id" | "audio">, lateBy = 0) {
     const params: MappedParams = { volume: 0.9 };
-    this.playGenerator(object.audio, params);
+    this.lateBy = Math.min(LOOK_AHEAD, lateBy);
+    this.playGenerator(audio, params);
+    this.pendingNotes.push({ objectId: id, notes: this.notesForGenerator(audio) });
   }
 
   private mappedParams(object: SoundObject, encounter: Encounter): MappedParams {
@@ -453,47 +476,13 @@ export class AudioEngine {
   }
 
   private updateTriggered(object: SoundObject, encounter: Encounter, elapsed: number) {
-    const state = this.triggerStates.get(object.id) ?? { lastIntensity: 0, lastTriggeredAt: -Infinity, peakIntensity: 0, rising: false, everTriggered: false };
-    const intensity = encounter.field.intensity;
-    const threshold = object.trigger.threshold;
-    const cooledDown = elapsed - state.lastTriggeredAt >= object.trigger.cooldown;
-
-    if (object.trigger.mode === "peak") {
-      // Mirror scoreSimulator: a 1.5 × threshold peak guard plus
-      // aggregate-placement anchor avoidance suppresses brushes without
-      // dropping legitimate fast-traversal centre-visits.
-      const peakGuard = threshold * (this.permissivePeakGuard ? 1.0 : 1.5);
-      if (intensity >= threshold) {
-        if (intensity > state.peakIntensity + 0.001) {
-          state.peakIntensity = intensity;
-          state.rising = true;
-        } else if (state.rising && intensity < state.peakIntensity - 0.005 && cooledDown && state.peakIntensity >= peakGuard) {
-          this.sing(object, encounter);
-          state.lastTriggeredAt = elapsed;
-          state.rising = false;
-          state.peakIntensity = intensity;
-        }
-      } else {
-        if (state.rising && state.peakIntensity >= peakGuard && cooledDown) {
-          this.sing(object, encounter);
-          state.lastTriggeredAt = elapsed;
-          state.rising = false;
-        }
-        if (intensity < threshold * 0.3) {
-          state.peakIntensity = 0;
-          state.rising = false;
-        }
-      }
-    } else {
-      const entered = intensity >= threshold && state.lastIntensity < threshold;
-      if (entered && cooledDown) {
-        this.sing(object, encounter);
-        state.lastTriggeredAt = elapsed;
-      }
+    let state = this.triggerStates.get(object.id);
+    if (!state) {
+      state = restingTrigger();
+      this.triggerStates.set(object.id, state);
     }
-
-    state.lastIntensity = intensity;
-    this.triggerStates.set(object.id, state);
+    const guard = this.permissivePeakGuard ? FREE_GUARD : PATH_GUARD;
+    if (stepTrigger(state, object.trigger, encounter.field.intensity, elapsed, guard)) this.sing(object, encounter);
   }
 
   private sing(object: SoundObject, encounter: Encounter) {
@@ -560,7 +549,7 @@ export class AudioEngine {
     synth.volume.value = Tone.gainToDb(Math.max(0.0001, volume));
 
     const pitch = params.pitchSemitones ?? 0;
-    const now = Tone.now();
+    const now = Tone.now() - this.lateBy;
 
     if (generator.generator === "note") {
       synth.triggerAttackRelease(transposeNote(generator.baseNote, pitch), toneDuration(generator.duration), now, velocityToGain(generator.velocity) * velocityScale);
@@ -573,8 +562,11 @@ export class AudioEngine {
     }
 
     if (generator.generator === "phrase") {
-      for (const phraseNote of generator.notes) {
-        synth.triggerAttackRelease(transposeNote(phraseNote.note, pitch), toneDuration(phraseNote.duration), now + phraseNote.dt, velocityToGain(phraseNote.velocity ?? 0.7) * velocityScale);
+      for (const { dt, note, duration, velocity, instrument } of generator.notes) {
+        const voice = instrument ? this.getPooledInstrument(instrument) : synth;
+        if (voice instanceof Tone.Sampler && !voice.loaded) continue;
+        if (voice !== synth) voice.volume.value = synth.volume.value;
+        voice.triggerAttackRelease(transposeNote(note, pitch), toneDuration(duration), now + dt, velocityToGain(velocity ?? 0.7) * velocityScale);
       }
       return;
     }

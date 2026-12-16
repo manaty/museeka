@@ -1,5 +1,9 @@
-import type { Path3D, PathPoint, Vec3 } from "./types";
+import type { IslandScene, Path3D, PathPoint, PlayerState, Vec3 } from "./types";
+import { terrainGroundY } from "./terrain";
 import { clamp, distance, lerp, scale, sub } from "./vec3";
+
+/** The firefly is tiny, but it never tunnels through a hill. */
+export const MIN_GROUND_CLEARANCE = 1;
 
 function catmullRom(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: number): Vec3 {
   const t2 = t * t;
@@ -9,6 +13,20 @@ function catmullRom(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: number): Vec3 {
     0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
     0.5 * (2 * p1[2] + (-p0[2] + p2[2]) * t + (2 * p0[2] - 5 * p1[2] + 4 * p2[2] - p3[2]) * t2 + (-p0[2] + 3 * p1[2] - 3 * p2[2] + p3[2]) * t3)
   ];
+}
+
+/** Weights of a cubic Hermite segment, `u` running 0..1 across it. */
+export function hermiteWeights(u: number): [number, number, number, number] {
+  const u2 = u * u;
+  const u3 = u2 * u;
+  return [2 * u3 - 3 * u2 + 1, u3 - 2 * u2 + u, 3 * u2 - 2 * u3, u3 - u2];
+}
+
+function hermite(a: PathPoint, b: PathPoint, u: number): Vec3 {
+  const span = b.t - a.t;
+  const [pa, va, pb, vb] = hermiteWeights(u);
+  const along = (axis: 0 | 1 | 2) => pa * a.p[axis] + va * span * (a.v?.[axis] ?? 0) + pb * b.p[axis] + vb * span * (b.v?.[axis] ?? 0);
+  return [along(0), along(1), along(2)];
 }
 
 function sortedPoints(path: Path3D): PathPoint[] {
@@ -36,24 +54,28 @@ export function samplePathAtTime(path: Path3D, time: number): Vec3 {
     return last.p;
   }
 
-  const segmentIndex = points.findIndex((point, index) => index < points.length - 1 && time >= point.t && time <= points[index + 1].t);
-  const i = Math.max(0, segmentIndex);
+  // First point at or after `time`; the segment ends there.
+  let low = 1;
+  let high = points.length - 1;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (points[middle].t >= time) high = middle;
+    else low = middle + 1;
+  }
+  const i = low - 1;
   const a = points[i];
-  const b = points[i + 1];
+  const b = points[low];
   const localT = clamp((time - a.t) / Math.max(0.0001, b.t - a.t), 0, 1);
 
-  if (path.interpolation !== "catmull-rom" || points.length < 4) {
-    return lerp(a.p, b.p, localT);
-  }
+  if (path.interpolation === "hermite") return hermite(a, b, localT);
+  if (points.length < 4) return lerp(a.p, b.p, localT);
 
   const p0 = points[Math.max(0, i - 1)].p;
-  const p1 = a.p;
-  const p2 = b.p;
   const p3 = points[Math.min(points.length - 1, i + 2)].p;
-  return catmullRom(p0, p1, p2, p3, localT);
+  return catmullRom(p0, a.p, b.p, p3, localT);
 }
 
-export function samplePathState(path: Path3D, time: number, previousTime: number) {
+export function samplePathState(path: Path3D, time: number, previousTime: number): PlayerState {
   const wrappedTime = clamp(time, 0, path.duration);
   const previous = samplePathAtTime(path, clamp(previousTime, 0, path.duration));
   const position = samplePathAtTime(path, wrappedTime);
@@ -68,4 +90,11 @@ export function samplePathState(path: Path3D, time: number, previousTime: number
     velocity,
     speed: distance(position, previous) / dt
   };
+}
+
+/** Lifts the firefly out of the terrain when the curve dips below it. */
+export function aboveGround(player: PlayerState, terrain: IslandScene["terrain"]): PlayerState {
+  const [x, y, z] = player.position;
+  const lowest = terrainGroundY(x, z, terrain) + MIN_GROUND_CLEARANCE;
+  return y < lowest ? { ...player, position: [x, lowest, z] } : player;
 }

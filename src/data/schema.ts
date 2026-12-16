@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { IslandScene } from "../core/types";
+import type { IslandScene, MusicScore } from "../core/types";
 
 const vec3Schema = z.tuple([z.number(), z.number(), z.number()]);
 const curveSchema = z.discriminatedUnion("type", [
@@ -49,7 +49,19 @@ const transformSchema = z.object({
   scale: vec3Schema
 });
 
-const instrumentSchema = z.enum(["glass_bell", "warm_pad", "flute", "woodblock", "low_pad", "pluck", "crystal", "piano", "violin", "cello"]);
+export const instrumentSchema = z.enum(["glass_bell", "warm_pad", "flute", "woodblock", "low_pad", "pluck", "crystal", "piano", "violin", "cello"]);
+
+const phraseNotesSchema = z
+  .array(
+    z.object({
+      dt: z.number().min(0),
+      note: z.string(),
+      duration: z.number().positive(),
+      velocity: z.number().min(0).max(1).optional(),
+      instrument: instrumentSchema.optional()
+    })
+  )
+  .min(1);
 
 const audioSchema = z.discriminatedUnion("generator", [
   z.object({ generator: z.literal("note"), instrument: instrumentSchema, baseNote: z.string(), duration: z.number().positive(), velocity: z.number().min(0).max(1) }),
@@ -57,13 +69,13 @@ const audioSchema = z.discriminatedUnion("generator", [
   z.object({
     generator: z.literal("phrase"),
     instrument: instrumentSchema,
-    notes: z.array(z.object({ dt: z.number().min(0), note: z.string(), duration: z.number().positive(), velocity: z.number().min(0).max(1).optional() })).min(1)
+    notes: phraseNotesSchema
   }),
   z.object({ generator: z.literal("drone"), instrument: instrumentSchema, notes: z.array(z.string()).min(1), continuous: z.literal(true), velocity: z.number().min(0).max(1).optional() }),
   z.object({ generator: z.literal("percussion"), instrument: instrumentSchema, pattern: z.array(z.object({ dt: z.number().min(0), velocity: z.number().min(0).max(1) })).min(1) })
 ]);
 
-const visualSchema = z.object({
+export const visualSchema = z.object({
   model: z.enum(["flower", "tree", "rock", "statue", "arch", "bird", "crab", "crystal", "temple", "waterfall"]),
   color: z.string(),
   activeGlow: z.boolean().optional()
@@ -115,9 +127,8 @@ const pathSchema = z.object({
     minGroundClearance: z.number().nonnegative(),
     maxGroundClearance: z.number().positive()
   }),
-  points: z.array(z.object({ t: z.number().min(0), p: vec3Schema })).min(2),
-  interpolation: z.literal("catmull-rom"),
-  audibleSuffix: z.string().optional()
+  points: z.array(z.object({ t: z.number().min(0), p: vec3Schema, v: vec3Schema.optional() })).min(2),
+  interpolation: z.enum(["catmull-rom", "hermite"])
 });
 
 export const islandSceneSchema = z.object({
@@ -132,7 +143,12 @@ export const islandSceneSchema = z.object({
     type: z.literal("simple_island"),
     radius: z.number().positive(),
     heightScale: z.number().positive(),
-    seed: z.number()
+    seed: z.number(),
+    relief: z
+      .object({ size: z.number().int().min(2), heights: z.array(z.number()) })
+      .refine(({ size, heights }) => heights.length === size * size, "relief needs size × size heights")
+      .optional(),
+    colors: z.array(z.object({ t: z.number().min(0).max(1), color: z.string() })).min(2).optional()
   }),
   paths: z.array(pathSchema).min(1),
   soundObjects: z.array(soundObjectSchema),
@@ -145,6 +161,28 @@ export const islandSceneSchema = z.object({
     })
   })
 }) satisfies z.ZodType<IslandScene>;
+
+/** Tracks, the raw notes of the source file, are not read back. */
+export const musicScoreSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  duration: z.number().positive(),
+  tempo: z.number().positive(),
+  ppq: z.number().positive().optional(),
+  events: z.array(
+    z.object({
+      id: z.string(),
+      time: z.number().min(0),
+      duration: z.number().min(0),
+      kind: z.enum(["note", "chord", "phrase", "drone", "percussion"]),
+      notes: z.array(z.string()).min(1),
+      velocity: z.number().min(0),
+      channel: z.number(),
+      instrument: instrumentSchema,
+      phrase: phraseNotesSchema.optional()
+    })
+  )
+}) satisfies z.ZodType<MusicScore>;
 
 export function parseIslandScene(input: unknown): IslandScene {
   return islandSceneSchema.parse(input);

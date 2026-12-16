@@ -52,7 +52,7 @@ export class PointerLockDriver implements InputDriver {
   consume(): FreeFlyInput {
     const kb = this.keyboard.state();
     // W follows the camera direction (look up + W → ascend), matching the
-    // mobile joystick behaviour. Space/Ctrl provide additional pure vertical.
+    // mobile joystick behaviour. Space and C provide additional pure vertical.
     const pitch = this.context?.getCameraDirection().pitch ?? 0;
     const cosP = Math.cos(pitch);
     const sinP = Math.sin(pitch);

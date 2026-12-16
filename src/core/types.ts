@@ -76,6 +76,9 @@ export type InstrumentId =
   | "violin"
   | "cello";
 
+/** `dt` is seconds after the phrase starts. Without its own instrument, a note uses the phrase's. */
+export type PhraseNote = { dt: number; note: string; duration: number; velocity?: number; instrument?: InstrumentId };
+
 export type AudioGenerator =
   | {
       generator: "note";
@@ -94,7 +97,7 @@ export type AudioGenerator =
   | {
       generator: "phrase";
       instrument: InstrumentId;
-      notes: Array<{ dt: number; note: string; duration: number; velocity?: number }>;
+      notes: PhraseNote[];
     }
   | {
       generator: "drone";
@@ -158,6 +161,8 @@ export type SoundObject = {
 export type PathPoint = {
   t: number;
   p: Vec3;
+  /** Velocity through this point, in m/s. Used by "hermite" paths. */
+  v?: Vec3;
   speed?: number;
 };
 
@@ -175,11 +180,22 @@ export type Path3D = {
     maxGroundClearance: number;
   };
   points: PathPoint[];
-  interpolation: "catmull-rom";
-  /** Suffix used to namespace this path's anchors and aggregates. Runtime
-   * filters soundObjects to those ending with this suffix when playing this
-   * parcours, so other scores' objects can't fire spurious extras. */
-  audibleSuffix?: string;
+  /** "hermite" passes each point at its stated velocity, so uneven gaps never jerk. */
+  interpolation: "catmull-rom" | "hermite";
+};
+
+/** A colour reached at a given altitude: 0 is the shoreline, 1 the summit. */
+export type AltitudeColor = { t: number; color: string };
+
+export type Terrain = {
+  type: "simple_island";
+  radius: number;
+  heightScale: number;
+  seed: number;
+  /** Hand-sculpted metres added to the base shape: a square grid over the island, row by row. */
+  relief?: { size: number; heights: number[] };
+  /** Ground colours by altitude; the usual meadows and rocks when absent. */
+  colors?: AltitudeColor[];
 };
 
 export type IslandScene = {
@@ -190,12 +206,7 @@ export type IslandScene = {
     description: string;
     generatedAt?: string;
   };
-  terrain: {
-    type: "simple_island";
-    radius: number;
-    heightScale: number;
-    seed: number;
-  };
+  terrain: Terrain;
   paths: Path3D[];
   soundObjects: SoundObject[];
   visualObjects: Array<{ id: string; kind: string; transform: Transform; visual: SoundObjectVisual }>;
@@ -243,6 +254,8 @@ export type MusicEvent = {
   velocity: number;
   channel: number;
   instrument: InstrumentId;
+  /** A phrase's notes in their real rhythm. Absent: spread evenly over `duration`. */
+  phrase?: PhraseNote[];
 };
 
 export type MusicNote = {
@@ -308,70 +321,6 @@ export type GenerationReport = {
   }>;
 };
 
-export type NoteRole = "melody" | "ornament" | "chord" | "drone" | "percussion";
-
-export type NoteToken = {
-  id: string;
-  time: number;
-  duration: number;
-  midi: number;
-  pitchClass: number;
-  octave: number;
-  velocity: number;
-  instrument: InstrumentId;
-  role: NoteRole;
-  sourceEventId: string;
-};
-
-export type MotifSignature = {
-  intervals: number[];
-  durationRatios: number[];
-  instrument: InstrumentId;
-};
-
-export type MotifInstance = {
-  motifId: string;
-  startTokenIndex: number;
-  tokens: NoteToken[];
-  startTime: number;
-  transposition: number;
-};
-
-export type Motif = {
-  id: string;
-  signature: MotifSignature;
-  occurrences: MotifInstance[];
-  reuseScore: number;
-};
-
-export type PitchClassAnchor = {
-  id: string;
-  pitchClass: number;
-  octave: number;
-  instrument: InstrumentId;
-  position: Vec3;
-  baseOctave: number;
-  visits: number;
-};
-
-export type FoldingStepKind =
-  | "init_anchors"
-  | "weave_motif"
-  | "weave_residual_note"
-  | "weave_aggregate"
-  | "check_speed"
-  | "smooth";
-
-export type FoldingStep = {
-  index: number;
-  kind: FoldingStepKind;
-  description: string;
-  pathSnapshot: PathPoint[];
-  objectsAfter: SoundObject[];
-  highlightObjectIds?: string[];
-  motifId?: string;
-};
-
 export type ProducedNoteRecord = {
   time: number;
   midi: number;
@@ -418,13 +367,11 @@ export type RenderAnalysis = {
   accuracy: number;
 };
 
+/** How a score was folded onto the island, and how faithfully its flight plays it. */
 export type FoldingPlan = {
   scoreId: string;
   pathId: string;
-  anchors: PitchClassAnchor[];
-  motifs: Motif[];
-  aggregates: SoundObject[];
-  steps: FoldingStep[];
+  /** Share of moments that touch a stone which was already there. */
   reuseRate: number;
-  analysis?: RenderAnalysis;
+  analysis: RenderAnalysis;
 };

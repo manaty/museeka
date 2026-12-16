@@ -236,10 +236,14 @@ export class BeamSystem {
       }),
       bases.length
     );
-    const matrix = new THREE.Matrix4();
-    bases.forEach((base, index) => this.mesh.setMatrixAt(index, matrix.makeTranslation(base)));
+    bases.forEach((base, index) => this.place(index, base));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 3;
+  }
+
+  place(index: number, base: THREE.Vector3) {
+    this.mesh.setMatrixAt(index, new THREE.Matrix4().makeTranslation(base));
+    this.mesh.instanceMatrix.needsUpdate = true;
   }
 
   setState(index: number, flash: number, awake: number) {
@@ -332,6 +336,14 @@ export class SongRibbon {
     );
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 3;
+  }
+
+  /** Takes over the colours of the same song's ribbon after its flight was bent. */
+  repaintFrom(before: SongRibbon) {
+    if (before.count !== this.count) return;
+    this.colors.copyArray(before.colors.array);
+    this.painted = before.painted;
+    this.uniforms.uHead.value = before.uniforms.uHead.value;
   }
 
   /** Extends the ribbon to `time`, inking the new stretch in `color`. */

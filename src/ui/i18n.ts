@@ -76,6 +76,7 @@ const STRINGS = {
   volume:             { fr: "Volume",                                                  en: "Volume" },
   debug:              { fr: "Debug",                                                   en: "Debug" },
   open_studio:        { fr: "Ouvrir le Studio",                                        en: "Open the Studio" },
+  back_to_studio:     { fr: "Studio",                                                  en: "Studio" },
   github:             { fr: "Code sur GitHub",                                         en: "Code on GitHub" },
 
   // Free fly
@@ -100,9 +101,9 @@ const STRINGS = {
   driver_click:       { fr: "Tap-pour-aller",                                          en: "Tap-to-go" },
 
   // Driver hints
-  hint_pointerlock_locked:   { fr: "Souris : regarder · WASD/ZQSD : se déplacer · Espace : monter · Ctrl : descendre · Maj : sprint · Esc : libérer",  en: "Mouse: look · WASD: move · Space: rise · Ctrl: descend · Shift: sprint · Esc: release" },
+  hint_pointerlock_locked:   { fr: "Souris : regarder · WASD/ZQSD : se déplacer · Espace : monter · C : descendre · Maj : sprint · Esc : libérer",  en: "Mouse: look · WASD: move · Space: rise · C: descend · Shift: sprint · Esc: release" },
   hint_pointerlock_unlocked: { fr: "Clique sur la scène pour verrouiller la souris (Esc pour libérer)",                                                en: "Click the scene to lock the mouse (Esc to release)" },
-  hint_drag:                 { fr: "Clique-glisse pour orienter · WASD/ZQSD : déplacer · Espace : monter · Ctrl : descendre",                          en: "Click-drag to look · WASD: move · Space: rise · Ctrl: descend" },
+  hint_drag:                 { fr: "Clique-glisse pour orienter · WASD/ZQSD : déplacer · Espace : monter · C : descendre",                          en: "Click-drag to look · WASD: move · Space: rise · C: descend" },
   hint_click:                { fr: "Clique sur l'île pour t'y rendre · ▲/▼ pour monter/descendre",                                                     en: "Click the island to fly there · ▲/▼ to go up/down" },
   hint_joystick:             { fr: "Pouce gauche : voler · pouce droit : regarder · vise vers le haut pour monter",                                    en: "Left thumb: fly · right thumb: look · aim up to rise" },
 } as const;

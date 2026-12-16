@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import type { IslandScene } from "../core/types";
-import { groundY } from "./terrain";
+import { landHeight, summitHeight } from "../core/terrain";
+import type { IslandScene, Terrain } from "../core/types";
 import { SKY_GLSL, type SkyUniforms } from "./sky";
 
 export const SEA_LEVEL = -0.42;
@@ -21,24 +21,24 @@ export function softNoise(x: number, z: number): number {
 }
 
 /**
- * Height of the DRAWN ground. Inland it is exactly the gameplay terrain; near
- * the rim it sinks under an irregular coastline, because the gameplay terrain
- * is a perfect disc and reads as one from the air.
+ * Height of the DRAWN ground. Inland it is exactly the gameplay terrain, except
+ * that sculpted hollows go on down under the water; near the rim it sinks under
+ * an irregular coastline, because the gameplay terrain is a perfect disc and
+ * reads as one from the air.
  */
-export function surfaceY(x: number, z: number, scene: IslandScene): number {
-  const radius = scene.terrain.radius;
-  const radial = Math.hypot(x, z) / radius;
+export function surfaceY(x: number, z: number, { terrain }: Pick<IslandScene, "terrain">): number {
+  const radial = Math.hypot(x, z) / terrain.radius;
   const coast = 0.99 + softNoise(x * 1.15, z * 1.15) * 0.065;
   const sink = smoothstep(coast - 0.1, coast + 0.34, radial);
-  return groundY(x, z, scene) * (1 - sink) + SEABED * sink;
+  return Math.max(SEABED, landHeight(x, z, terrain)) * (1 - sink) + SEABED * sink;
 }
 
 /** Where a rooted object stands. Stones past the shoreline wade, never float or drown. */
-export function rootY(x: number, z: number, scene: IslandScene): number {
+export function rootY(x: number, z: number, scene: Pick<IslandScene, "terrain">): number {
   return Math.max(SEA_LEVEL - 0.55, surfaceY(x, z, scene));
 }
 
-export function surfaceNormal(x: number, z: number, scene: IslandScene): THREE.Vector3 {
+export function surfaceNormal(x: number, z: number, scene: Pick<IslandScene, "terrain">): THREE.Vector3 {
   const e = 0.8;
   return new THREE.Vector3(
     surfaceY(x - e, z, scene) - surfaceY(x + e, z, scene),
@@ -47,13 +47,28 @@ export function surfaceNormal(x: number, z: number, scene: IslandScene): THREE.V
   ).normalize();
 }
 
-export function createIsland(scene: IslandScene): THREE.Mesh {
-  const size = scene.terrain.radius * 2.7;
-  const geometry = new THREE.PlaneGeometry(size, size, 190, 190);
-  geometry.rotateX(-Math.PI / 2);
-  const positions = geometry.attributes.position;
-  const colors = new Float32Array(positions.count * 3);
+/** Ground colour by altitude, when the terrain brings its own. */
+function altitudeColors(terrain: Terrain): ((y: number, out: THREE.Color) => THREE.Color) | null {
+  const { colors } = terrain;
+  if (!colors || colors.length < 2) return null;
+  const stops = [...colors].sort((a, b) => a.t - b.t).map(({ t, color }) => ({ t, color: new THREE.Color(color) }));
+  const summit = summitHeight(terrain);
+  return (y, out) => {
+    const t = THREE.MathUtils.clamp((y + 1) / (summit + 1), stops[0].t, stops[stops.length - 1].t);
+    const next = Math.max(1, stops.findIndex((stop) => stop.t >= t));
+    const [low, high] = [stops[next - 1], stops[next]];
+    return out.copy(low.color).lerp(high.color, (t - low.t) / Math.max(0.0001, high.t - low.t));
+  };
+}
 
+/** Altitude above which the land is bare rock: nothing grows there. */
+export function rockLine(terrain: Terrain): number {
+  return Math.max(terrain.heightScale * 1.75, summitHeight(terrain) * 0.75);
+}
+
+type Painter = (x: number, y: number, z: number, steepness: number, out: THREE.Color) => void;
+
+function groundPainter(terrain: Terrain): Painter {
   const seabed = new THREE.Color("#2d6f78");
   const wetSand = new THREE.Color("#a98d5c");
   const sand = new THREE.Color("#e6cf95");
@@ -62,65 +77,104 @@ export function createIsland(scene: IslandScene): THREE.Mesh {
   const deepGrass = new THREE.Color("#2c6b4b");
   const rock = new THREE.Color("#8a8378");
   const cliff = new THREE.Color("#625d5c");
-  const color = new THREE.Color();
+  const chosen = altitudeColors(terrain);
+  const bare = rockLine(terrain);
 
-  for (let index = 0; index < positions.count; index += 1) {
-    const x = positions.getX(index);
-    const z = positions.getZ(index);
-    const y = surfaceY(x, z, scene);
-    positions.setY(index, y);
-
+  return (x, y, z, steepness, out) => {
     const patch = softNoise(x * 2.4 + 40, z * 2.4 - 17);
-    const slope = 1 - surfaceNormal(x, z, scene).y;
-    const summit = scene.terrain.heightScale * 1.75 + patch * 2.2;
-
-    color.copy(meadow).lerp(grass, smoothstep(-0.5, 0.55, patch));
-    color.lerp(deepGrass, smoothstep(4, 15, y + patch * 2.5) * 0.75);
-    color.lerp(rock, Math.max(smoothstep(0.075, 0.15, slope), smoothstep(summit - 1.5, summit + 1.5, y)));
-    color.lerp(cliff, smoothstep(summit + 1, summit + 5, y) * 0.7);
-    color.lerp(sand, 1 - smoothstep(1.1, 2.3, y + patch * 0.45));
-    color.lerp(wetSand, 1 - smoothstep(SEA_LEVEL - 0.05, SEA_LEVEL + 0.5, y));
-    color.lerp(seabed, 1 - smoothstep(SEA_LEVEL - 1.6, SEA_LEVEL - 0.2, y));
-    colors.set([color.r, color.g, color.b], index * 3);
-  }
-
-  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
-  const island = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-  island.receiveShadow = true;
-  island.castShadow = true;
-  island.renderOrder = 0.2; // after the objects standing on it, before the sea
-  return island;
+    if (chosen) {
+      chosen(y + patch * 0.4, out);
+    } else {
+      const summit = bare + patch * 2.2;
+      out.copy(meadow).lerp(grass, smoothstep(-0.5, 0.55, patch));
+      out.lerp(deepGrass, smoothstep(4, 15, y + patch * 2.5) * 0.75);
+      out.lerp(rock, Math.max(smoothstep(0.075, 0.15, steepness), smoothstep(summit - 1.5, summit + 1.5, y)));
+      out.lerp(cliff, smoothstep(summit + 1, summit + 5, y) * 0.7);
+      out.lerp(sand, 1 - smoothstep(1.1, 2.3, y + patch * 0.45));
+    }
+    out.lerp(wetSand, 1 - smoothstep(SEA_LEVEL - 0.05, SEA_LEVEL + 0.5, y));
+    out.lerp(seabed, 1 - smoothstep(SEA_LEVEL - 1.6, SEA_LEVEL - 0.2, y));
+  };
 }
 
-/** Ground height baked to a texture so the sea shader knows its own depth. */
-function bakeHeightMap(scene: IslandScene, size: number): THREE.DataTexture {
-  const resolution = 256;
-  const data = new Uint16Array(resolution * resolution);
-  for (let row = 0; row < resolution; row += 1) {
-    for (let column = 0; column < resolution; column += 1) {
-      const x = ((column + 0.5) / resolution - 0.5) * size;
-      const z = ((row + 0.5) / resolution - 0.5) * size;
-      data[row * resolution + column] = THREE.DataUtils.toHalfFloat(surfaceY(x, z, scene));
+/** A round part of the island, in metres. */
+export type Patch = { x: number; z: number; reach: number };
+
+/** The drawn ground. One mesh serves every land: it is moulded whole, or only where a brush passed. */
+export type Ground = {
+  mesh: THREE.Mesh;
+  shape: (terrain: Terrain, patch?: Patch) => void;
+  /** The same heights for the sea shader, which needs to know its own depth. */
+  uniforms: { uHeight: { value: THREE.DataTexture }; uMapSize: { value: number } };
+};
+
+const CELLS = 190;
+
+export function createGround(): Ground {
+  const across = CELLS + 1;
+  const geometry = new THREE.PlaneGeometry(1, 1, CELLS, CELLS);
+  const positions = geometry.getAttribute("position") as THREE.BufferAttribute;
+  const normals = geometry.getAttribute("normal") as THREE.BufferAttribute;
+  const colors = new THREE.BufferAttribute(new Float32Array(across * across * 3), 3);
+  geometry.setAttribute("color", colors);
+
+  const heights = new Uint16Array(across * across);
+  const heightMap = new THREE.DataTexture(heights, across, across, THREE.RedFormat, THREE.HalfFloatType);
+  heightMap.minFilter = THREE.LinearFilter;
+  heightMap.magFilter = THREE.LinearFilter;
+  const uniforms = { uHeight: { value: heightMap }, uMapSize: { value: 1 } };
+
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  mesh.frustumCulled = false;
+  mesh.receiveShadow = true;
+  mesh.castShadow = true;
+  mesh.renderOrder = 0.2; // after the objects standing on it, before the sea
+
+  const color = new THREE.Color();
+  const upright = new THREE.Vector3();
+  let paint: Painter;
+
+  const shape: Ground["shape"] = (terrain, patch) => {
+    // The rock line follows the summit; while a brush is at work it stays where it was.
+    if (!patch) paint = groundPainter(terrain);
+    const step = (terrain.radius * 2.7) / CELLS;
+    uniforms.uMapSize.value = step * across; // heights sit in the middle of the texels
+    const cell = (metres: number) => THREE.MathUtils.clamp(Math.round(metres / step + CELLS / 2), 0, CELLS);
+    const [west, east] = patch ? [cell(patch.x - patch.reach), cell(patch.x + patch.reach)] : [0, CELLS];
+    const [north, south] = patch ? [cell(patch.z - patch.reach), cell(patch.z + patch.reach)] : [0, CELLS];
+    const metres = (cells: number) => (cells - CELLS / 2) * step;
+    const heightAt = (column: number, row: number) => positions.getY(THREE.MathUtils.clamp(row, 0, CELLS) * across + THREE.MathUtils.clamp(column, 0, CELLS));
+
+    for (let row = north; row <= south; row += 1) {
+      for (let column = west; column <= east; column += 1) {
+        const index = row * across + column;
+        const y = surfaceY(metres(column), metres(row), { terrain });
+        positions.setXYZ(index, metres(column), y, metres(row));
+        heights[index] = THREE.DataUtils.toHalfFloat(y);
+      }
     }
-  }
-  const texture = new THREE.DataTexture(data, resolution, resolution, THREE.RedFormat, THREE.HalfFloatType);
-  texture.minFilter = THREE.LinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
+    for (let row = north; row <= south; row += 1) {
+      for (let column = west; column <= east; column += 1) {
+        const index = row * across + column;
+        upright.set(heightAt(column - 1, row) - heightAt(column + 1, row), 2 * step, heightAt(column, row - 1) - heightAt(column, row + 1)).normalize();
+        normals.setXYZ(index, upright.x, upright.y, upright.z);
+        paint(metres(column), positions.getY(index), metres(row), 1 - upright.y, color);
+        colors.setXYZ(index, color.r, color.g, color.b);
+      }
+    }
+    for (const changed of [positions, normals, colors, heightMap]) changed.needsUpdate = true;
+  };
+  return { mesh, shape, uniforms };
 }
 
 export type SeaUniforms = { uDeep: { value: THREE.Color }; uShallow: { value: THREE.Color } };
 
-export function createSea(scene: IslandScene, sky: SkyUniforms): { mesh: THREE.Mesh; uniforms: SeaUniforms } {
-  const mapSize = scene.terrain.radius * 2.7;
+export function createSea(sky: SkyUniforms, ground: Ground): { mesh: THREE.Mesh; uniforms: SeaUniforms } {
   const uniforms = {
     ...sky,
+    ...ground.uniforms,
     uDeep: { value: new THREE.Color() },
     uShallow: { value: new THREE.Color() },
-    uHeight: { value: bakeHeightMap(scene, mapSize) },
-    uMapSize: { value: mapSize },
     uSeaLevel: { value: SEA_LEVEL }
   };
   const material = new THREE.ShaderMaterial({
@@ -171,6 +225,8 @@ export function createSea(scene: IslandScene, sky: SkyUniforms): { mesh: THREE.M
         vec3 toCamera = cameraPosition - vWorld;
         float dist = length(toCamera);
         vec3 view = toCamera / dist;
+        // Haze lies low over the water: looking down crosses little of it.
+        float haze = dist * (1.0 - 0.85 * view.y * view.y);
 
         vec2 uv = vWorld.xz / uMapSize + 0.5;
         bool mapped = all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)));
@@ -185,7 +241,7 @@ export function createSea(scene: IslandScene, sky: SkyUniforms): { mesh: THREE.M
         reflected.y = abs(reflected.y);
         vec3 water = mix(uShallow, uDeep, smoothstep(0.1, 3.2, depth));
         // Haze picks up the sky's own colour, so wave troughs never go inky.
-        water = mix(water, mix(uMid, uHorizon, 0.4) * 0.8, 0.14 + 0.34 * smoothstep(30.0, 260.0, dist));
+        water = mix(water, mix(uMid, uHorizon, 0.4) * 0.8, 0.14 + 0.34 * smoothstep(30.0, 260.0, haze));
         vec3 color = mix(water, skyGradient(normalize(reflected)), fresnel * 0.85);
 
         float glint = pow(max(dot(normalize(reflected), uSunDir), 0.0), 420.0);
@@ -198,7 +254,7 @@ export function createSea(scene: IslandScene, sky: SkyUniforms): { mesh: THREE.M
 
         // Dissolve into the sky itself so there is no horizon seam.
         vec3 away = normalize(vec3(-view.x, 0.0, -view.z));
-        color = mix(color, skyGradient(away), smoothstep(140.0, 620.0, dist));
+        color = mix(color, skyGradient(away), smoothstep(140.0, 620.0, haze));
 
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>

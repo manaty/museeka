@@ -1,8 +1,10 @@
-import type { AudioGenerator, Encounter, InstrumentId, MappingOutput, Path3D, PlayerState, SoundObject } from "../core/types";
-import { computeEncounters, ENCOUNTER_STEP } from "../core/encounter";
+import type { AudioGenerator, Encounter, InstrumentId, IslandScene, MappingOutput, Path3D, SoundObject } from "../core/types";
+import { computeEncounter, ENCOUNTER_STEP } from "../core/encounter";
+import { fieldReach } from "../core/fields";
 import { evaluateMapping } from "../core/mappings";
-import { samplePathState } from "../core/path";
-import { midiToNoteName, noteNameToMidi } from "./spatialFold";
+import { aboveGround, samplePathState } from "../core/path";
+import { restingTrigger, stepTrigger } from "../core/trigger";
+import { midiToNoteName, noteNameToMidi } from "../music/notes";
 
 const SIM_DT = ENCOUNTER_STEP;
 
@@ -23,15 +25,6 @@ export type SimulationResult = {
   duration: number;
   produced: ProducedNote[];
   sampleCount: number;
-};
-
-type TriggerSimState = {
-  lastIntensity: number;
-  lastTriggeredAt: number;
-  peakIntensity: number;
-  rising: boolean;
-  continuousActive: boolean;
-  everTriggered: boolean;
 };
 
 function mappedParams(object: SoundObject, encounter: Encounter): Partial<Record<MappingOutput, number>> {
@@ -97,7 +90,7 @@ function emitFromGenerator(
         noteName: midiToNoteName(midi),
         velocity: (phraseNote.velocity ?? 0.7) * velocityScale,
         duration: phraseNote.duration,
-        instrument: generator.instrument,
+        instrument: phraseNote.instrument ?? generator.instrument,
         sourceObjectId: objectId,
         kind: "phrase",
         pitchSemitones
@@ -159,99 +152,53 @@ function emitDroneOff(object: SoundObject, time: number, produced: ProducedNote[
   }
 }
 
-export function simulateParcours(path: Path3D, objects: SoundObject[]): SimulationResult {
-  const states = new Map<string, TriggerSimState>();
-  for (const object of objects) {
-    states.set(object.id, { lastIntensity: 0, lastTriggeredAt: -Infinity, peakIntensity: 0, rising: false, continuousActive: false, everTriggered: false });
-  }
-
+/** Flies `path` over the island and writes down every note its objects sing. */
+export function simulateParcours(path: Path3D, objects: SoundObject[], terrain: IslandScene["terrain"]): SimulationResult {
+  const listeners = objects.map((object) => ({ object, reach: fieldReach(object.field), state: restingTrigger(), near: false, sustained: false, sung: false }));
   const produced: ProducedNote[] = [];
   const totalSteps = Math.ceil(path.duration / SIM_DT) + 1;
-  let previousTime = 0;
 
   for (let step = 0; step <= totalSteps; step += 1) {
     const time = Math.min(path.duration, step * SIM_DT);
-    const player: PlayerState = samplePathState(path, time, previousTime);
-    const encounters = computeEncounters(player, objects);
-    const encounterById = new Map(encounters.map((encounter) => [encounter.objectId, encounter]));
+    const player = aboveGround(samplePathState(path, time, time - SIM_DT), terrain);
+    const [x, y, z] = player.position;
 
-    for (const object of objects) {
-      const encounter = encounterById.get(object.id);
-      if (!encounter) continue;
-      const state = states.get(object.id);
-      if (!state) continue;
+    for (const listener of listeners) {
+      const { object, reach, state } = listener;
+      const [ox, oy, oz] = object.transform.position;
+      const near = (ox - x) ** 2 + (oy - y) ** 2 + (oz - z) ** 2 <= reach * reach;
+      // One look after leaving the field settles the trigger; then skip it.
+      if (!near && !listener.near) continue;
+      listener.near = near;
 
+      const encounter = computeEncounter(player, object);
       const intensity = encounter.field.intensity;
-      const threshold = object.trigger.threshold;
-      const cooledDown = time - state.lastTriggeredAt >= object.trigger.cooldown;
-      const params = mappedParams(object, encounter);
-      const volume = Math.max(0, Math.min(1, params.volume ?? intensity));
-      const brightness = params.brightness ?? 0.85;
-      const pitchSemitones = params.pitchSemitones ?? 0;
+      const sing = (least = 0) => {
+        const params = mappedParams(object, encounter);
+        const volume = Math.max(least, Math.min(1, params.volume ?? intensity));
+        emitFromGenerator(object.audio, params.pitchSemitones ?? 0, volume, params.brightness ?? 0.85, time, object.id, produced);
+      };
 
       if (object.trigger.mode === "continuous") {
-        // Drone-on fires exactly once per session (first spatial encounter).
-        // Subsequent re-entries do not re-trigger, preventing duplicate drone-on extras.
-        if (intensity >= threshold && !state.continuousActive && !state.everTriggered) {
-          emitFromGenerator(object.audio, pitchSemitones, Math.max(volume, 0.3), brightness, time, object.id, produced);
-          state.continuousActive = true;
-          state.everTriggered = true;
-        } else if (intensity < threshold * 0.5 && state.continuousActive) {
+        // A drone sounds once per flight, for as long as the firefly stays inside.
+        if (intensity >= object.trigger.threshold && !listener.sung) {
+          sing(0.3);
+          listener.sung = listener.sustained = true;
+        } else if (intensity < object.trigger.threshold * 0.5 && listener.sustained) {
           emitDroneOff(object, time, produced);
-          state.continuousActive = false;
+          listener.sustained = false;
         }
-      } else if (object.trigger.mode === "peak") {
-        // Intentional visits land the path exactly on the field centre (peak ≈ 1.0
-        // when sampling catches it, but only 0.6–0.8 when the path zooms through
-        // between samples). Brushes through neighbouring fields are filtered by
-        // the aggregate-placement anchor-avoidance margin, so this guard only
-        // needs to filter low-energy edge encounters (≥ 1.5 × threshold).
-        const peakGuard = threshold * 1.5;
-        if (intensity >= threshold) {
-          if (intensity > state.peakIntensity + 0.001) {
-            state.peakIntensity = intensity;
-            state.rising = true;
-          } else if (state.rising && intensity < state.peakIntensity - 0.005 && cooledDown && state.peakIntensity >= peakGuard) {
-            emitFromGenerator(object.audio, pitchSemitones, volume, brightness, time, object.id, produced);
-            state.lastTriggeredAt = time;
-            state.rising = false;
-            state.peakIntensity = intensity;
-          }
-        } else {
-          // Fast traversal: path may jump from "above threshold, rising" to
-          // "below threshold" in one sample, skipping the intra-field falling
-          // detection. Fire on the exit transition with the same peak guard.
-          if (state.rising && state.peakIntensity >= peakGuard && cooledDown) {
-            emitFromGenerator(object.audio, pitchSemitones, Math.max(volume, state.peakIntensity), brightness, time, object.id, produced);
-            state.lastTriggeredAt = time;
-            state.rising = false;
-          }
-          if (intensity < threshold * 0.3) {
-            state.peakIntensity = 0;
-            state.rising = false;
-          }
-        }
-      } else {
-        const entered = intensity >= threshold && state.lastIntensity < threshold;
-        if (entered && cooledDown) {
-          emitFromGenerator(object.audio, pitchSemitones, volume, brightness, time, object.id, produced);
-          state.lastTriggeredAt = time;
-        }
+      } else if (stepTrigger(state, object.trigger, intensity, time)) {
+        sing();
       }
-
-      state.lastIntensity = intensity;
     }
 
-    previousTime = time;
     if (time >= path.duration) break;
   }
 
   // Close any still-active drones at end of parcours
-  for (const object of objects) {
-    const state = states.get(object.id);
-    if (state?.continuousActive) {
-      emitDroneOff(object, path.duration, produced);
-    }
+  for (const { object, sustained } of listeners) {
+    if (sustained) emitDroneOff(object, path.duration, produced);
   }
 
   produced.sort((a, b) => a.time - b.time || a.midi - b.midi);
