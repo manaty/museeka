@@ -43,6 +43,14 @@ async function startDemo(page: Page) {
   await expect(page.getByTestId("player")).toBeVisible();
 }
 
+async function playToTheEnd(page: Page) {
+  await page.getByTestId("seek").evaluate((element: HTMLInputElement) => {
+    element.value = String(Number(element.max) - 1);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect(page.getByTestId("finale")).toBeVisible({ timeout: 20_000 });
+}
+
 test("public demo plays, and stones sing", async ({ page }) => {
   await startDemo(page);
   await expect(page.getByTestId("play-toggle")).toHaveAccessibleName(/pause/i, { timeout: 10_000 });
@@ -61,13 +69,54 @@ test("public demo offers every piece and switches between them", async ({ page }
 
 test("the end of a piece opens the finale, which leads to the next one", async ({ page }) => {
   await startDemo(page);
-  await page.getByTestId("seek").evaluate((element: HTMLInputElement) => {
-    element.value = String(Number(element.max) - 1);
-    element.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await expect(page.getByTestId("finale")).toBeVisible({ timeout: 20_000 });
+  await playToTheEnd(page);
   await page.getByTestId("finale-next").click();
   await expect(page.getByTestId("track-button")).toContainText("Canon");
+});
+
+test("between two pieces, an invitation to the Studio comes, gets in nobody's way and leaves; the next pause brings another", async ({ page }) => {
+  test.slow(); // two pauses, left to run their course
+  await startDemo(page);
+  await playToTheEnd(page);
+  const invitation = page.getByTestId("invitation");
+  await expect(invitation).toBeVisible({ timeout: 20_000 });
+  const first = await invitation.getByRole("heading").innerText();
+  for (const [width, height] of [[390, 844], [844, 390], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    for (const button of await page.locator(".finale-actions button").all()) await button.click({ trial: true });
+  }
+  await expect(invitation).toBeHidden({ timeout: 20_000 });
+  await expect(page.getByTestId("finale")).toBeVisible();
+  await expect(page.getByTestId("track-button")).toContainText("Canon", { timeout: 20_000 });
+
+  await playToTheEnd(page);
+  await expect(invitation).toBeVisible({ timeout: 20_000 });
+  await expect(invitation.getByRole("heading")).not.toHaveText(first);
+  await page.keyboard.press("Escape");
+  await expect(invitation).toBeHidden();
+  await expect(page.getByTestId("finale")).toBeVisible();
+});
+
+test("the way to the Studio stays in sight while the music plays, even when nobody moves", async ({ page }) => {
+  await page.goto("/");
+  const way = page.getByTestId("to-studio");
+  await expect(page.getByTestId("start-button")).toBeEnabled({ timeout: 45_000 });
+  await expect(way).toBeHidden();
+  await page.getByTestId("start-button").click();
+  await expect(page.locator(".demo")).toHaveClass(/idle/, { timeout: 20_000 });
+  await expect(page.getByTestId("player")).toHaveCSS("opacity", "0");
+  expect(await way.evaluate((element) => Number(getComputedStyle(element).opacity))).toBeGreaterThan(0.5);
+  await way.click();
+  await expect(page).toHaveURL(/\/studio\/#\/music$/);
+  await expect(page.getByTestId("grow")).toBeVisible();
+});
+
+test("an invitation leads to its page of the Studio", async ({ page }) => {
+  await startDemo(page);
+  await playToTheEnd(page);
+  await page.getByTestId("invitation-link").click({ timeout: 20_000 });
+  await expect(page).toHaveURL(/\/studio\/#\/music$/);
+  await expect(page.getByTestId("grow")).toBeVisible();
 });
 
 test("visitors can fly the island themselves and come back", async ({ page }) => {
@@ -85,6 +134,16 @@ test("public demo renders on mobile without overflowing", async ({ page }) => {
   await startDemo(page);
   await expectCanvasHasVariedPixels(page, "demo-canvas-host");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("on a phone held sideways, every piece can be chosen", async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 331 });
+  await startDemo(page);
+  for (const name of ["Ode", "Canon", "Jacques", "Prelude", "Greensleeves"]) {
+    await page.getByTestId("track-button").click();
+    await page.getByTestId("track-list").getByRole("button", { name }).click();
+    await expect(page.getByTestId("track-button")).toContainText(name);
+  }
 });
 
 test("studio imports MIDI, edits objects and keeps export available", async ({ page }) => {
@@ -138,7 +197,7 @@ test("the Studio grows an island that sings every note, keeps it, and opens it i
   await expect(page.getByTestId("start-button")).toBeEnabled({ timeout: 45_000 });
   await page.getByTestId("start-button").click();
   await expect(page.locator(".sung span").first()).toBeAttached({ timeout: 20_000 });
-  await page.getByTestId("back-to-studio").click();
+  await page.getByTestId("to-studio").click();
   await expect(page.getByTestId("transport")).toBeVisible();
 });
 

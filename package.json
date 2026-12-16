@@ -9,6 +9,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "generate:scene": "tsx scripts/generate-demo-scene.ts",
     "generate:melody-analysis": "tsx scripts/generate-melody-analysis.ts",
+    "film:studio": "tsx scripts/film-studio.ts",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "test:e2e": "playwright test"

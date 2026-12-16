@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
+  import { hasKeptIsland } from "../data/keptIsland";
   import { loadOwnIsland, loadScene } from "../data/loadScene";
   import type { IslandScene, Path3D } from "../core/types";
   import { MuseekaRenderer } from "../graphics/MuseekaRenderer";
@@ -10,6 +11,8 @@
   import { ClickToGoDriver } from "../runtime/inputs/ClickToGoDriver";
   import { TouchJoystickDriver } from "../runtime/inputs/TouchJoystickDriver";
   import { t, locale, type StringKey } from "./i18n";
+  import { nextInvitation, rememberInvitation, type Invitation } from "./invitations";
+  import StudioInvitation from "./StudioInvitation.svelte";
   import { formatTime, noteLabel, trackInfo } from "./tracks";
 
   // Set HTML lang so screen readers and CSS selectors get the right locale.
@@ -35,6 +38,9 @@
   /** Silence after the last note before the camera pulls back. */
   const FINALE_HOLD_SECONDS = 1.4;
   const AUTO_NEXT_SECONDS = 16;
+  /** An invitation to the Studio waits for the title to be read, and is gone before the next piece. */
+  const INVITE_AFTER_SECONDS = 4.5;
+  const INVITE_SECONDS = 10;
 
   let host: HTMLDivElement;
   let scene: IslandScene | null = null;
@@ -71,6 +77,9 @@
   let idleFor = 0;
   let endedFor = 0;
   let finaleFor = 0;
+  let invitation: Invitation | null = null;
+  let invitationHeld = false;
+  let invitationClosed = false;
   let playTimer: ReturnType<typeof setTimeout> | undefined;
   let frame = 0;
   let lastTime = performance.now();
@@ -79,7 +88,11 @@
   $: path = paths.find((candidate) => candidate.id === selectedPathId) ?? null;
   $: info = path ? trackInfo(path) : { title: "", composer: "" };
   $: nextPath = paths.length > 1 ? neighbour(paths, selectedPathId, 1) : null;
+  $: invitationLeft = 1 - (finaleFor - INVITE_AFTER_SECONDS) / INVITE_SECONDS;
+  $: inviting = phase === "finale" && !invitationClosed && invitationLeft > 0 && invitationLeft <= 1;
+  $: if (inviting && invitation) rememberInvitation(invitation);
   $: idle = phase === "playing" && mode === "path" && playing && panel === "none" && idleFor > IDLE_SECONDS;
+  $: hasIsland = phase !== "welcome" && hasKeptIsland();
 
   function neighbour(list: Path3D[], id: string, offset: number): Path3D | null {
     if (list.length === 0) return null;
@@ -153,9 +166,9 @@
     if (phase === "playing" && mode === "path") {
       endedFor = !next.playing && next.time >= next.duration ? endedFor + dt : 0;
       if (endedFor > FINALE_HOLD_SECONDS) enterFinale();
-    } else if (phase === "finale" && nextPath && !reducedMotion) {
-      finaleFor += dt;
-      if (finaleFor > AUTO_NEXT_SECONDS) step(1);
+    } else if (phase === "finale" && !invitationHeld) {
+      finaleFor += Math.min(dt, 0.25); // someone back from another tab finds it where they left it
+      if (nextPath && !reducedMotion && finaleFor > AUTO_NEXT_SECONDS) step(1);
     }
   }
 
@@ -213,6 +226,8 @@
     finaleFor = 0;
     panel = "none";
     caption = "";
+    invitation = nextInvitation();
+    invitationHeld = invitationClosed = false;
     renderer?.setShot("finale");
   }
 
@@ -330,6 +345,7 @@
     if (key === "f") return mode === "freefly" ? exitFreeFly() : enterFreeFly();
     if (key === "m") return toggleMute();
     if (key === "escape" && panel !== "none") return void (panel = "none");
+    if (key === "escape" && inviting) return void (invitationClosed = true);
     if (mode === "freefly") {
       if (key === "escape") exitFreeFly();
       return;
@@ -380,9 +396,17 @@
     {/if}
   {/if}
 
-  {#if ownIsland && mode === "path"}
-    <a class="to-studio" href="{baseUrl}studio/#/music" data-testid="back-to-studio">← {t("back_to_studio")}</a>
-  {/if}
+  <!-- Always in sight, except while flying, and while an invitation takes its place. -->
+  <a class="to-studio" class:gone={mode === "freefly" || inviting || (phase === "welcome" && !ownIsland)} class:leaves={ownIsland} href="{baseUrl}studio/#/music" data-testid="to-studio">
+    {#if ownIsland}
+      ← {t("back_to_studio")}
+    {:else if hasIsland}
+      {t("studio_music_title")}
+    {:else}
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      {t("create_island")}
+    {/if}
+  </a>
 
   {#if caption}
     {#key caption}
@@ -536,6 +560,9 @@
         <button on:click={playFromTop}>{t("replay")}</button>
         <button on:click={enterFreeFly}>{t("fly")}</button>
       </div>
+      {#if invitation}
+        <StudioInvitation {invitation} shown={inviting} left={invitationLeft} bind:held={invitationHeld} onClose={() => (invitationClosed = true)} />
+      {/if}
     </section>
   {/if}
 
