@@ -22,6 +22,7 @@ Pendant un morceau, la lumière passe de l'heure dorée à la nuit. Chaque pierr
 - L'image ne réagit qu'aux notes réellement jouées (`RuntimeSnapshot.notes`), jamais à une timeline.
 - La lecture écoute les champs sonores sur la même grille de 20 ms que le simulateur (`ENCOUNTER_STEP`) : les notes vérifiées à la génération sont celles qu'on entend, quel que soit l'écran.
 - La qualité graphique baisse d'elle-même si la machine ne suit pas (`QUALITY` dans `MuseekaRenderer.ts`).
+- Pierres et décors (`src/graphics/sculptures.ts`) ont deux finesses : simple au loin et pour les ombres, détaillée près de la caméra.
 - Raccourcis : `Espace` lecture, `←` `→` morceau, `F` vol libre, `M` son. `/?debug` ajoute l'option de debug dans les réglages.
 
 ## Comment une île pousse

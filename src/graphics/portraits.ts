@@ -21,7 +21,7 @@ export function createPortraits() {
   return {
     /** A picture as a data URL, with nothing behind the model. */
     draw(model: ModelId, color: string): string {
-      const geometry = modelGeometry(model);
+      const geometry = modelGeometry(model, true);
       geometry.computeBoundingBox();
       const { min, max } = geometry.boundingBox!;
       const middle = (min.y + max.y) / 2;
