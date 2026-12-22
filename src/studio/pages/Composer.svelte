@@ -2,10 +2,11 @@
   import { onDestroy, onMount, tick } from "svelte";
   import { GESTURES, remarksOn, type Gesture } from "../../compose/advice";
   import { canSurprise, surprise } from "../../compose/inspire";
+  import { cueOf, type CueId } from "../../compose/game";
   import type { Sound } from "../../compose/perform";
   import type { Piece } from "../../compose/piece";
   import { startPiece, type SceneId } from "../../compose/scenes";
-  import { Player } from "../../compose/sound/player";
+  import { Player, playOnce } from "../../compose/sound/player";
   import { t } from "../../ui/i18n";
   import { programmeFor, isWhole, sameMoment } from "../compose/listening";
   import { findPiece, keepPiece } from "../compose/pieces";
@@ -34,6 +35,8 @@
   let section = 0;
   /** The appearance of the theme being written apart from the others. */
   let cell: number | null = null;
+  /** Layers heard when a game chooses them, null when the tide does. */
+  let intensity: number | null = null;
   let past: Piece[] = [];
   let future: Piece[] = [];
   let hand: object | undefined;
@@ -43,12 +46,15 @@
   let tuning = false;
   /** The step being heard, null in silence. */
   let at: number | null = null;
+  /** The signal being heard, if any, and how to silence it. */
+  let cue: CueId | null = null;
+  let hushCue = () => {};
   let frame = 0;
   let keepTimer: ReturnType<typeof setTimeout> | undefined;
 
   const player = new Player(() => programme!);
 
-  $: programme = piece ? programmeFor(piece, gesture, section) : null;
+  $: programme = piece ? programmeFor(piece, gesture, section, intensity) : null;
   $: if (programme) void player.refresh().catch(noSound);
   $: remarks = piece ? remarksOn(gesture, piece, section) : [];
   $: next = GESTURES[GESTURES.indexOf(gesture) + 1];
@@ -60,6 +66,7 @@
 
   onDestroy(() => {
     cancelAnimationFrame(frame);
+    hushCue();
     player.stop();
     keepNow();
   });
@@ -87,6 +94,7 @@
     gesture = "light";
     section = 0;
     cell = null;
+    intensity = null;
     past = future = [];
     notice = "";
   }
@@ -101,6 +109,7 @@
   // ─── Listening ─────────────────────────────────────────────────────────
 
   async function play(from = 0) {
+    hushCue();
     notice = "";
     tuning = true;
     await tick(); // the player reads what the page has just put on the table
@@ -118,6 +127,23 @@
     if (!player.playing && !tuning) void player.taste(sounds).catch(noSound);
   }
 
+  /** Tries how the game will use the music. */
+  function setIntensity(level: number | null) {
+    intensity = level;
+    if (level !== null && !playing && !tuning) void play();
+  }
+
+  async function playCue(id: CueId) {
+    player.stop();
+    hushCue();
+    if (!piece || cue === id) return void (cue = null);
+    const { stop, done } = playOnce(cueOf(piece, id));
+    hushCue = stop;
+    cue = id;
+    await done.catch(noSound);
+    if (hushCue === stop) cue = null;
+  }
+
   function noSound(error: unknown) {
     console.error(error);
     notice = words.notices.sound;
@@ -131,6 +157,7 @@
   function go(to: Gesture) {
     if (piece && at !== null) player.seek(sameMoment(piece, at, section, [gesture, to]));
     gesture = to;
+    intensity = null;
   }
 
   function write(index: number) {
@@ -207,7 +234,7 @@
   <Start {notice} onScene={begin} onPiece={(id) => navigate("compose", id)} />
 {:else}
   <div class="kit maker composer" data-gesture={gesture} data-testid="composer">
-    <Tool {gesture} {piece} {section} {at} {edit} {taste} {seek} {cell} onCell={writeCell}>
+    <Tool {gesture} {piece} {section} {at} {edit} {taste} {seek} {cell} onCell={writeCell} {intensity} onIntensity={setIntensity} {cue} onCue={playCue}>
       <svelte:fragment slot="top">
         {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
         <header>

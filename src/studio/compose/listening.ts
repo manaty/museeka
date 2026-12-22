@@ -1,6 +1,6 @@
 import type { Gesture } from "../../compose/advice";
 import { excerpt, passages, perform, rehearse, type Sound } from "../../compose/perform";
-import type { Piece } from "../../compose/piece";
+import { layersOf, type Piece } from "../../compose/piece";
 import type { Programme } from "../../compose/sound/player";
 import { mod } from "../../compose/theory";
 import { PARTS, type PartId } from "../../compose/voices";
@@ -24,9 +24,17 @@ const withParts = (piece: Piece, shaped: readonly PartId[]): Piece => ({
   parts: piece.parts.map((part) => ({ ...part, on: part.on || shaped.includes(part.id) }))
 });
 
-/** What to play during a gesture: what it shapes comes forward, the rest stays behind. */
-export function programmeFor(piece: Piece, gesture: Gesture, section: number): Programme {
+/** What to play during a gesture: what it shapes comes forward, the rest stays behind. A game may choose the layers instead of the tide. */
+export function programmeFor(piece: Piece, gesture: Gesture, section: number, intensity: number | null = null): Programme {
   const shaped = SHAPED[gesture];
+  if (!shaped && intensity !== null) {
+    const layers = layersOf(piece);
+    return {
+      piece,
+      performance: perform({ ...piece, tide: piece.tide.map((passage) => ({ ...passage, level: layers.length })) }),
+      focus: Object.fromEntries(layers.map(({ id }, index) => [id, index < intensity ? 1 : 0]))
+    };
+  }
   if (!shaped) return { piece, performance: perform(piece) };
   return {
     piece,

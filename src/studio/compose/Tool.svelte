@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Gesture } from "../../compose/advice";
+  import type { CueId } from "../../compose/game";
   import type { Piece } from "../../compose/piece";
   import Comets from "./Comets.svelte";
+  import Round from "./Round.svelte";
   import SeaChart from "./SeaChart.svelte";
   import Sky from "./Sky.svelte";
   import Stars from "./Stars.svelte";
@@ -23,6 +25,12 @@
   /** The appearance of the theme being written apart from the others. */
   export let cell: number | null = null;
   export let onCell: (cell: number | null) => void = () => {};
+  /** Layers heard when a game chooses them, null when the tide does. */
+  export let intensity: number | null = null;
+  export let onIntensity: (level: number | null) => void = () => {};
+  /** The signal being heard, and how to hear one. */
+  export let cue: CueId | null = null;
+  export let onCue: (id: CueId) => void = () => {};
   /** Only the drawing, without the controls that repeat it. */
   export let bare = false;
 </script>
@@ -39,4 +47,6 @@
   <Wheel {piece} {section} {at} {edit} {taste} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Wheel>
 {:else if gesture === "tide"}
   <Tide {piece} {at} {edit} {taste} {seek} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Tide>
+{:else}
+  <Round {piece} {at} {edit} {seek} {intensity} {onIntensity} {cue} {onCue} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Round>
 {/if}

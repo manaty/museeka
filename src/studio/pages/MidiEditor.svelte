@@ -198,10 +198,10 @@
           {@const { title, composer } = titleOf(midi)}
           <li class:chosen={midi.id === selectedId}>
             <button on:click={() => choose(midi.id)} aria-pressed={midi.id === selectedId}>
-              <span><strong>{title}</strong><small>{composer || words.added(midi.importedAt)}</small></span>
+              <span><strong>{title}</strong><small>{composer || (midi.composed ? words.composed : words.added(midi.importedAt))}</small></span>
               <time>{formatTime(midi.score.duration)}</time>
             </button>
-            {#if !midi.builtin}
+            {#if !midi.builtin && !midi.composed}
               <button class="round" on:click={() => remove(midi.id)} aria-label={words.remove(title)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
               </button>
@@ -224,6 +224,7 @@
       <article>
         <header>
           <h2>{titleOf(selected).title}</h2>
+          {#if selected.composed}<button on:click={() => navigate("compose", selected.id)}>{words.rewrite}</button>{/if}
           <button class="main" on:click={() => navigate("music", selected.id)} data-testid="midi-to-island">{words.grow}</button>
         </header>
 

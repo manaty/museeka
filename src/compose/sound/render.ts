@@ -13,11 +13,14 @@ const HANDFUL = 1;
 const wholeSeconds = (piece: Piece, { length }: Performance): number =>
   Math.round(length * stepSeconds(piece.meter, piece.tempo) * RATE) / RATE;
 
-/**
- * Plays a performance faster than the clock. A loop starts with what still rings from its own end, so
- * that it can follow itself without a seam. Otherwise the last notes are left time to fade.
- */
-export async function render(piece: Piece, performance: Performance, loop: boolean): Promise<AudioBuffer> {
+type Options = {
+  /** Starts with what still rings from its own end, to follow itself without a seam. Otherwise the last notes fade. */
+  loop?: boolean;
+  onProgress?: (share: number) => void;
+};
+
+/** Plays a performance faster than the clock. */
+export async function render(piece: Piece, performance: Performance, { loop = false, onProgress }: Options = {}): Promise<AudioBuffer> {
   const seconds = wholeSeconds(piece, performance);
   const step = seconds / performance.length;
   const before = loop ? TAIL + 2 : 0;
@@ -43,6 +46,7 @@ export async function render(piece: Piece, performance: Performance, loop: boole
     for (let at = HANDFUL; at < total; at += HANDFUL) {
       void context.suspend(at).then(() => {
         hand(at + HANDFUL * 1.5);
+        onProgress?.(at / total);
         return context.resume();
       });
     }

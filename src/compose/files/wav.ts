@@ -1,5 +1,5 @@
 /** Writes sound as a 16-bit WAV file. A loop says where it starts and ends, for the engines that read it. */
-export function writeWav(channels: Float32Array[], rate: number, loop = false): Uint8Array<ArrayBuffer> {
+export function writeWav(channels: Float32Array[], rate: number, { loop = false, gain = 1 } = {}): Uint8Array<ArrayBuffer> {
   const frames = channels[0].length;
   const block = channels.length * 2;
   const sampler = loop ? 68 : 0;
@@ -24,7 +24,7 @@ export function writeWav(channels: Float32Array[], rate: number, loop = false): 
   let at = 44;
   for (let frame = 0; frame < frames; frame++) {
     for (const channel of channels) {
-      view.setInt16(at, Math.round(Math.max(-1, Math.min(1, channel[frame])) * 32767), true);
+      view.setInt16(at, Math.round(Math.max(-1, Math.min(1, channel[frame] * gain)) * 32767), true);
       at += 2;
     }
   }

@@ -1,5 +1,3 @@
-import type { InstrumentId } from "../core/types";
-
 /** The layers of a piece, each with its own role. */
 export const PARTS = ["pad", "bass", "cascade", "melody", "counter", "drums"] as const;
 export type PartId = (typeof PARTS)[number];
@@ -21,31 +19,11 @@ export const CHOICES: Record<PartId, VoiceId[]> = {
   drums: ["soft", "hands", "taiko", "kit", "retro"]
 };
 
-/** How other software plays a voice: its General MIDI program, and its nearest relative on the island. */
-export const RELATIVES: Record<VoiceId, { program: number; island: InstrumentId }> = {
-  mist: { program: 89, island: "warm_pad" },
-  strings: { program: 48, island: "warm_pad" },
-  choir: { program: 52, island: "warm_pad" },
-  horn: { program: 60, island: "cello" },
-  piano: { program: 0, island: "piano" },
-  guitar: { program: 24, island: "pluck" },
-  harp: { program: 46, island: "crystal" },
-  musicbox: { program: 10, island: "glass_bell" },
-  bells: { program: 13, island: "glass_bell" },
-  bows: { program: 48, island: "violin" },
-  flute: { program: 73, island: "flute" },
-  ocarina: { program: 79, island: "flute" },
-  violin: { program: 40, island: "violin" },
-  cello: { program: 42, island: "cello" },
-  bass: { program: 33, island: "low_pad" },
-  sub: { program: 38, island: "low_pad" },
-  chip: { program: 80, island: "pluck" },
-  chipbass: { program: 39, island: "low_pad" },
-  soft: { program: 0, island: "woodblock" },
-  hands: { program: 0, island: "woodblock" },
-  taiko: { program: 0, island: "woodblock" },
-  kit: { program: 0, island: "woodblock" },
-  retro: { program: 0, island: "woodblock" }
+/** The General MIDI program nearest to each voice, for other software. Drums need none: they have a channel of their own. */
+export const PROGRAMS: Record<VoiceId, number> = {
+  mist: 89, strings: 48, choir: 52, horn: 60, piano: 0, guitar: 24, harp: 46, musicbox: 10, bells: 13, bows: 48,
+  flute: 73, ocarina: 79, violin: 40, cello: 42, bass: 33, sub: 38, chip: 80, chipbass: 39,
+  soft: 0, hands: 0, taiko: 0, kit: 0, retro: 0
 };
 
 /** Semitones a voice moves its part by, to sing where it sounds best. */

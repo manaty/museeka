@@ -13,6 +13,45 @@ const EVERY = 0.04;
 const AHEAD = 0.16;
 /** Browsers wake a hidden page once a second at most. */
 const AHEAD_HIDDEN = 1.6;
+/** Milliseconds the last note is left to ring. */
+const RING = 1500;
+
+/** A volume, then a limiter that keeps the loudest moments from cracking. */
+function outlet(context: AudioContext): GainNode {
+  const limiter = context.createDynamicsCompressor();
+  limiter.threshold.value = -5;
+  limiter.knee.value = 4;
+  limiter.ratio.value = 12;
+  limiter.attack.value = 0.003;
+  limiter.release.value = 0.2;
+  limiter.connect(context.destination);
+  const volume = context.createGain();
+  volume.connect(limiter);
+  return volume;
+}
+
+/** Closes a context gently, taking with it the notes already on their way. */
+function leave(context: AudioContext, volume: GainNode): void {
+  volume.gain.setTargetAtTime(0, context.currentTime, 0.05);
+  window.setTimeout(() => void context.close(), 400);
+}
+
+/** Plays something once, from start to end. Returns what stops it. */
+export function playOnce({ piece, performance }: Programme): { stop: () => void; done: Promise<void> } {
+  const context = new AudioContext();
+  const volume = outlet(context);
+  const band = new Band(context, volume);
+  let stop = () => {};
+  const done = (async () => {
+    const stopped = new Promise<void>((resolve) => (stop = resolve));
+    await band.prepare(piece);
+    const step = stepSeconds(piece.meter, piece.tempo);
+    const start = context.currentTime + 0.08;
+    for (const sound of performance.sounds) band.play(sound, start + sound.at * step, step);
+    await Promise.race([stopped, new Promise((resolve) => setTimeout(resolve, performance.length * step * 1000 + RING))]);
+  })().finally(() => leave(context, volume));
+  return { stop: () => stop(), done };
+}
 
 /** Plays a composition in a loop, live, while it is being written. */
 export class Player {
@@ -39,14 +78,7 @@ export class Player {
   private open(): Band {
     if (!this.context) {
       const context = new AudioContext({ latencyHint: "interactive" });
-      const limiter = context.createDynamicsCompressor();
-      limiter.threshold.value = -5;
-      limiter.knee.value = 4;
-      limiter.ratio.value = 12;
-      limiter.attack.value = 0.003;
-      limiter.release.value = 0.2;
-      this.volume = context.createGain();
-      this.volume.connect(limiter).connect(context.destination);
+      this.volume = outlet(context);
       this.context = context;
       this.band = new Band(context, this.volume);
     }
@@ -88,14 +120,8 @@ export class Player {
     if (!this.playing) return;
     window.clearInterval(this.timer);
     this.timer = undefined;
-    // The room closes gently, taking with it the notes already on their way.
-    const { context, volume } = this;
-    volume!.gain.setTargetAtTime(0, context!.currentTime, 0.05);
-    this.band = null;
-    this.volume = null;
-    const old = context!;
-    this.context = null;
-    window.setTimeout(() => void old.close(), 400);
+    leave(this.context!, this.volume!);
+    this.context = this.volume = this.band = null;
   }
 
   /** Jumps to another step without stopping: what is on its way still sounds. */

@@ -337,6 +337,9 @@ const VOICES: Record<VoiceId, { recording?: RecordingId; make: Maker }> = {
   ...(Object.fromEntries(KITS.map((id) => [id, { make: drums(id) }])) as Record<KitId, { make: Maker }>)
 };
 
+/** Whether a voice is a recording of someone playing, whom the credits must name. */
+export const isRecorded = (voice: VoiceId) => VOICES[voice].recording !== undefined;
+
 /** Prepares an instrument that plays into `out`, once its recordings have arrived. */
 export async function createInstrument(context: BaseAudioContext, voice: VoiceId, out: AudioNode): Promise<Play> {
   const { recording, make } = VOICES[voice];

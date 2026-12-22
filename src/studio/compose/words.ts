@@ -1,4 +1,5 @@
 import type { Gesture } from "../../compose/advice";
+import type { CueId } from "../../compose/game";
 import type { GrooveId, StoryId } from "../../compose/inspire";
 import type { JourneyId } from "../../compose/journeys";
 import type { CounterRole, RingId } from "../../compose/piece";
@@ -7,6 +8,7 @@ import type { SceneId } from "../../compose/scenes";
 import type { ChordColor, Mode } from "../../compose/theory";
 import type { PartId, VoiceId } from "../../compose/voices";
 import { locale } from "../../ui/i18n";
+import type { Takeaway } from "./takeaway";
 
 const fr = {
   gestures: {
@@ -283,7 +285,79 @@ const fr = {
       shadow: ["Ombre", "La mélodie, doublée quelques notes plus bas."],
       echo: ["Écho", "La mélodie revient une demi-mesure plus tard."]
     } satisfies Record<CounterRole, [string, string]>
+  },
+
+  takeaway: {
+    position: "Où en est la musique",
+    name: "Nom du morceau",
+    game: "Dans un jeu",
+    gameHint: "C'est le jeu qui choisit la marée, selon ce que vit le joueur. Essaie :",
+    intensity: "Intensité",
+    calm: "calme",
+    danger: "danger",
+    byTide: "la marée du morceau",
+    heard: (parts: string[]) => `On entend ${parts.join(", ")}`,
+    backToTide: "Revenir à ma marée",
+    cues: "Quatre signaux",
+    cuesHint: "Le début de ton thème, pour les grands moments du jeu.",
+    cue: { treasure: "Trésor", victory: "Victoire", defeat: "Défaite", alarm: "Alerte" } satisfies Record<CueId, string>,
+    take: "Emporte ta musique",
+    files: {
+      kit: ["Kit de jeu", "Boucle, couches, signaux et mode d'emploi"],
+      song: ["Morceau", "WAV, avec une fin"],
+      loop: ["Boucle", "WAV, sans couture"],
+      midi: ["Partition", "MIDI"],
+      file: ["Fichier du Studio", "Pour le rouvrir ici"]
+    } satisfies Record<Takeaway, [string, string]>,
+    packing: (percent: number) => `Le groupe enregistre, ${percent} %. Tu peux continuer à composer.`,
+    failed: "L'enregistrement s'est interrompu. Vérifie ta connexion et réessaie.",
+    credit: "Dans un jeu, cite les enregistrements dont ta musique se sert : le kit contient les lignes à copier.",
+    island: "Dans Museeka",
+    islandHint: "Chaque note devient une pierre, et la musique un vol au-dessus d'elles.",
+    grow: "En faire une île",
+    leafletName: "LISEZ-MOI.txt",
+    leaflet: ({ name, key, mode, tempo, meter, layers }: Leaflet) => `${name}
+Composé dans le Studio Museeka, https://museeka.com/studio/
+${key} ${fr.light.modes[mode][1]}, ${tempo} battements par minute, ${meter}.
+
+
+CE QUE CONTIENT CE DOSSIER
+
+loop.wav      Le morceau, qui recommence sans couture.
+layers/       Ses couches, de la plus calme à la plus vive. Elles durent toutes le même temps.
+${layers.map(({ id, file }) => `                ${file.replace("layers/", "").padEnd(16)}${fr.tide.parts[id].toLowerCase()}`).join("\n")}
+cues/         Quatre signaux tirés du thème : trésor, victoire, défaite, alerte.
+music.mid     Les notes, pour un autre logiciel.
+piece.json    Le morceau, à rouvrir dans le Studio.
+CREDITS.txt   Les lignes à copier dans les crédits de ton jeu.
+
+
+UNE MUSIQUE QUI SUIT LE JEU
+
+Lance toutes les couches au même instant, en boucle, et ne touche plus qu'à leur volume : la première
+seule pour explorer, toutes ensemble pour le combat. Un changement qui dure deux secondes passe
+inaperçu, et la musique semble écrite pour ce que vit le joueur.
+
+Web     Copie ce dossier dans ton jeu, puis :
+
+            import { MuseekaMusic } from "./museeka-music.js";
+            const music = await MuseekaMusic.load("music.json");
+            bouton.addEventListener("click", () => music.play());
+            music.setIntensity(0.4); // 0 : calme, 1 : toutes les couches
+            music.cue("victory");
+
+Godot   Un AudioStreamSynchronized (Godot 4.3), une couche par flux, puis set_sync_stream_volume.
+Unity   Une AudioSource par couche avec Loop coché, lancées ensemble par PlayScheduled, puis volume.
+`,
+    credits: (name: string, instruments: string[]) =>
+      `Musique : « ${name} », composée avec le Studio Museeka, https://museeka.com\n${
+        instruments.length > 0
+          ? `Instruments : ${instruments.join(", ")}, enregistrements du projet tonejs-instruments,\nhttps://github.com/Makefully-Studios/tonejs-instruments, sous licence CC BY 3.0,\nhttps://creativecommons.org/licenses/by/3.0/\n`
+          : ""
+      }`
   }
 };
+
+type Leaflet = { name: string; key: string; mode: Mode; tempo: number; meter: Meter; layers: Array<{ id: PartId; file: string }> };
 
 export const words = fr;

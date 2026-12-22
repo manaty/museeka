@@ -16,6 +16,8 @@ export type StoredMidi = {
   builtin?: boolean;
   /** Path id the player knows the piece by, for its title and composer. */
   track?: string;
+  /** When true, the song was composed in the Studio and lives there: see `src/studio/compose/pieces.ts`. */
+  composed?: boolean;
 };
 
 /** Default MIDIs shipped in public/data/midi/. Available everywhere as
@@ -146,10 +148,10 @@ export async function fetchBuiltinMidis(): Promise<StoredMidi[]> {
   return builtinPromise;
 }
 
-/** Merge built-in MIDIs (first) with user-imported MIDIs from localStorage. */
+/** Merge built-in MIDIs (first) with user-imported MIDIs from localStorage and pieces composed in the Studio. */
 export async function listAllMidis(): Promise<StoredMidi[]> {
-  const builtins = await fetchBuiltinMidis();
-  return [...builtins, ...listMidis(), ...unsavedMidis];
+  const [builtins, { composedSongs }] = await Promise.all([fetchBuiltinMidis(), import("./compose/songs")]);
+  return [...builtins, ...composedSongs(), ...listMidis(), ...unsavedMidis];
 }
 
 /** Lookup a MIDI by id, searching both built-in cache and localStorage. */
@@ -180,11 +182,15 @@ export function downloadJson(filename: string, data: unknown) {
 }
 
 export function downloadText(filename: string, json: string) {
-  const blob = new Blob([json], { type: "application/json" });
+  download(filename, new Blob([json], { type: "application/json" }));
+}
+
+export function download(filename: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = filename;
   anchor.click();
-  URL.revokeObjectURL(url);
+  // A large file is still being read when the click returns.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

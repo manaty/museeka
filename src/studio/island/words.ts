@@ -3,6 +3,7 @@ import { locale } from "../../ui/i18n";
 const fr = {
   ask: "Que doit chanter ton île ?",
   askHint: "Chaque note aura sa pierre. Avec plusieurs morceaux, une même pierre peut servir à tous.",
+  composed: "Composé dans le Studio",
   addMidi: "Ajouter un fichier MIDI",
   dropHint: "ou dépose-le n'importe où ici",
   dropNow: "Lâche-le ici",
@@ -55,6 +56,7 @@ const fr = {
 const en: typeof fr = {
   ask: "What should your island sing?",
   askHint: "Every note gets its own stone. With several songs, one stone can serve them all.",
+  composed: "Composed in the Studio",
   addMidi: "Add a MIDI file",
   dropHint: "or drop one anywhere here",
   dropNow: "Drop it here",

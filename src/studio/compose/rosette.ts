@@ -11,9 +11,9 @@ export type Rosette = {
   petals: string[];
   /** One stone per bar, in the colour of its chord. */
   chords: Array<{ shape: string; color: string }>;
-  /** The melody, one thread per passage that sings it, and its notes. */
+  /** The melody, one thread per passage that sings it, and its notes with the turns they sound between. */
   threads: string[];
-  notes: Array<{ shape: string; color: string }>;
+  notes: Array<{ shape: string; color: string; from: number; to: number }>;
   /** Drums, along the rim. */
   beats: Array<Point & { size: number }>;
 };
@@ -51,7 +51,9 @@ export function rosetteOf(piece: Piece): Rosette {
     threads: sung.map((notes) => smooth(notes.map(({ at, length, semitones }) => polar(radius(semitones), (at + length * 0.3) / total)))),
     notes: sung.flat().map(({ at, length, semitones }) => ({
       shape: arc(radius(semitones), at / total, (at + Math.max(0.6, length - 1)) / total),
-      color: tint(mod(piece.tonic + semitones, 12), 0.82, 0.14)
+      color: tint(mod(piece.tonic + semitones, 12), 0.82, 0.14),
+      from: at / total,
+      to: (at + length) / total
     })),
     beats: perform(piece)
       .sounds.filter(({ part, midi }) => part === "drums" && (midi === DRUMS.low || midi === DRUMS.bright))

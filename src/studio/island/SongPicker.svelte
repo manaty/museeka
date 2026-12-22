@@ -33,12 +33,12 @@
 <p class="aside">{words.askHint}</p>
 
 <ul class="songs" data-testid="song-choices">
-  {#each library as { id, track, score } (id)}
+  {#each library as { id, track, score, composed } (id)}
     {@const { title, composer } = trackInfo({ id: track ?? id, name: score.name })}
     <li>
       <label>
         <input type="checkbox" checked={recipe.songs.includes(id)} on:change={() => toggle(id)} />
-        <span class="song"><strong>{title}</strong>{#if composer}<small>{composer}</small>{/if}</span>
+        <span class="song"><strong>{title}</strong>{#if composer || composed}<small>{composer || words.composed}</small>{/if}</span>
         <time>{formatTime(score.duration)}</time>
       </label>
     </li>

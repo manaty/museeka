@@ -149,6 +149,9 @@ function homeAt({ tonic, mode }: Key): number {
   return Math.abs(sharp - plain) <= Math.abs(sharp - 12 - plain) ? sharp : sharp - 12;
 }
 
+/** Sharps written at the start of the staff, or flats when negative. */
+export const signatureOf = (key: Key): number => homeAt(key) - MODES.indexOf(key.mode) + 1;
+
 /** Name of a step of the scale, as a musician would spell it: G♯ in A minor, A♭ in F minor. */
 export function stepName(key: Key, step: number, language: Language, scale: Scale = SCALES[key.mode]): string {
   return nameAt(homeAt(key) + fifthsTo(mod(step, STEPS), scale), language);

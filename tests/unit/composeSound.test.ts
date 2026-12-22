@@ -3,7 +3,7 @@ import { writeWav } from "../../src/compose/files/wav";
 import { CYMBAL, DRUMS } from "../../src/compose/perform";
 import { beatKit, KITS } from "../../src/compose/sound/drums";
 import { hall } from "../../src/compose/sound/space";
-import { CHOICES, RELATIVES, VOICE_IDS } from "../../src/compose/voices";
+import { CHOICES, PROGRAMS, VOICE_IDS } from "../../src/compose/voices";
 
 const ascii = (bytes: Uint8Array, at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
 
@@ -20,7 +20,7 @@ describe("WAV files", () => {
   });
 
   it("tell game engines where to loop", () => {
-    const bytes = writeWav(channels, 44100, true);
+    const bytes = writeWav(channels, 44100, { loop: true });
     const view = new DataView(bytes.buffer);
     const at = 44 + 16;
     expect(ascii(bytes, at)).toBe("smpl");
@@ -57,11 +57,11 @@ describe("The hall", () => {
 });
 
 describe("Voices", () => {
-  it("are all offered to a part, and all have a relative on the island", () => {
+  it("are all offered to a part, and all have a General MIDI program", () => {
     const offered = new Set(Object.values(CHOICES).flat());
     for (const id of VOICE_IDS) {
       expect(offered.has(id), id).toBe(true);
-      expect(RELATIVES[id], id).toBeTruthy();
+      expect(PROGRAMS[id], id).toBeTypeOf("number");
     }
   });
 });
