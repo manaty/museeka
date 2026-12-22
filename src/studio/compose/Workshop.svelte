@@ -66,8 +66,7 @@
   }
 
   function reopen({ id }: Piece) {
-    player.stop();
-    hushCue();
+    quiet();
     opened = id;
     section = 0;
     cell = null;
@@ -108,6 +107,11 @@
     if (!player.playing && !tuning && !locked) void player.taste(sounds).catch(noSound);
   }
 
+  function quiet() {
+    player.stop();
+    hushCue();
+  }
+
   function seek(step: number) {
     if (playing) player.seek(step);
     else void play(step);
@@ -120,8 +124,7 @@
   }
 
   async function playCue(id: CueId) {
-    player.stop();
-    hushCue();
+    quiet();
     if (cue === id) return void (cue = null);
     const { stop, done } = playOnce(cueOf(piece, id));
     hushCue = stop;
@@ -196,7 +199,7 @@
 <svelte:window on:keydown={onKeydown} />
 
 <div class="kit maker composer" class:locked data-gesture={gesture} data-testid="composer">
-  <Tool {gesture} {piece} {section} {at} {edit} {taste} {seek} {cell} onCell={writeCell} {intensity} onIntensity={setIntensity} {cue} onCue={playCue} {bare} {locked}>
+  <Tool {gesture} {piece} {section} {at} {edit} {taste} {seek} {cell} onCell={writeCell} {intensity} onIntensity={setIntensity} {cue} onCue={playCue} {quiet} {bare} {locked}>
     <svelte:fragment slot="top">
       {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
       <slot name="top" {section} />

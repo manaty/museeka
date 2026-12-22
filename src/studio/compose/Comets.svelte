@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { canListen } from "../../compose/ear/microphone";
+  import { follow } from "../../compose/inspire";
   import { melodyOf } from "../../compose/melody";
   import { cellSize, editSection, type Piece } from "../../compose/piece";
   import { barOf, beatOf, RHYTHMS, weightOf } from "../../compose/rhythm";
@@ -8,7 +10,9 @@
   import { between, mix, pointerIn, roomIn, smooth, tint, type Point } from "./drawing";
   import Firefly from "./Firefly.svelte";
   import { flight } from "./flight";
+  import HumPad from "./HumPad.svelte";
   import { sample } from "./listening";
+  import TapPad from "./TapPad.svelte";
   import type { Edit, Taste } from "./tool";
   import { words } from "./words";
 
@@ -21,6 +25,8 @@
   export let cell: number | null = null;
   export let onCell: (cell: number | null) => void = () => {};
   export let bare = false;
+  /** Silences the music, for the time of listening to someone. */
+  export let quiet: () => void = () => {};
 
   const texts = words.theme;
   const HEIGHTS = Array.from({ length: HIGHEST - LOWEST + 1 }, (_, index) => LOWEST + index);
@@ -32,6 +38,11 @@
   let chosen = 0;
   type Drag = { kind: "line"; last: Point } | { kind: "landing"; hops: Hop[]; index: number };
   let drag: Drag | null = null;
+  /** What the pad over the drawing listens to, and what came of it. */
+  let ear: "tap" | "hum" | null = null;
+  let caught: { notes: number; hummed: boolean } | null = null;
+  let problem = "";
+  let opener: Element | null = null;
 
   $: ({ meter, mode, tonic } = piece);
   $: part = piece.sections[section];
@@ -111,7 +122,7 @@
   }
 
   function press(event: PointerEvent) {
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (event.button !== 0 || !event.isPrimary || ear) return;
     const point = pointerIn(event, stage);
     if (point.y > floor + 12) return;
     stage.setPointerCapture(event.pointerId);
@@ -181,6 +192,38 @@
         theme: span === 1 ? theme : [...theme, ...theme.map((note) => ({ ...note, at: note.at + bar }))]
       }))
     );
+  }
+
+  // ─── Listening to someone ──────────────────────────────────────────────
+
+  function open(kind: "tap" | "hum") {
+    quiet();
+    caught = null;
+    problem = "";
+    opener = document.activeElement;
+    ear = kind;
+  }
+
+  function close(reason = "") {
+    ear = null;
+    problem = reason;
+    if (opener instanceof HTMLElement) opener.focus();
+  }
+
+  function receive(next: ThemeNote[], span: 1 | 2) {
+    const hummed = ear === "hum";
+    close();
+    caught = { notes: next.length, hummed };
+    const changed = own === null ? editSection(piece, section, () => ({ span, theme: next })) : write(next);
+    if (own === null) edit(changed);
+    listen(changed, 0, span * bar);
+  }
+
+  function harmonize() {
+    const changed = editSection(piece, section, (part) => ({ chords: follow(piece, part) }));
+    edit(changed);
+    caught = null;
+    taste(sample(changed, section, 0, 2 * size, ["melody", "pad", "bass"]));
   }
 
   const lengths = (hops: Hop[]) => hops.map(({ length, step }) => (step === null ? -length : length)).join();
@@ -286,6 +329,11 @@
     {#if local !== null && line.length > 0}<Firefly x={x(local)} y={y(flight(line, local))} />{/if}
   </svg>
   {/if}
+  {#if ear === "tap"}
+    <TapPad {piece} most={own === null ? 2 : part.span} {room} {ground} onRhythm={(rhythm, span) => receive(dance(notes, rhythm), span)} onClose={close} />
+  {:else if ear === "hum"}
+    <HumPad {piece} most={own === null ? 2 : part.span} {room} {ground} onTheme={receive} onClose={close} />
+  {/if}
 </div>
 
 <aside class="panel">
@@ -297,6 +345,25 @@
         <button on:click={() => onCell(null)}>{texts.backToTheme}</button>
       </div>
     {/if}
+    <section class="field">
+      <h2>{words.ear.title}</h2>
+      <div class="chips">
+        {#if canListen()}
+          <button class="listen" aria-pressed={ear === "hum"} on:click={() => (ear === "hum" ? close() : open("hum"))} data-testid="hum">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3ZM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg>{words.ear.hum}
+          </button>
+        {/if}
+        <button class="listen" aria-pressed={ear === "tap"} on:click={() => (ear === "tap" ? close() : open("tap"))} data-testid="tap">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 18Q6 6 9.5 18Q12 11 14.5 18Q18 6 21.5 18" /></svg>{words.ear.tap}
+        </button>
+      </div>
+      {#if problem}<p class="notice" role="alert">{problem}</p>{/if}
+      {#if caught}
+        <p role="status">{words.ear.heard(caught.notes)}</p>
+        {#if caught.hummed}<button on:click={harmonize} data-testid="harmonize">{words.ear.chords}</button>{/if}
+      {/if}
+    </section>
+
     <section class="field">
       <h2>{texts.rhythm}</h2>
       <div class="rhythms">

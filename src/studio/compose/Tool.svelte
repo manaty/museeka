@@ -31,6 +31,8 @@
   /** The signal being heard, and how to hear one. */
   export let cue: CueId | null = null;
   export let onCue: (id: CueId) => void = () => {};
+  /** Silences the music, for the time of listening to someone. */
+  export let quiet: () => void = () => {};
   /** Only the drawing, without the controls that repeat it. */
   export let bare = false;
   /** The music is there to be heard, not changed. */
@@ -42,7 +44,7 @@
 {:else if gesture === "journey"}
   <SeaChart {piece} {section} {at} {edit} {taste} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></SeaChart>
 {:else if gesture === "theme"}
-  <Comets {piece} {section} {at} {edit} {taste} {cell} {onCell} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Comets>
+  <Comets {piece} {section} {at} {edit} {taste} {cell} {onCell} {quiet} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Comets>
 {:else if gesture === "stars"}
   <Stars {piece} {section} {at} {edit} {taste} {onCell} {bare} {locked}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Stars>
 {:else if gesture === "wheel"}

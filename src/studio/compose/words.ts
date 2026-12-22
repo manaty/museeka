@@ -191,6 +191,23 @@ const fr = {
     backToTheme: "Revenir au thème"
   },
 
+  ear: {
+    title: "Un air en tête ?",
+    hum: "Le fredonner",
+    tap: "Taper son rythme",
+    opening: "Autorise le micro pour que la luciole t'entende.",
+    humming: "Fredonne ton thème sur « la ».",
+    kept: "Ta voix ne quitte pas cet appareil.",
+    tapping: "Tape ton rythme ici.",
+    byKey: "La barre d'espace marche aussi.",
+    done: "C'est ça",
+    cancel: "Annuler",
+    heard: (notes: number) => (notes === 1 ? "1 note entendue." : `${notes} notes entendues.`),
+    chords: "Trouver ses accords",
+    closed: "Le micro est fermé. Autorise-le pour cette page dans ton navigateur, puis réessaie.",
+    nothing: "Aucune mélodie entendue. Chante un peu plus fort, sur « la », et détache les notes."
+  },
+
   stars: {
     cell: (index: number, about: string) => `Constellation ${index} : ${about}`,
     cellName: (index: number) => `Constellation ${index}`,
