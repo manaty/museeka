@@ -67,7 +67,7 @@ export const SLOWEST = 50;
 export const FASTEST = 170;
 
 const ring = z.array(z.int().min(0).max(7).nullable());
-export const pieceSchema = z.object({
+const whole = z.object({
   version: z.literal(1),
   id: z.string().min(1),
   name: z.string().max(80),
@@ -78,13 +78,15 @@ export const pieceSchema = z.object({
   sections: z.array(section).min(1).max(3),
   tide: z.array(block).min(1).max(12),
   /** From the first the tide covers to the last. */
-  parts: z.array(part).length(PARTS.length),
+  parts: z.array(part).length(PARTS.length).refine((parts) => PARTS.every((id) => parts.some((part) => part.id === id))),
   wheel: z.record(z.enum(RINGS), ring),
   counter: z.enum(COUNTER_ROLES),
   /** Draws the notes that last towards the chord they sound with. */
   magnet: z.boolean(),
   updatedAt: z.number()
 });
+/** What a file must hold to be a piece. No passage can lead to a section that does not exist. */
+export const pieceSchema = whole.refine(({ sections, tide }) => tide.every((passage) => passage.section < sections.length));
 export type Piece = z.infer<typeof pieceSchema>;
 export type Wheel = Piece["wheel"];
 
@@ -121,6 +123,8 @@ export function fit(piece: Piece): Piece {
     ) as Wheel
   };
 }
+
+export const newPieceId = () => `piece_${crypto.randomUUID()}`;
 
 /** Reads a piece saved by the Studio, or null when it is something else. */
 export function readPiece(value: unknown): Piece | null {

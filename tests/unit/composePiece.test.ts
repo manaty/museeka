@@ -127,6 +127,10 @@ describe("Starting pieces", () => {
     expect(readPiece({ hello: "world" })).toBeNull();
     expect(readPiece({ ...pieces[0], tempo: 5000 })).toBeNull();
     expect(readPiece(null)).toBeNull();
+    // A passage that leads nowhere, and a band where one plays twice while another is missing.
+    const [first, second] = pieces[0].parts;
+    expect(readPiece({ ...pieces[0], tide: [{ section: pieces[0].sections.length, level: 1 }] })).toBeNull();
+    expect(readPiece({ ...pieces[0], parts: pieces[0].parts.map((part) => (part === second ? first : part)) })).toBeNull();
   });
 });
 

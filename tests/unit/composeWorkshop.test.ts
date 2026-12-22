@@ -12,7 +12,7 @@ import { PARTS, type PartId } from "../../src/compose/voices";
 import { createSeededRandom } from "../../src/generation/random";
 import { currentsFrom, spotsIn, wayBetween } from "../../src/studio/compose/chart";
 import { isWhole, passageAt, programmeFor, sameMoment, sample } from "../../src/studio/compose/listening";
-import { findPiece, forgetPiece, keepPiece, listPieces } from "../../src/studio/compose/pieces";
+import { findPiece, forgetPiece, keepPiece, listPieces, welcome } from "../../src/studio/compose/pieces";
 import { rosetteOf } from "../../src/studio/compose/rosette";
 
 const village = startPiece("village", "Test");
@@ -232,18 +232,35 @@ describe("The pieces kept by the browser", () => {
     expect([findPiece("a"), listPieces()]).toEqual([null, [b]]);
   });
 
+  it("never give way to older work", () => {
+    const [older, newer] = [{ ...village, name: "Before", updatedAt: 1 }, { ...village, name: "After", updatedAt: 2 }];
+    expect([keepPiece(newer), keepPiece(older)]).toEqual([true, true]);
+    expect(findPiece(village.id)).toEqual(newer);
+  });
+
+  it("make room beside them for another version that comes from a file", () => {
+    const [here, file] = [{ ...village, name: "Here", updatedAt: 2 }, { ...village, name: "File", updatedAt: 1 }];
+    expect(welcome(here)).toEqual(here);
+    expect(welcome(here), "the same version twice").toEqual(here);
+    expect(listPieces()).toEqual([here]);
+    const guest = welcome(file)!;
+    expect(guest).toEqual({ ...file, id: guest.id });
+    expect(listPieces()).toEqual([here, guest]);
+  });
+
   it("leave alone what they cannot read, and say when there is no room", () => {
     const later = { version: 2, id: "later" };
     window.localStorage.setItem("museeka.studio.pieces.v1", JSON.stringify({ later }));
     keepPiece({ ...village, id: "a" });
     expect(listPieces().map(({ id }) => id)).toEqual(["a"]);
+    expect(welcome({ ...village, id: "later" })!.id).not.toBe("later");
     expect(JSON.parse(window.localStorage.getItem("museeka.studio.pieces.v1")!).later).toEqual(later);
     window.localStorage.setItem("museeka.studio.pieces.v1", "nonsense");
     expect(listPieces()).toEqual([]);
     const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("full");
     });
-    expect(keepPiece(village)).toBe(false);
+    expect([keepPiece(village), welcome(village)]).toEqual([false, null]);
     full.mockRestore();
   });
 });

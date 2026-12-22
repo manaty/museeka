@@ -23,6 +23,8 @@
   };
 
   let piece: Piece | null = null;
+  /** The piece as this browser holds it. */
+  let kept: Piece | null = null;
   let gesture: Gesture = "light";
   let workshop: Workshop;
   let notice = "";
@@ -39,14 +41,20 @@
     const id = readSubject();
     if (readRoute() !== "compose" || (piece && id === piece.id)) return;
     put(id ? findPiece(id) : null);
+    kept = piece;
     if (id && !piece) notice = words.notices.gone;
   }
 
+  function open(id: string) {
+    navigate("compose", id);
+    openAddress(); // it may already have been the address, of a piece that was gone
+  }
+
   function put(next: Piece | null) {
+    notice = "";
     keepNow();
     piece = next;
     gesture = "light";
-    notice = "";
   }
 
   async function begin(scene: SceneId) {
@@ -62,16 +70,25 @@
     keepTimer = setTimeout(keepNow, 500);
   }
 
+  /** Writes what has changed, and nothing else: another tab may hold a more recent version. */
   function keepNow() {
     clearTimeout(keepTimer);
-    if (piece && !keepPiece(piece)) notice = words.notices.room;
+    if (!piece || piece === kept) return;
+    if (keepPiece(piece)) kept = piece;
+    else notice = words.notices.room;
+  }
+
+  /** What is done to the same piece in another tab is seen here. */
+  function catchUp() {
+    const other = piece && findPiece(piece.id);
+    if (other && other.updatedAt > piece!.updatedAt) piece = kept = other;
   }
 </script>
 
-<svelte:window on:hashchange={openAddress} on:pagehide={keepNow} />
+<svelte:window on:hashchange={openAddress} on:pagehide={keepNow} on:storage={catchUp} />
 
 {#if !piece}
-  <Start {notice} onScene={begin} onPiece={(id) => navigate("compose", id)} />
+  <Start {notice} onScene={begin} onPiece={open} />
 {:else}
   <Workshop bind:this={workshop} bind:piece bind:gesture bind:notice>
     <svelte:fragment slot="top" let:section>

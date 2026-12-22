@@ -1,4 +1,4 @@
-import { readPiece, type Piece } from "../../compose/piece";
+import { newPieceId, readPiece, type Piece } from "../../compose/piece";
 
 /** The pieces composed in this browser. */
 const KEY = "museeka.studio.pieces.v1";
@@ -30,7 +30,19 @@ export const listPieces = (): Piece[] =>
 
 export const findPiece = (id: string): Piece | null => readPiece(readAll()[id]);
 
-export const keepPiece = (piece: Piece): boolean => write({ ...readAll(), [piece.id]: piece });
+/** Keeps a piece, unless a more recent version of it is already here. False when there is no room. */
+export function keepPiece(piece: Piece): boolean {
+  const pieces = readAll();
+  const here = readPiece(pieces[piece.id]);
+  return (here !== null && here.updatedAt > piece.updatedAt) || write({ ...pieces, [piece.id]: piece });
+}
+
+/** Keeps a piece that comes from a file. Another version of it may be here: both stay. Null when there is no room. */
+export function welcome(piece: Piece): Piece | null {
+  const here = readAll()[piece.id];
+  const guest = here && readPiece(here)?.updatedAt !== piece.updatedAt ? { ...piece, id: newPieceId() } : piece;
+  return keepPiece(guest) ? guest : null;
+}
 
 export function forgetPiece(id: string): void {
   const { [id]: _gone, ...others } = readAll();

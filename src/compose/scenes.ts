@@ -1,5 +1,5 @@
 import { far, FIVE, on, parts, readWheel, section, tide } from "./notation";
-import type { Piece } from "./piece";
+import { newPieceId, type Piece } from "./piece";
 
 export const SCENES = ["forest", "village", "stars", "ocean", "tavern", "memory", "battle", "cave", "arcade", "blank"] as const;
 export type SceneId = (typeof SCENES)[number];
@@ -367,5 +367,5 @@ export const STARTS: Record<SceneId, Start> = {
 };
 
 export function startPiece(scene: SceneId, name: string): Piece {
-  return { version: 1, id: `piece_${crypto.randomUUID()}`, name, ...structuredClone(STARTS[scene]), updatedAt: Date.now() };
+  return { version: 1, id: newPieceId(), name, ...structuredClone(STARTS[scene]), updatedAt: Date.now() };
 }

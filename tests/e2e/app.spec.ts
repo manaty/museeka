@@ -317,6 +317,32 @@ test("a rhythm tapped with one finger becomes the rhythm of the theme", async ({
   expect(await landings.evaluateAll((all) => all.map((landing) => Number(landing.getAttribute("aria-valuenow"))))).toEqual([8, 12, 16, 24]);
 });
 
+test("a piece opened from a file shows up at once, and never takes the place of newer work", async ({ page }) => {
+  await page.goto("/studio/#/compose");
+  await page.getByTestId("scene-cave").click();
+  await page.getByTestId("gesture-loop").click();
+  const download = page.waitForEvent("download");
+  await page.getByTestId("take-file").click();
+  const file = await (await download).path();
+  await page.getByTestId("piece-name").fill("Plus tard");
+  await page.goto("/studio/#/compose");
+  await page.getByTestId("open-piece").setInputFiles(file);
+  await expect(page.getByTestId("composer")).toBeVisible();
+  await page.goto("/studio/#/compose");
+  await expect(page.getByTestId("my-piece")).toHaveCount(2);
+  await expect(page.getByTestId("my-piece").filter({ hasText: "Plus tard" })).toBeVisible();
+
+  // An address whose piece is gone waits for its file.
+  const { id } = JSON.parse(await readFile(file, "utf8")) as { id: string };
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("about:blank");
+  await page.goto(`/studio/#/compose/${id}`);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.getByTestId("open-piece").setInputFiles(file);
+  await expect(page.getByTestId("composer")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("a piece composed in the Studio grows into an island that sings every note", async ({ page }) => {
   await page.goto("/studio/#/compose");
   await page.getByTestId("scene-cave").click();

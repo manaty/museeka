@@ -3,7 +3,7 @@
   import { SCENES, startPiece, type SceneId } from "../../compose/scenes";
   import { formatTime } from "../../ui/tracks";
   import { secondsOf } from "../../compose/perform";
-  import { forgetPiece, keepPiece, listPieces } from "./pieces";
+  import { forgetPiece, listPieces, welcome } from "./pieces";
   import Rosette from "./Rosette.svelte";
   import { words } from "./words";
 
@@ -33,8 +33,9 @@
       .text()
       .then((text) => readPiece(JSON.parse(text)))
       .catch(() => null);
-    if (!piece) notice = words.notices.file(file.name);
-    else if (keepPiece(piece)) onPiece(piece.id);
+    if (!piece) return void (notice = words.notices.file(file.name));
+    const guest = welcome(piece);
+    if (guest) onPiece(guest.id);
     else notice = words.notices.room;
   }
 </script>
