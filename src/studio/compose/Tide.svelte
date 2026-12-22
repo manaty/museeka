@@ -61,8 +61,8 @@
     .map(({ level }, index) => {
       const [start, end] = [x(starts[index]), x(starts[index + 1])];
       const [from, to] = [index ? start + slope : start, index < tide.length - 1 ? end - slope : end];
-      const rise = index ? `C${start} ${y(tide[index - 1].level)} ${start} ${y(level)} ${from} ${y(level)}` : `M${from} ${y(level)}`;
-      return `${rise}L${to} ${y(level)}`;
+      const rise = index ? `C${start} ${y(tide[index - 1].level)} ${start} ${y(level)} ${from} ${y(level)}` : `M0 ${y(level)}`;
+      return `${rise}H${index < tide.length - 1 ? to : width}`;
     })
     .join("");
 
@@ -146,7 +146,7 @@
       <defs>
         <linearGradient id="tide-air" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#131a45" /><stop offset="1" stop-color="#2b2a5e" /></linearGradient>
         <linearGradient id="tide-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f9fc0" stop-opacity="0.62" /><stop offset="1" stop-color="#0b3f73" stop-opacity="0.95" /></linearGradient>
-        <clipPath id="tide-under"><path d={`${surface}V${height}H${left}Z`} /></clipPath>
+        <clipPath id="tide-under"><path d={`${surface}V${height}H0Z`} /></clipPath>
         <g id="tide-marks">
           {#each marks as { x, y, width, color, opacity }}<rect {x} {y} {width} height="3.2" rx="1.6" fill={color} {opacity} />{/each}
         </g>
