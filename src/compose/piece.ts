@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { barOf, METERS, type Meter } from "./rhythm";
-import { CHORD_COLORS, MODES, type Chord } from "./theory";
+import { CHORD_COLORS, MODES, natural, type Chord, type Mode } from "./theory";
 import type { ThemeNote } from "./theme";
 import { PARTS, VOICE_IDS } from "./voices";
 
@@ -133,6 +133,13 @@ export const editSection = (piece: Piece, index: number, change: (section: Secti
     ...piece,
     sections: piece.sections.map((each, at) => (at === index ? { ...each, ...change(each) } : each))
   });
+
+/** Bathes a piece in another light. A chord that came from another key may find itself at home. */
+export const setMode = (piece: Piece, mode: Mode): Piece => ({
+  ...piece,
+  mode,
+  sections: piece.sections.map((each) => ({ ...each, chords: each.chords.map((step) => natural(mode, step)) }))
+});
 
 /** Where a step lands in another meter: two even beats of 4/4 become the long and the short of 6/8. */
 function landing(from: Meter, to: Meter, step: number): number | null {

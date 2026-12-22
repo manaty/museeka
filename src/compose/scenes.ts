@@ -81,7 +81,7 @@ export const STARTS: Record<SceneId, Start> = {
     sections: [
       section(
         [on(0), on(6), on(5), on(3), on(0), on(6), on(3), on(4)],
-        "4:4 2:5 2:4 4:2 4:4 2:5 2:4 2:2 2:1 8:1",
+        "4:4 2:5 2:4 4:2 4:4 2:6 2:4 2:2 2:1 8:1",
         {},
         { ending: "answer" },
         { shift: 2 },
@@ -309,7 +309,7 @@ export const STARTS: Record<SceneId, Start> = {
         [on(0, "ninth"), on(1, "seventh"), on(0), on(6)],
         "6:4 2:5 8:4 4:- 4:2 8:1",
         {},
-        { mirror: true }
+        { mirror: true, ending: "question" }
       ),
       section(
         [on(3), on(2, "seventh"), on(1, "seventh"), on(0)],

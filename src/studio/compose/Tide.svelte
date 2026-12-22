@@ -1,0 +1,252 @@
+<script lang="ts">
+  import { contrast } from "../../compose/inspire";
+  import { passages, perform } from "../../compose/perform";
+  import { COUNTER_ROLES, editSection, fit, layersOf, type Part, type Piece } from "../../compose/piece";
+  import { barOf } from "../../compose/rhythm";
+  import { LONGEST, movePart, removePassage, repeatPassage, setPassage, togglePart } from "../../compose/tide";
+  import { CHOICES, type PartId, type VoiceId } from "../../compose/voices";
+  import { between, mix, pointerIn, roomIn, tint } from "./drawing";
+  import Firefly from "./Firefly.svelte";
+  import { passageAt, sample } from "./listening";
+  import type { Edit, Taste } from "./tool";
+  import { words } from "./words";
+
+  export let piece: Piece;
+  export let at: number | null;
+  export let edit: Edit;
+  export let taste: Taste;
+  /** Listens from a step of the piece. */
+  export let seek: (step: number) => void = () => {};
+  export let bare = false;
+
+  const texts = words.tide;
+
+  let width = 0;
+  let height = 0;
+  let stage: HTMLDivElement;
+  let chosen = 0;
+  let drag: { index: number; y: number; from: Piece; moved: boolean } | null = null;
+
+  $: ({ tide, sections } = piece);
+  $: if (chosen >= tide.length) chosen = tide.length - 1;
+  $: layers = layersOf(piece);
+  $: starts = passages(piece);
+  $: total = starts[starts.length - 1];
+
+  $: room = roomIn(width, height);
+  $: left = room.left + (room.small ? 0 : 6);
+  $: roof = room.top + (room.small ? 22 : 34);
+  $: band = (room.bottom - roof) / Math.max(1, layers.length);
+  $: x = (step: number) => mix(left, room.right, step / total);
+  $: y = (level: number) => room.bottom - level * band;
+
+  /** Every note of every part, as if the tide were always high: what the water covers will be heard. */
+  $: full = perform({ ...piece, tide: tide.map((block) => ({ ...block, level: layers.length })) });
+  $: marks = layers.flatMap(({ id }, layer) => {
+    const sounds = full.sounds.filter(({ part }) => part === id);
+    const pitches = sounds.map(({ midi }) => midi);
+    const [low, high] = [Math.min(...pitches), Math.max(...pitches)];
+    return sounds.map(({ at, length, midi, velocity }) => ({
+      x: x(at),
+      width: id === "drums" ? 2.4 : Math.max(2.4, x(at + length) - x(at) - 1.5),
+      y: y(layer) - mix(0.2, 0.8, high === low ? 0.5 : (midi - low) / (high - low)) * band - 1.6,
+      color: id === "drums" ? "#fff6e6" : tint(midi % 12, 0.82, 0.13),
+      opacity: 0.45 + velocity * 0.55
+    }));
+  });
+
+  /** The surface is flat along a passage, and slopes where two of them meet. */
+  $: slope = Math.min(26, (x(starts[1] ?? total) - left) / 3);
+  $: surface = tide
+    .map(({ level }, index) => {
+      const [start, end] = [x(starts[index]), x(starts[index + 1])];
+      const [from, to] = [index ? start + slope : start, index < tide.length - 1 ? end - slope : end];
+      const rise = index ? `C${start} ${y(tide[index - 1].level)} ${start} ${y(level)} ${from} ${y(level)}` : `M${from} ${y(level)}`;
+      return `${rise}L${to} ${y(level)}`;
+    })
+    .join("");
+
+  $: passage = at === null ? -1 : Math.min(passageAt(piece, at), tide.length - 1);
+  $: float = () => {
+    if (at === null) return null;
+    const here = x(at);
+    const near = [passage, passage + 1].find((index) => index > 0 && index < tide.length && Math.abs(here - x(starts[index])) < slope);
+    if (near === undefined) return { x: here, y: y(tide[passage].level) };
+    const share = (here - x(starts[near]) + slope) / (slope * 2);
+    return { x: here, y: mix(y(tide[near - 1].level), y(tide[near].level), share * share * (3 - 2 * share)) };
+  };
+  $: firefly = at === null || passage < 0 ? null : float();
+
+  const nameOf = (part: PartId) => texts.parts[part];
+  $: heard = (level: number) => layers.slice(0, level).map(({ id }) => nameOf(id).toLowerCase()).join(", ");
+
+  // ─── Writing ───────────────────────────────────────────────────────────
+
+  function flood(index: number, level: number, gesture?: object, from = piece) {
+    const next = between(level, 1, layers.length);
+    const before = tide[index].level;
+    if (next === before) return;
+    edit(setPassage(from, index, { level: next }), gesture);
+    // The part the water has just reached introduces itself.
+    if (next > before) taste(sample(piece, tide[index].section, 0, barOf(piece.meter), [layers[next - 1].id]));
+  }
+
+  function press(event: PointerEvent) {
+    if (event.button !== 0 || !event.isPrimary) return;
+    const point = pointerIn(event, stage);
+    const step = ((point.x - left) / (room.right - left)) * total;
+    if (step < 0 || step >= total || point.y < room.top - 10) return;
+    stage.setPointerCapture(event.pointerId);
+    chosen = Math.min(passageAt(piece, step), tide.length - 1);
+    drag = { index: chosen, y: point.y, from: piece, moved: false };
+  }
+
+  function pull(event: PointerEvent) {
+    if (!drag) return;
+    const point = pointerIn(event, stage);
+    drag.moved ||= Math.abs(point.y - drag.y) > 5;
+    if (drag.moved) flood(drag.index, Math.round((room.bottom - point.y) / band), drag, drag.from);
+  }
+
+  function release(event: PointerEvent) {
+    // A tap does not move the water: it dips an ear in it.
+    if (drag && !drag.moved) seek(between(((pointerIn(event, stage).x - left) / (room.right - left)) * total, 0, total - 1));
+    drag = null;
+  }
+
+  const keys = {};
+  function onKey(event: KeyboardEvent, index: number) {
+    const by = { ArrowUp: 1, ArrowDown: -1 }[event.key];
+    if (!by) return;
+    event.preventDefault();
+    chosen = index;
+    flood(index, tide[index].level + by, keys);
+  }
+
+  const setPart = (id: PartId, change: Partial<Part>, gesture?: object) =>
+    edit({ ...piece, parts: piece.parts.map((part) => (part.id === id ? { ...part, ...change } : part)) }, gesture);
+
+  /** Writes another landscape, and lets it be heard before the last passage. */
+  function answer() {
+    const model = sections[tide[chosen].section];
+    const next = [...sections, contrast(piece, model, Math.random)];
+    const place = Math.max(1, tide.length - 1);
+    const passage = { section: next.length - 1, level: Math.max(1, layers.length - 1) };
+    edit(fit({ ...piece, sections: next, tide: tide.length < LONGEST ? [...tide.slice(0, place), passage, ...tide.slice(place)] : tide }));
+    chosen = place;
+  }
+
+  const rewrite = () => edit(editSection(piece, tide[chosen].section, () => contrast(piece, sections[0], Math.random)));
+</script>
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="stage tide" bind:this={stage} bind:clientWidth={width} bind:clientHeight={height} on:pointerdown={press} on:pointermove={pull} on:pointerup={release} on:pointercancel={() => (drag = null)}>
+  {#if width && height}
+    <svg class="drawing" viewBox={`0 0 ${width} ${height}`}>
+      <defs>
+        <linearGradient id="tide-air" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#131a45" /><stop offset="1" stop-color="#2b2a5e" /></linearGradient>
+        <linearGradient id="tide-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f9fc0" stop-opacity="0.62" /><stop offset="1" stop-color="#0b3f73" stop-opacity="0.95" /></linearGradient>
+        <clipPath id="tide-under"><path d={`${surface}V${height}H${left}Z`} /></clipPath>
+        <g id="tide-marks">
+          {#each marks as { x, y, width, color, opacity }}<rect {x} {y} {width} height="3.2" rx="1.6" fill={color} {opacity} />{/each}
+        </g>
+      </defs>
+      <rect {width} {height} fill="url(#tide-air)" />
+      <use href="#tide-marks" opacity="0.2" />
+      <g clip-path="url(#tide-under)">
+        <rect {width} {height} fill="url(#tide-water)" />
+        {#if passage >= 0}<rect class="hearing" x={x(starts[passage])} y={roof} width={x(starts[passage + 1]) - x(starts[passage])} {height} />{/if}
+        <use href="#tide-marks" />
+      </g>
+      {#each layers as { id, voice }, layer}
+        {#if layer}<line class="stratum" x1={left} x2={room.right} y1={y(layer)} y2={y(layer)} />{/if}
+        <text class="layer-name" x={left + 10} y={y(layer) - band + (room.small ? 13 : 20)}>{nameOf(id)}{#if !room.small}<tspan class="voice" dx="8">{texts.voices[voice]}</tspan>{/if}</text>
+      {/each}
+      <path class="surface" d={surface} />
+
+      {#each tide as { section, level }, index}
+        {@const [start, end] = [x(starts[index]), x(starts[index + 1])]}
+        <g class="passage" class:chosen={index === chosen}>
+          {#if index}<line class="shore-line" x1={start} x2={start} y1={roof - 18} y2={room.bottom} />{/if}
+          <rect class="roof" x={start + 3} y={roof - (room.small ? 20 : 28)} width={Math.max(0, end - start - 6)} height={room.small ? 17 : 22} rx="8" />
+          <text text-anchor="middle" x={(start + end) / 2} y={roof - (room.small ? 7 : 12)}>{"ABC"[section]}</text>
+          <g
+            class="buoy"
+            role="slider"
+            tabindex="0"
+            aria-label={texts.passage(index + 1, "ABC"[section])}
+            aria-orientation="vertical"
+            aria-valuemin="1"
+            aria-valuemax={layers.length}
+            aria-valuenow={level}
+            aria-valuetext={heard(level)}
+            data-testid={`passage-${index + 1}`}
+            on:keydown={(event) => onKey(event, index)}
+          >
+            <rect x={(start + end) / 2 - 24} y={y(level) - 14} width="48" height="28" rx="14" fill="transparent" />
+            <rect class="float" x={(start + end) / 2 - 17} y={y(level) - 4.5} width="34" height="9" rx="4.5" />
+          </g>
+        </g>
+      {/each}
+      {#if firefly}<Firefly x={firefly.x} y={firefly.y - 7} />{/if}
+    </svg>
+  {/if}
+</div>
+
+<aside class="panel">
+  <slot name="top" />
+  {#if !bare}
+    <section class="field">
+      <h2>{texts.passageName(chosen + 1)}</h2>
+      {#if sections.length > 1}
+        <div class="segments" role="radiogroup" aria-label={texts.which}>
+          {#each sections as _, index}
+            <label><input class="visually-hidden" type="radio" name="passage-section" value={index} checked={tide[chosen].section === index} on:change={() => edit(setPassage(piece, chosen, { section: index }))} />{words.section("ABC"[index])}</label>
+          {/each}
+        </div>
+      {/if}
+      <div class="pair">
+        <button on:click={() => { edit(repeatPassage(piece, chosen)); chosen += 1; }} disabled={tide.length >= LONGEST} data-testid="repeat">{texts.repeat}</button>
+        <button on:click={() => edit(removePassage(piece, chosen))} disabled={tide.length < 2}>{texts.remove}</button>
+      </div>
+      {#if sections.length < 3}
+        <button on:click={answer} data-testid="contrast">{texts.contrast("ABC"[sections.length])}</button>
+      {:else if tide[chosen].section > 0}
+        <button on:click={rewrite}>{texts.rewrite("ABC"[tide[chosen].section])}</button>
+      {/if}
+    </section>
+
+    <section class="field">
+      <h2>{texts.layers}</h2>
+      <ul class="layers">
+        {#each [...layers].reverse() as { id, voice, volume }, index (id)}
+          <li>
+            <label class="tick"><input type="checkbox" checked disabled={layers.length < 2} on:change={() => edit(togglePart(piece, id))} />{nameOf(id)}</label>
+            <button class="round" on:click={() => edit(movePart(piece, id, 1))} disabled={index === 0} aria-label={texts.up(nameOf(id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6" /></svg></button>
+            <button class="round" on:click={() => edit(movePart(piece, id, -1))} disabled={index === layers.length - 1} aria-label={texts.down(nameOf(id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6" /></svg></button>
+            <select value={voice} aria-label={texts.voiceOf(nameOf(id))} on:change={(event) => setPart(id, { voice: event.currentTarget.value as VoiceId })} data-testid={`voice-${id}`}>
+              {#each CHOICES[id] as choice}<option value={choice}>{texts.voices[choice]}</option>{/each}
+            </select>
+            <input type="range" min="0" max="2" step="0.05" value={volume} style={`--played: ${volume * 50}%`} aria-label={texts.volume(nameOf(id))} on:input={(event) => setPart(id, { volume: Number(event.currentTarget.value) }, event.currentTarget)} />
+          </li>
+        {/each}
+        {#each piece.parts.filter(({ on }) => !on) as { id } (id)}
+          <li class="out"><label class="tick"><input type="checkbox" checked={false} on:change={() => edit(togglePart(piece, id))} data-testid={`join-${id}`} />{nameOf(id)}</label></li>
+        {/each}
+      </ul>
+    </section>
+
+    {#if layers.some(({ id }) => id === "counter")}
+      <fieldset class="field">
+        <legend>{texts.counter}</legend>
+        <div class="segments">
+          {#each COUNTER_ROLES as role}
+            <label><input class="visually-hidden" type="radio" name="counter" value={role} checked={piece.counter === role} on:change={() => edit({ ...piece, counter: role })} />{texts.roles[role][0]}</label>
+          {/each}
+        </div>
+        <p class="aside">{texts.roles[piece.counter][1]}</p>
+      </fieldset>
+    {/if}
+  {/if}
+  <slot name="bottom" />
+</aside>

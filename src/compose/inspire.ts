@@ -1,8 +1,9 @@
 import { pick, type Random } from "../generation/random";
+import type { Gesture } from "./advice";
 import { currentTo, islandsOf, tensionOf } from "./journeys";
 import { turned } from "./melody";
 import { readWheel } from "./notation";
-import { cellSize, layersOf, type Block, type Cell, type Piece, type Section, type Wheel } from "./piece";
+import { cellSize, editSection, layersOf, setMode, type Block, type Cell, type Piece, type Ring, type RingId, type Section, type Wheel } from "./piece";
 import { barOf, RHYTHMS, spread, weightOf, type Meter } from "./rhythm";
 import { inChord, MODES, type Chord, type Mode } from "./theory";
 import { dance, within, type ThemeNote } from "./theme";
@@ -21,9 +22,9 @@ function best<T>(count: number, idea: () => T, grade: (idea: T) => number): T {
 
 // ─── Light ───────────────────────────────────────────────────────────────
 
-export function dreamLight({ mode }: Piece, random: Random): Pick<Piece, "mode" | "tempo" | "tonic"> {
-  const next = pick(MODES.filter((each) => each !== mode), random);
-  return { mode: next, tempo: 60 + Math.round(random() * 22) * 4, tonic: Math.floor(random() * 12) };
+export function dreamLight(piece: Piece, random: Random): Piece {
+  const next = pick(MODES.filter((each) => each !== piece.mode), random);
+  return { ...setMode(piece, next), tempo: 60 + Math.round(random() * 22) * 4, tonic: Math.floor(random() * 12) };
 }
 
 // ─── Journey ─────────────────────────────────────────────────────────────
@@ -196,13 +197,26 @@ const TURNS: Record<Meter, Record<GrooveId, Wheel>> = {
 
 export const grooveIn = (meter: Meter, id: GrooveId): Wheel => structuredClone(TURNS[meter][id]);
 
+/** The same number of pebbles on any ring, as far from each other as they can be. */
+export function scatter(ring: RingId, count: number, meter: Meter, turn = 0): Ring {
+  const bar = barOf(meter);
+  let index = -1;
+  return spread(count, bar, turn).map((hit, step) => {
+    if (!hit) return null;
+    index++;
+    // A cascade climbs then falls back, a bass walks from its root to its fifth and leads on.
+    if (ring === "cascade") return 2 + Math.round((1 - Math.abs((2 * index) / Math.max(1, count) - 1)) * Math.min(5, count - 1));
+    if (ring === "bass") return index > 1 && index === count - 1 ? 3 : index % 2;
+    return weightOf(meter, step) >= 0.3 ? 1 : 0;
+  });
+}
+
 /** A known groove whose drums start to turn. */
 export function dreamWheel(meter: Meter, random: Random): Wheel {
   const wheel = grooveIn(meter, pick([...GROOVES], random));
   const bar = barOf(meter);
   const ring = pick<keyof Wheel>(["wood", "bright", "grain"], random);
-  const hits = spread(2 + Math.floor(random() * 4), bar, 2 * Math.floor(random() * (bar / 2)));
-  return { ...wheel, [ring]: hits.map((hit, step) => (hit ? (weightOf(meter, step) >= 0.3 ? 1 : 0) : null)) };
+  return { ...wheel, [ring]: scatter(ring, 2 + Math.floor(random() * 4), meter, 2 * Math.floor(random() * (bar / 2))) };
 }
 
 // ─── Tide ────────────────────────────────────────────────────────────────
@@ -240,3 +254,22 @@ export function contrast(piece: Piece, section: Section, random: Random): Sectio
     path: path.map((cell, index) => (index === cells - 1 ? { ...cell, ending: "question" } : cell))
   };
 }
+
+// ─── All of them ─────────────────────────────────────────────────────────
+
+/** A fresh idea for one gesture, which leaves the rest of the piece as it was. */
+const IDEAS: Partial<Record<Gesture, (piece: Piece, section: number, random: Random) => Piece>> = {
+  light: (piece, _section, random) => dreamLight(piece, random),
+  journey: (piece, section, random) =>
+    editSection(piece, section, ({ chords }) => ({
+      chords: dreamJourney(piece.mode, chords.length, random, section > 0 ? { from: "away", to: "tension" } : {})
+    })),
+  theme: (piece, section, random) => editSection(piece, section, (each) => ({ theme: dreamTheme(piece, each, random) })),
+  stars: (piece, section, random) => editSection(piece, section, ({ path }) => ({ path: dreamPath(path.length, random) })),
+  wheel: (piece, _section, random) => ({ ...piece, wheel: dreamWheel(piece.meter, random) }),
+  tide: (piece, _section, random) => ({ ...piece, tide: dreamTide(piece, random) })
+};
+
+export const canSurprise = (gesture: Gesture) => gesture in IDEAS;
+export const surprise = (gesture: Gesture, piece: Piece, section: number, random: Random): Piece =>
+  IDEAS[gesture]?.(piece, section, random) ?? piece;

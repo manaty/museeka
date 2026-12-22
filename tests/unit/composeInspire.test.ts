@@ -18,7 +18,7 @@ describe("Surprises", () => {
       for (const seed of seeds.slice(0, 4)) {
         const random = createSeededRandom(seed);
         let piece = startPiece(scene, scene);
-        piece = { ...piece, ...dreamLight(piece, random) };
+        piece = dreamLight(piece, random);
         piece = editSection(piece, 0, ({ chords }) => ({ chords: dreamJourney(piece.mode, chords.length, random) }));
         piece = editSection(piece, 0, (section) => ({ theme: dreamTheme(piece, section, random) }));
         piece = editSection(piece, 0, ({ path }) => ({ path: dreamPath(path.length, random) }));

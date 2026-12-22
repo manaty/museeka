@@ -10,7 +10,7 @@ const TAIL = 6;
 const HANDFUL = 1;
 
 /** Seconds a performance lasts, rounded so that a loop holds a whole number of samples. */
-export const secondsOf = (piece: Piece, { length }: Performance): number =>
+const wholeSeconds = (piece: Piece, { length }: Performance): number =>
   Math.round(length * stepSeconds(piece.meter, piece.tempo) * RATE) / RATE;
 
 /**
@@ -18,7 +18,7 @@ export const secondsOf = (piece: Piece, { length }: Performance): number =>
  * that it can follow itself without a seam. Otherwise the last notes are left time to fade.
  */
 export async function render(piece: Piece, performance: Performance, loop: boolean): Promise<AudioBuffer> {
-  const seconds = secondsOf(piece, performance);
+  const seconds = wholeSeconds(piece, performance);
   const step = seconds / performance.length;
   const before = loop ? TAIL + 2 : 0;
   const total = before + seconds + (loop ? 0 : TAIL);

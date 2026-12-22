@@ -47,7 +47,15 @@ const VOICES: Record<VoiceId, [trim: number, hall: number, echo: number]> = {
   retro: [3, 0.03, 0]
 };
 
-type Channel = { fader: GainNode; input: AudioNode; hall: GainNode; echo: GainNode; voice?: VoiceId; play?: Play };
+type Channel = {
+  fader: GainNode;
+  hall: GainNode;
+  echo: GainNode;
+  voice?: VoiceId;
+  /** Settles once that voice can play. */
+  ready?: Promise<void>;
+  play?: Play;
+};
 
 /** Seconds a fader takes to move: at once, it would click. */
 const GLIDE = 0.06;
@@ -97,8 +105,7 @@ export class Band {
     cut.Q.value = -3;
     cut.frequency.value = floor;
     cut.connect(seat);
-    const place = this.gain(gainOf(level), cut);
-    return { fader: this.gain(1, place), input: place, ...sends };
+    return { fader: this.gain(1, this.gain(gainOf(level), cut)), ...sends };
   }
 
   /** Echoes that jump from ear to ear and fade away. One after the other, not in a circle: a loop must always sound the same. */
@@ -129,25 +136,40 @@ export class Band {
     // An echo falls three steps later in two-beat time, four otherwise: between the notes, never on them.
     const delay = stepSeconds(piece.meter, piece.tempo) * (piece.meter === "4/4" ? 3 : 4);
     for (const echo of this.echoes) echo.delayTime.value = delay;
-    await Promise.all(piece.parts.map((part) => this.seat(part, focus[part.id] ?? 1)));
+    for (const part of piece.parts) this.seat(part, focus[part.id] ?? 1);
+    await this.ready();
   }
 
-  private async seat({ id, voice, volume }: Part, focus: number): Promise<void> {
+  /** Waits for the players of some parts to be in their seats. */
+  async ready(parts: Iterable<PartId> = PARTS): Promise<void> {
+    await Promise.all([...parts].map((id) => this.channels.get(id)!.ready));
+  }
+
+  private seat({ id, voice, volume }: Part, focus: number): void {
     const channel = this.channels.get(id)!;
-    const [trim, room, echo] = VOICES[voice];
-    const move = (gain: AudioParam, value: number) => {
-      if (channel.play) gain.setTargetAtTime(value, this.context.currentTime, GLIDE);
-      else gain.value = value;
-    };
-    move(channel.fader.gain, volume * focus);
+    this.move(channel, channel.fader.gain, volume * focus);
     if (channel.voice === voice) return;
     channel.voice = voice;
+    channel.ready = this.hire(channel, voice).catch((error) => {
+      if (channel.voice === voice) channel.voice = undefined; // the network may do better next time
+      throw error;
+    });
+  }
+
+  private async hire(channel: Channel, voice: VoiceId): Promise<void> {
+    const [trim, room, echo] = VOICES[voice];
     const play = await createInstrument(this.context, voice, this.gain(gainOf(trim), channel.fader));
     // Someone may have asked for another voice in the meantime.
-    if (channel.voice !== voice) return;
-    move(channel.hall.gain, room);
-    move(channel.echo.gain, echo);
+    if (channel.voice !== voice) return channel.ready;
+    this.move(channel, channel.hall.gain, room);
+    this.move(channel, channel.echo.gain, echo);
     channel.play = play;
+  }
+
+  /** Moves a fader at once while nothing plays, and slowly enough not to click afterwards. */
+  private move({ play }: Channel, gain: AudioParam, value: number): void {
+    if (play) gain.setTargetAtTime(value, this.context.currentTime, GLIDE);
+    else gain.value = value;
   }
 
   /** Plays one note of a performance, `at` a moment of the context's clock. */

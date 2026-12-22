@@ -1,6 +1,6 @@
 import { melodyOf, type SungNote } from "./melody";
 import { DRUM_RINGS, layersOf, type Part, type Piece, type Ring, type Section } from "./piece";
-import { barOf, beatOf, weightOf } from "./rhythm";
+import { barOf, beatOf, stepSeconds, weightOf } from "./rhythm";
 import { chordTones, climb, inChord, mod, scaleUnder, type Chord } from "./theory";
 import { homeOf, PARTS, shiftOf, type PartId, type VoiceId } from "./voices";
 
@@ -282,6 +282,9 @@ export function passages(piece: Piece): number[] {
   return [0, ...piece.tide.map(({ section }) => (at += piece.sections[section].chords.length * bar))];
 }
 
+/** Seconds a piece lasts before it starts again. */
+export const secondsOf = (piece: Piece): number => passages(piece).at(-1)! * stepSeconds(piece.meter, piece.tempo);
+
 /** Plays a piece from start to end: the tide says which parts are heard, and how loud. */
 export function perform(piece: Piece): Performance {
   const layers = layersOf(piece);
@@ -315,3 +318,7 @@ export function perform(piece: Piece): Performance {
 /** One section over and over, with every part, to work on it. */
 export const rehearse = (piece: Piece, section: number): Performance =>
   perform({ ...piece, tide: [{ section, level: PARTS.length }] });
+
+/** What some parts play between two moments, as if it started now. */
+export const excerpt = ({ sounds }: Performance, from: number, to: number, parts: readonly PartId[] = PARTS): Sound[] =>
+  sounds.filter(({ part, at }) => at >= from && at < to && parts.includes(part)).map((sound) => ({ ...sound, at: sound.at - from }));

@@ -60,6 +60,7 @@ const STRINGS = {
   studio_objects_desc:        { fr: "Choisir l'allure de chaque instrument sur l'île.",          en: "Choose how each instrument looks on the island." },
   studio_objects_planned:     { fr: "Bibliothèque de presets visuels · Création de nouvelles formes · Choix de la couleur / texture · Définition du champ (sphère, ellipsoïde…) · Association à un instrument", en: "Visual preset library · New shape creation · Color / texture picker · Field definition (sphere, ellipsoid…) · Bind to an instrument" },
 
+  studio_compose_title:       { fr: "Composer",                                                   en: "Compose" },
   studio_music_title:         { fr: "Mon île",                                                    en: "My island" },
   studio_music_planned:       { fr: "Génération automatique du parcours · Édition note à note · Ajout/suppression d'objets en direct · Édition du tracé · Mesure d'accuracy en temps réel · Export de la scène finale", en: "Automatic parcours generation · Note-by-note editing · Live add/remove of objects · Path editing · Real-time accuracy measurement · Export of the final scene" },
 

@@ -36,7 +36,7 @@ export class Player {
   }
 
   /** The first call must come from a click or a key, or the browser keeps quiet. */
-  private async open(): Promise<Band> {
+  private open(): Band {
     if (!this.context) {
       const context = new AudioContext({ latencyHint: "interactive" });
       const limiter = context.createDynamicsCompressor();
@@ -51,7 +51,6 @@ export class Player {
       this.band = new Band(context, this.volume);
     }
     void this.context.resume();
-    await this.refresh();
     return this.band!;
   }
 
@@ -66,7 +65,8 @@ export class Player {
     if (this.playing || this.wanted) return;
     this.wanted = true;
     try {
-      await this.open();
+      this.open();
+      await this.refresh();
     } catch (error) {
       this.wanted = false;
       throw error;
@@ -115,7 +115,11 @@ export class Player {
 
   /** Lets a few notes be heard right away, to answer a gesture. */
   async taste(sounds: Sound[]): Promise<void> {
-    const band = await this.open();
+    const band = this.open();
+    const ready = this.refresh();
+    // The others may still be tuning up.
+    await Promise.race([ready, band.ready(new Set(sounds.map(({ part }) => part)))]);
+    if (band !== this.band) return;
     const { currentTime } = this.context!;
     if (!this.playing) this.volume!.gain.setValueAtTime(1, currentTime);
     const step = this.step();
