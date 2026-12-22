@@ -33,6 +33,8 @@
   export let onCue: (id: CueId) => void = () => {};
   /** Only the drawing, without the controls that repeat it. */
   export let bare = false;
+  /** The music is there to be heard, not changed. */
+  export let locked = false;
 </script>
 
 {#if gesture === "light"}
@@ -42,7 +44,7 @@
 {:else if gesture === "theme"}
   <Comets {piece} {section} {at} {edit} {taste} {cell} {onCell} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Comets>
 {:else if gesture === "stars"}
-  <Stars {piece} {section} {at} {edit} {taste} {onCell} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Stars>
+  <Stars {piece} {section} {at} {edit} {taste} {onCell} {bare} {locked}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Stars>
 {:else if gesture === "wheel"}
   <Wheel {piece} {section} {at} {edit} {taste} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Wheel>
 {:else if gesture === "tide"}

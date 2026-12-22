@@ -92,6 +92,12 @@
     tuning = false;
   }
 
+  /** Starts again from the first note. */
+  export function replay() {
+    player.stop();
+    return play();
+  }
+
   function togglePlay() {
     if (playing || tuning) player.stop();
     else void play();
@@ -190,7 +196,7 @@
 <svelte:window on:keydown={onKeydown} />
 
 <div class="kit maker composer" class:locked data-gesture={gesture} data-testid="composer">
-  <Tool {gesture} {piece} {section} {at} {edit} {taste} {seek} {cell} onCell={writeCell} {intensity} onIntensity={setIntensity} {cue} onCue={playCue} {bare}>
+  <Tool {gesture} {piece} {section} {at} {edit} {taste} {seek} {cell} onCell={writeCell} {intensity} onIntensity={setIntensity} {cue} onCue={playCue} {bare} {locked}>
     <svelte:fragment slot="top">
       {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
       <slot name="top" {section} />

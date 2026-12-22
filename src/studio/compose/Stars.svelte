@@ -6,7 +6,7 @@
   import { mod } from "../../compose/theory";
   import { within, type ThemeNote } from "../../compose/theme";
   import { createSeededRandom } from "../../generation/random";
-  import { between, mix, pointerIn, roomIn, smooth, tint } from "./drawing";
+  import { between, mix, pointerIn, rays, roomIn, smooth, tint } from "./drawing";
   import Firefly from "./Firefly.svelte";
   import { flight, noteAt } from "./flight";
   import { sample } from "./listening";
@@ -20,6 +20,7 @@
   export let taste: Taste;
   export let onCell: (cell: number | null) => void = () => {};
   export let bare = false;
+  export let locked = false;
 
   const texts = words.stars;
   const random = createSeededRandom(21);
@@ -63,9 +64,6 @@
 
   $: turn = at === null ? -1 : Math.floor(at / size);
   $: local = at === null ? 0 : at % size;
-
-  /** Four rays, as eyes see a bright star. */
-  const rays = (size: number) => `M0 ${-size}Q0 0 ${size} 0Q0 0 0 ${size}Q0 0 ${-size} 0Q0 0 0 ${-size}Z`;
 
   function change(index: number, next: Partial<Cell>, gesture?: object, from = piece) {
     const changed = editSection(from, section, ({ path }) => ({ path: path.map((each, at) => (at === index ? { ...each, ...next } : each)) }));
@@ -139,7 +137,7 @@
   function describe({ shift, mirror, backward, ending, rest, own }: Cell): string {
     if (rest) return texts.turns.rest;
     const parts = [
-      own && texts.turns.own,
+      own && texts.apart,
       mirror && texts.turns.mirror,
       backward && texts.turns.backward,
       shift && texts.raised(shift),
@@ -229,13 +227,13 @@
     <h2>{texts.cellName(chosen + 1)} <small>{describe(cell)}</small></h2>
     <div class="turns">
       {#each turns as { id, on, act, ...rest }}
-        <button aria-pressed={id === "up" || id === "down" ? undefined : on} disabled={"off" in rest && rest.off} on:click={act} data-testid={`turn-${id}`}>
+        <button aria-pressed={id === "up" || id === "down" ? undefined : on} disabled={locked || ("off" in rest && rest.off)} on:click={act} data-testid={`turn-${id}`}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={GLYPHS[id]} /></svg>
           {id === "own" && on ? texts.follow : texts.turns[id]}
         </button>
       {/each}
     </div>
-    {#if cell.own}<button class="link" on:click={() => onCell(chosen)}>{texts.edit}</button>{/if}
+    {#if cell.own && !locked}<button class="link" on:click={() => onCell(chosen)}>{texts.edit}</button>{/if}
   </section>
 
   {#if !bare}

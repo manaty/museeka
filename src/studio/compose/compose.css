@@ -21,7 +21,8 @@
   pointer-events: none;
 }
 
-.composer :is(.drawing, .figure) :focus-visible {
+/* Browsers frame any part of a drawing that has the focus, even under a mouse. Each drawing has its own way to show it. */
+.composer .drawing :focus {
   outline: none;
 }
 
@@ -89,7 +90,7 @@
   backdrop-filter: blur(12px);
 }
 
-.composer .rail button {
+.composer .rail :is(a, button) {
   position: relative;
   display: grid;
   flex: 1;
@@ -100,11 +101,13 @@
   min-height: 52px;
   padding: 0 4px;
   border: 0;
+  border-radius: 999px;
   color: var(--ink-soft);
   font-size: 13px;
+  text-decoration: none;
 }
 
-.composer .rail button[aria-current] {
+.composer .rail [aria-current] {
   background: var(--ember);
   color: #2a1a08;
   font-weight: 600;
@@ -125,7 +128,7 @@
   background: var(--ember);
 }
 
-.composer .rail button[aria-current] i {
+.composer .rail [aria-current] i {
   background: #2a1a08;
 }
 
@@ -1376,7 +1379,7 @@
     left: 8px;
   }
 
-  .composer .rail button {
+  .composer .rail :is(a, button) {
     min-height: 42px;
   }
 

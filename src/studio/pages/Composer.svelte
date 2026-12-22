@@ -4,6 +4,7 @@
   import { canSurprise, surprise } from "../../compose/inspire";
   import type { Piece } from "../../compose/piece";
   import { startPiece, type SceneId } from "../../compose/scenes";
+  import { STAR } from "../compose/drawing";
   import { findPiece, keepPiece } from "../compose/pieces";
   import Start from "../compose/Start.svelte";
   import { words } from "../compose/words";
@@ -94,7 +95,7 @@
           <ul data-testid="remarks">
             {#each remarks as { id, ok } (id)}
               <li class:ok>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.5 5.7 6.2.6-4.7 4.1 1.4 6.1L12 16.8 6.6 20l1.4-6.1-4.7-4.1 6.2-.6Z" /></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d={STAR} /></svg>
                 {words.remarks[id]}
               </li>
             {/each}

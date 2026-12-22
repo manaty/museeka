@@ -60,3 +60,8 @@ export function roomIn(width: number, height: number): Room {
   // A stage that is not laid out yet measures nothing: the drawings still need some room.
   return { left: margin, right: Math.max(width, 320) - margin, top: above, bottom: Math.max(height, 320) - below, small };
 }
+
+/** A star that says something is reached, in a square of 24. */
+export const STAR = "M12 3.5l2.5 5.7 6.2.6-4.7 4.1 1.4 6.1L12 16.8 6.6 20l1.4-6.1-4.7-4.1 6.2-.6Z";
+/** A star as eyes see a bright one, with four rays. */
+export const rays = (size: number) => `M0 ${-size}Q0 0 ${size} 0Q0 0 0 ${size}Q0 0 ${-size} 0Q0 0 0 ${-size}Z`;

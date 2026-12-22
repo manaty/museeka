@@ -1,37 +1,10 @@
-import { readTheme, readWheel } from "./notation";
-import type { Cell, Part, Piece, Section } from "./piece";
-import { PARTS, type PartId, type VoiceId } from "./voices";
-import type { Chord, ChordColor } from "./theory";
+import { far, FIVE, on, parts, readWheel, section, tide } from "./notation";
+import type { Piece } from "./piece";
 
 export const SCENES = ["forest", "village", "stars", "ocean", "tavern", "memory", "battle", "cave", "arcade", "blank"] as const;
 export type SceneId = (typeof SCENES)[number];
 
-type Start = Omit<Piece, "version" | "id" | "name" | "updatedAt">;
-
-const on = (degree: number, color?: ChordColor): Chord => (color ? { degree, color } : { degree });
-const far = (degree: number, root: number, major: boolean, color?: ChordColor): Chord => ({
-  ...on(degree, color),
-  borrowed: { root, major }
-});
-const FIVE = far(4, 7, true);
-
-const section = (chords: Chord[], theme: string, ...path: Array<Partial<Cell>>): Section => ({
-  chords,
-  span: (chords.length / path.length) as 1 | 2,
-  theme: readTheme(theme),
-  path: path.map((cell) => ({ shift: 0, ...cell }))
-});
-
-/** Parts from the first the tide covers to the last. The ones left out stay silent. */
-function parts(...voices: Array<[PartId, VoiceId, number?]>): Part[] {
-  const playing = voices.map(([id, voice, volume = 1]) => ({ id, voice, volume, on: true }));
-  const spare: Record<PartId, VoiceId> = { pad: "mist", bass: "bass", cascade: "harp", melody: "piano", counter: "cello", drums: "soft" };
-  const silent = PARTS.filter((id) => !voices.some(([used]) => used === id)).map((id) => ({ id, voice: spare[id], volume: 1, on: false }));
-  return [...playing, ...silent];
-}
-
-/** Pairs of section and level. */
-const tide = (...passages: Array<[number, number]>) => passages.map(([index, level]) => ({ section: index, level }));
+export type Start = Omit<Piece, "version" | "id" | "name" | "updatedAt">;
 
 /** Pieces that already sound like somewhere, ready to be made one's own. */
 export const STARTS: Record<SceneId, Start> = {

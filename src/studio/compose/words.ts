@@ -195,6 +195,7 @@ const fr = {
     cell: (index: number, about: string) => `Constellation ${index} : ${about}`,
     cellName: (index: number) => `Constellation ${index}`,
     plain: "le thème",
+    apart: "ses propres notes",
     raised: (steps: number) => `${steps > 0 ? "plus haut" : "plus bas"} de ${Math.abs(steps)}`,
     turns: {
       up: "Plus haut",
