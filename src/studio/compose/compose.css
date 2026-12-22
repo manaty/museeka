@@ -349,7 +349,7 @@
 .composer .ladder {
   position: relative;
   height: 40px;
-  margin: 0 15px;
+  margin: 0 3px 0 15px; /* a semitone keeps the 24 pixels a finger needs */
   background: linear-gradient(var(--line), var(--line)) 0 50% / 100% 2px no-repeat;
 }
 
@@ -1505,10 +1505,13 @@
     min-height: 42px;
   }
 
+  /* No room for the names, which screen readers still need. */
   .composer .rail span {
     position: absolute;
-    top: 100%;
-    display: none;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .composer .transport {

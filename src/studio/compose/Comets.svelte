@@ -264,7 +264,8 @@
     {#each heard as note, index}
       {@const drawn = notes[index]}
       {@const sounding = local !== null && local >= note.at && local < note.at + note.length && turn === (own ?? turn)}
-      {#if drawn && drawn.step !== note.step && notes.length === heard.length}
+      {@const pulled = drawn && drawn.step !== note.step && notes.length === heard.length}
+      {#if pulled}
         <line class="pulled" x1={x(note.at)} x2={x(note.at)} y1={y(drawn.step)} y2={y(note.step)} />
         <circle class="drawn" cx={x(note.at)} cy={y(drawn.step)} r="5" />
       {/if}
@@ -279,7 +280,7 @@
         aria-valuemin={LOWEST}
         aria-valuemax={HIGHEST}
         aria-valuenow={drawn?.step ?? note.step}
-        aria-valuetext={stepName(piece, note.step, locale)}
+        aria-valuetext={pulled ? texts.pulled(stepName(piece, drawn.step, locale), stepName(piece, note.step, locale)) : stepName(piece, note.step, locale)}
         data-testid={`note-${index + 1}`}
         on:keydown={(event) => onNote(event, index)}
       ><circle cx={x(note.at)} cy={y(note.step)} r={room.small ? 13 : 17} /></g>

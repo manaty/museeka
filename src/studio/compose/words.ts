@@ -174,6 +174,7 @@ const fr = {
 
   theme: {
     note: (index: number) => `Note ${index}`,
+    pulled: (drawn: string, sung: string) => `${drawn}, attiré vers ${sung}`,
     hop: (index: number, length: number) => `Bond ${index}, ${length} pas. Appuie pour le couper en deux`,
     silence: (index: number) => `Silence ${index}. Appuie pour y poser une note`,
     landing: (index: number) => `Fin du bond ${index}`,
@@ -542,6 +543,7 @@ const en: typeof fr = {
 
   theme: {
     note: (index) => `Note ${index}`,
+    pulled: (drawn, sung) => `${drawn}, drawn to ${sung}`,
     hop: (index, length) => `Hop ${index}, ${length} steps. Press to cut it in two`,
     silence: (index) => `Silence ${index}. Press to put a note there`,
     landing: (index) => `End of hop ${index}`,
