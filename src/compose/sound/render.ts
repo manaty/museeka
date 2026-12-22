@@ -1,0 +1,59 @@
+import type { Performance, Sound } from "../perform";
+import type { Piece } from "../piece";
+import { stepSeconds } from "../rhythm";
+import { Band } from "./band";
+
+export const RATE = 44100;
+/** Seconds a note, its hall and its echoes can still be heard after its end. */
+const TAIL = 6;
+/** Seconds between two handfuls of notes: a context slows down with every note it holds. */
+const HANDFUL = 1;
+
+/** Seconds a performance lasts, rounded so that a loop holds a whole number of samples. */
+export const secondsOf = (piece: Piece, { length }: Performance): number =>
+  Math.round(length * stepSeconds(piece.meter, piece.tempo) * RATE) / RATE;
+
+/**
+ * Plays a performance faster than the clock. A loop starts with what still rings from its own end, so
+ * that it can follow itself without a seam. Otherwise the last notes are left time to fade.
+ */
+export async function render(piece: Piece, performance: Performance, loop: boolean): Promise<AudioBuffer> {
+  const seconds = secondsOf(piece, performance);
+  const step = seconds / performance.length;
+  const before = loop ? TAIL + 2 : 0;
+  const total = before + seconds + (loop ? 0 : TAIL);
+  const context = new OfflineAudioContext(2, Math.round(total * RATE), RATE);
+  const band = new Band(context, context.destination);
+  await band.prepare(piece);
+
+  const notes: Array<{ sound: Sound; at: number }> = [];
+  for (let pass = loop ? -Math.ceil(before / seconds) : 0; pass <= 0; pass++) {
+    for (const sound of performance.sounds) {
+      const at = before + pass * seconds + sound.at * step;
+      if (at >= 0) notes.push({ sound, at });
+    }
+  }
+  let next = 0;
+  const hand = (until: number) => {
+    for (; next < notes.length && notes[next].at < until; next++) band.play(notes[next].sound, notes[next].at, step);
+  };
+  // Firefox cannot pause a context that renders: it takes every note at once, and its time.
+  if ("suspend" in context) {
+    hand(HANDFUL * 1.5);
+    for (let at = HANDFUL; at < total; at += HANDFUL) {
+      void context.suspend(at).then(() => {
+        hand(at + HANDFUL * 1.5);
+        return context.resume();
+      });
+    }
+  } else {
+    hand(Infinity);
+  }
+  const whole = await context.startRendering();
+  if (!loop) return whole;
+  const start = Math.round(before * RATE);
+  const length = Math.round(seconds * RATE);
+  const buffer = new AudioBuffer({ numberOfChannels: 2, length, sampleRate: RATE });
+  for (const ear of [0, 1]) buffer.copyToChannel(whole.getChannelData(ear).subarray(start, start + length), ear);
+  return buffer;
+}

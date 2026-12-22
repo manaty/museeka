@@ -81,7 +81,7 @@ function playPad(piece: Piece, section: Section): Sound[] {
       at: bar * barOf(piece.meter) + step,
       length: ring.length === 1 ? barOf(piece.meter) : length,
       midi,
-      velocity: (lane ? 0.68 : 0.45) + 0.08 * weightOf(piece.meter, step),
+      velocity: (ring.length === 1 ? 0.68 : lane ? 0.56 : 0.38) + 0.08 * weightOf(piece.meter, step),
       nudge: finger
     }))
   );
