@@ -15,5 +15,13 @@ Instrument playback uses selected MP3 samples from the `tonejs-instruments` fami
 - `tonejs-instrument-flute-mp3`
 - `tonejs-instrument-xylophone-mp3`
 - `tonejs-instrument-bass-electric-mp3`
+- `tonejs-instrument-violin-mp3`
+- `tonejs-instrument-cello-mp3`
+- `tonejs-instrument-guitar-nylon-mp3`
+- `tonejs-instrument-french-horn-mp3`
 
-Package code is MIT licensed. The samples are credited by the upstream `tonejs-instruments` project as CC BY 3.0.
+Package code is MIT licensed. The samples are credited by the upstream [`tonejs-instruments`](https://github.com/Makefully-Studios/tonejs-instruments) project as CC BY 3.0. Music taken away from the Studio comes with a `CREDITS.txt` that names the recordings it uses.
+
+The other voices of the composer (mist, choir, music box, ocarina, synthesizers and drums) are made by `src/compose/sound/`, without any recording.
+
+The lessons quote famous tunes in the public domain. They are listed in `src/compose/lessons.ts`.

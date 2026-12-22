@@ -22,7 +22,7 @@ const STRINGS = {
 
   // Studio shell
   studio_title:               { fr: "Museeka Studio",                                              en: "Museeka Studio" },
-  studio_subtitle:            { fr: "Donne-lui une musique : il en fait une île.",                en: "Give it a song and it grows an island." },
+  studio_subtitle:            { fr: "Compose une musique, et fais-en une île.",                   en: "Compose a song, and grow it into an island." },
   studio_yours:               { fr: "Ton île chante : {songs}",                                   en: "Your island sings: {songs}" },
   studio_first_island:        { fr: "Faire pousser une île",                                      en: "Grow an island" },
   studio_open_island:         { fr: "Ouvrir mon île",                                             en: "Open my island" },
@@ -61,7 +61,9 @@ const STRINGS = {
   studio_objects_planned:     { fr: "Bibliothèque de presets visuels · Création de nouvelles formes · Choix de la couleur / texture · Définition du champ (sphère, ellipsoïde…) · Association à un instrument", en: "Visual preset library · New shape creation · Color / texture picker · Field definition (sphere, ellipsoid…) · Bind to an instrument" },
 
   studio_learn_title:         { fr: "Apprendre",                                                  en: "Learn" },
+  studio_learn_desc:          { fr: "Huit leçons courtes, une idée à la fois. Chacune allume une note de ta première phrase.", en: "Eight short lessons, one idea at a time. Each one lights a note of your first phrase." },
   studio_compose_title:       { fr: "Composer",                                                   en: "Compose" },
+  studio_compose_desc:        { fr: "Sept gestes pour dessiner une musique à toi, prête pour un jeu ou pour une île.", en: "Seven gestures to draw music of your own, ready for a game or an island." },
   studio_music_title:         { fr: "Mon île",                                                    en: "My island" },
   studio_music_planned:       { fr: "Génération automatique du parcours · Édition note à note · Ajout/suppression d'objets en direct · Édition du tracé · Mesure d'accuracy en temps réel · Export de la scène finale", en: "Automatic parcours generation · Note-by-note editing · Live add/remove of objects · Path editing · Real-time accuracy measurement · Export of the final scene" },
 

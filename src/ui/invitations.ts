@@ -21,6 +21,12 @@ export const INVITATIONS: Array<Record<Locale, Words> & { id: string; page: Rout
     en: { title: "What would your island look like?", text: "Pick a song or bring your own. The Studio grows it into an island you can fly over.", action: "Create my island" }
   },
   {
+    id: "compose",
+    page: "compose",
+    fr: { title: "Compose ta musique", text: "Baisse le soleil, trace une ligne, pose des galets : chaque geste s'entend, et le morceau est à toi.", action: "Composer" },
+    en: { title: "Compose your own music", text: "Lower the sun, trace a line, lay down pebbles: you hear every gesture, and the piece is yours.", action: "Compose" }
+  },
+  {
     id: "land",
     page: "scene",
     fr: { title: "Sculpte le terrain", text: "Élève des montagnes, creuse des lacs et choisis les couleurs du sol.", action: "Sculpter une île" },
@@ -31,6 +37,12 @@ export const INVITATIONS: Array<Record<Locale, Words> & { id: string; page: Rout
     page: "midi",
     fr: { title: "Apporte ta musique", text: "Ajoute un fichier MIDI : tu vois ses notes, tu écoutes ses mélodies, puis tu en fais une île.", action: "Ajouter un morceau" },
     en: { title: "Bring your own music", text: "Add a MIDI file to see its notes, listen to its melodies, then turn it into an island.", action: "Add a song" }
+  },
+  {
+    id: "learn",
+    page: "learn",
+    fr: { title: "Apprends à composer", text: "Huit leçons courtes, à l'oreille. Chacune allume une note, et les huit forment ta première phrase.", action: "Commencer" },
+    en: { title: "Learn to compose", text: "Eight short lessons, by ear. Each one lights a note, and the eight make your first phrase.", action: "Start" }
   },
   {
     id: "stones",
@@ -47,8 +59,8 @@ export const INVITATIONS: Array<Record<Locale, Words> & { id: string; page: Rout
   {
     id: "melody",
     page: "melody",
-    fr: { title: "Compose une mélodie", text: "Pose des notes sur la grille, écoute le résultat, et découvre ce qui rend un air facile à reconnaître.", action: "Ouvrir le Melody Lab" },
-    en: { title: "Write a melody", text: "Place notes on the grid, listen to them, and find out what makes a tune easy to recognize.", action: "Open the Melody Lab" }
+    fr: { title: "Mets une mélodie à l'épreuve", text: "Pose des notes sur la grille, écoute le résultat, et découvre ce qui rend un air facile à reconnaître.", action: "Ouvrir le Melody Lab" },
+    en: { title: "Put a melody to the test", text: "Place notes on the grid, listen to them, and find out what makes a tune easy to recognize.", action: "Open the Melody Lab" }
   },
   {
     id: "corpus",

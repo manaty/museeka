@@ -378,4 +378,370 @@ Unity   Une AudioSource par couche avec Loop coché, lancées ensemble par PlayS
 
 type Leaflet = { name: string; key: string; mode: Mode; tempo: number; meter: Meter; layers: Array<{ id: PartId; file: string }> };
 
-export const words = fr;
+const en: typeof fr = {
+  gestures: {
+    light: {
+      name: "Light",
+      title: "Choose the light",
+      secret: "Drag the sun. Its height sets the mood, its path sets the speed."
+    },
+    journey: {
+      name: "Journey",
+      title: "Chart the journey",
+      secret: "Each island is a chord. At the bottom, you are home. The higher you go, the more you long to return."
+    },
+    theme: {
+      name: "Theme",
+      title: "Draw the theme",
+      secret: "Trace the line in one stroke, like a hill. On the ground, tap a hop to cut it in two."
+    },
+    stars: {
+      name: "Constellations",
+      title: "Tell its story",
+      secret: "We remember a melody because it comes back. Send the same figure traveling across the sky."
+    },
+    wheel: {
+      name: "Wheel",
+      title: "Spin the rhythm",
+      secret: "A rhythm is a circle. Lay down pebbles: each ring draws a shape of its own."
+    },
+    tide: {
+      name: "Tide",
+      title: "Raise the tide",
+      secret: "Each layer is an instrument. The tide chooses which ones are heard, as in a game when the tension rises."
+    },
+    loop: {
+      name: "Loop",
+      title: "Close the loop",
+      secret: "Here is your whole piece. Its end touches its beginning: it can turn forever."
+    }
+  },
+
+  gesturesLabel: "The seven gestures",
+  next: (name) => `Next: ${name}`,
+  surprise: "Surprise me",
+  undo: "Undo",
+  redo: "Redo",
+  tuning: "The instruments are tuning up",
+  section: (letter) => `Part ${letter}`,
+  notices: {
+    sound: "One instrument did not arrive. Check your connection, then press play again.",
+    room: "This browser has no room left to keep your piece. Download it from the Loop so you don't lose it.",
+    gone: "This piece is no longer in this browser.",
+    file: (name) => `“${name}” is not a piece from the Studio.`
+  },
+
+  remarks: {
+    title: "What the ear notices",
+    home: "The journey sets out from home",
+    elsewhere: "This part begins somewhere else than the first one",
+    away: "It goes far enough to make you want to come back",
+    back: "The last chord leads back to the start",
+    summit: "The line has a single peak, or a single dip",
+    reach: "It stays within an octave: you can sing it",
+    breath: "It breathes, on a long note or a silence",
+    known: "You recognize the figure when it comes back",
+    change: "It changes at least once",
+    ending: "It ends on a question or an answer",
+    ground: "The first beat is planted",
+    shapes: "At least three rings draw different shapes",
+    air: "There is still air between the pebbles",
+    swell: "The tide goes through three heights",
+    patience: "It saves the loudest moment for later",
+    contrast: "A second part changes the scenery",
+    length: "The loop lasts long enough not to tire the ear",
+    layers: "Four layers can come and go",
+    seam: "The end makes you want to hear the beginning again"
+  },
+
+  start: {
+    title: "Where does your music begin?",
+    hint: "Choose a place. It already sings, and you can change everything in it.",
+    mine: "Your pieces",
+    untitled: "Untitled",
+    open: (name) => `Open ${name}`,
+    remove: (name) => `Delete ${name}`,
+    confirm: "Delete it for good?",
+    yes: "Delete",
+    no: "Keep",
+    file: "Open a saved piece"
+  },
+  scenes: {
+    forest: ["Forest", "A bright waltz under the leaves"],
+    village: ["Village", "Market day, everyone says hello"],
+    stars: ["Stars", "Slow, immense, without a sound"],
+    ocean: ["Ocean", "The open sea and its sway"],
+    tavern: ["Tavern", "Boots stomping on the floorboards"],
+    memory: ["Memory", "A piano, a letter found again"],
+    battle: ["Battle", "Drums, strings, no turning back"],
+    cave: ["Cave", "Something is breathing down there"],
+    arcade: ["Arcade", "Eight bits and a racing heart"],
+    blank: ["Blank page", "Everything is yours to draw"]
+  },
+
+  light: {
+    modes: {
+      lydian: ["Enchanted", "Lydian"],
+      major: ["Joyful", "major"],
+      mixolydian: ["Adventurous", "Mixolydian"],
+      dorian: ["Dreamy", "Dorian"],
+      minor: ["Wistful", "minor"],
+      phrygian: ["Menacing", "Phrygian"]
+    },
+    mode: "Mood",
+    sun: "Sun",
+    slow: "slow",
+    fast: "fast",
+    tempo: "Speed",
+    beats: (tempo) => `${tempo} beats per minute`,
+    paces: ["Lullaby", "Stroll", "Dance", "Chase"],
+    scale: "The seven notes",
+    became: (from, to) => `${from} becomes ${to}`,
+    same: "Between two neighboring lights, a single note changes.",
+    meter: "Meter",
+    meters: { "4/4": ["March", "in 4"], "3/4": ["Waltz", "in 3"], "6/8": ["Rocking", "in 6/8"] },
+    home: "Home note"
+  },
+
+  journey: {
+    calm: "rest",
+    storm: "tension",
+    dark: "shade",
+    bright: "light",
+    island: (chord, pull) => `${chord}, ${pull}`,
+    pulls: ["home", "not far", "far away", "longing for home"],
+    far: "distant land",
+    stops: "Your journey",
+    stop: (index, chord) => `Stop ${index}: ${chord}`,
+    current: "The currents show where this chord wants to go.",
+    colors: "Color of this chord",
+    color: { seventh: "Velvet", ninth: "Star", sus2: "Mist", sus4: "Waiting" },
+    plain: "Plain",
+    bars: "Length",
+    bar: (count) => `${count} stops`,
+    follow: "Find islands for my theme",
+    famous: "Famous journeys",
+    routes: {
+      friends: "The four friends",
+      canon: "The canon",
+      ballad: "The ballad",
+      dawn: "Dawn",
+      memory: "The memory",
+      victory: "Victory",
+      wonder: "Wonder",
+      tale: "The tale",
+      epic: "The epic",
+      andalusian: "The Andalusian",
+      night: "Night",
+      legend: "The legend",
+      quest: "The quest",
+      lament: "The lament",
+      secret: "The secret"
+    }
+  },
+
+  theme: {
+    note: (index) => `Note ${index}`,
+    hop: (index, length) => `Hop ${index}, ${length} steps. Press to cut it in two`,
+    silence: (index) => `Silence ${index}. Press to put a note there`,
+    landing: (index) => `End of hop ${index}`,
+    rhythm: "Other rhythms for the same line",
+    rhythmOf: (notes) => (notes === 1 ? "Rhythm of 1 note" : `Rhythm of ${notes} notes`),
+    chosen: (name) => `Chosen note: ${name}`,
+    split: "Cut in two",
+    merge: "Hold longer",
+    hush: "Silence it",
+    span: "Length of the theme",
+    spans: { 1: "1 bar", 2: "2 bars" },
+    magnet: "Magnet",
+    magnetHint: "Notes that last slide to the nearest note of the chord.",
+    apart: (index) => `You are writing constellation ${index} on its own. The theme does not change.`,
+    backToTheme: "Back to the theme"
+  },
+
+  ear: {
+    title: "Got a tune in mind?",
+    hum: "Hum it",
+    tap: "Tap its rhythm",
+    opening: "Allow the microphone so the firefly can hear you.",
+    humming: "Hum your theme on “la”.",
+    kept: "Your voice never leaves this device.",
+    tapping: "Tap your rhythm here.",
+    byKey: "The space bar works too.",
+    done: "That's it",
+    cancel: "Cancel",
+    heard: (notes) => (notes === 1 ? "1 note heard." : `${notes} notes heard.`),
+    chords: "Find its chords",
+    closed: "The microphone is off. Allow it for this page in your browser, then try again.",
+    nothing: "No melody heard. Sing a little louder, on “la”, and separate the notes."
+  },
+
+  stars: {
+    cell: (index, about) => `Constellation ${index}: ${about}`,
+    cellName: (index) => `Constellation ${index}`,
+    plain: "the theme",
+    apart: "its own notes",
+    raised: (steps) => `${Math.abs(steps)} ${steps > 0 ? "higher" : "lower"}`,
+    turns: {
+      up: "Higher",
+      down: "Lower",
+      mirror: "Mirror",
+      backward: "Backward",
+      question: "Question",
+      answer: "Answer",
+      rest: "Silence",
+      own: "Write on its own"
+    },
+    follow: "Follow the theme",
+    edit: "Change its notes",
+    stories: "Ways to tell it",
+    story: {
+      dialogue: "Dialogue",
+      stairs: "Staircase",
+      return: "Return",
+      mirror: "Reflection",
+      breath: "Breath",
+      spiral: "Spiral"
+    }
+  },
+
+  wheel: {
+    rings: { cascade: "Cascade", chords: "Chords", bass: "Bass", low: "Low", bright: "Bright", grain: "Grain", wood: "Wood" },
+    lanes: {
+      cascade: "The notes of the chord, one by one. Farther from the heart, higher.",
+      chords: "Without pebbles, the chord is held. With them, it dances. At the edge, louder.",
+      bass: "From the heart outward: the root, the fifth, the octave, then the push toward the next chord.",
+      low: "The low drum, the feet of the music. At the edge, louder.",
+      bright: "The snare, which answers the low drum. At the edge, louder.",
+      grain: "The small cymbals, which count the time. At the edge, louder.",
+      wood: "The wood, which surprises between the beats. At the edge, louder."
+    },
+    pebbles: (count) => (count === 0 ? "no pebbles" : count === 1 ? "1 pebble" : `${count} pebbles`),
+    step: (ring, step) => `${ring}, step ${step}`,
+    spread: "Spread the pebbles",
+    spin: "Turn",
+    spinBack: "Turn the ring backward",
+    spinOn: "Turn the ring forward",
+    grooves: "Wheels that already roll",
+    groove: { lullaby: "Lullaby", stroll: "Stroll", dance: "Dance", gallop: "Gallop", rain: "Rain" }
+  },
+
+  tide: {
+    parts: { pad: "Pad", bass: "Bass", cascade: "Cascade", melody: "Melody", counter: "Countermelody", drums: "Percussion" },
+    voices: {
+      mist: "Mist",
+      strings: "Strings",
+      choir: "Choir",
+      horn: "Horn",
+      piano: "Piano",
+      guitar: "Guitar",
+      harp: "Harp",
+      musicbox: "Music box",
+      bells: "Bells",
+      bows: "Bows",
+      flute: "Flute",
+      ocarina: "Ocarina",
+      violin: "Violin",
+      cello: "Cello",
+      bass: "Bass guitar",
+      sub: "Deep bass",
+      chip: "Console",
+      chipbass: "Console bass",
+      soft: "Brushes",
+      hands: "Hands",
+      taiko: "Big drums",
+      kit: "Drum kit",
+      retro: "Drum machine"
+    },
+    passage: (index, letter) => `Water level, passage ${index}, part ${letter}`,
+    passageName: (index) => `Passage ${index}`,
+    which: "Part played",
+    repeat: "Repeat",
+    remove: "Remove",
+    contrast: (letter) => `Write a contrasting part ${letter}`,
+    rewrite: (letter) => `Reinvent part ${letter}`,
+    layers: "The layers, from the surface down",
+    up: (part) => `Move ${part} up`,
+    down: (part) => `Move ${part} down`,
+    voiceOf: (part) => `Instrument, ${part}`,
+    volume: (part) => `Volume, ${part}`,
+    counter: "Countermelody",
+    roles: {
+      thread: ["Thread", "A slow line that glides under the melody."],
+      shadow: ["Shadow", "The melody, doubled a few notes lower."],
+      echo: ["Echo", "The melody comes back half a bar later."]
+    }
+  },
+
+  takeaway: {
+    position: "Where the music is",
+    name: "Name of the piece",
+    game: "In a game",
+    gameHint: "The game chooses the tide, depending on what the player lives through. Try it:",
+    intensity: "Intensity",
+    calm: "calm",
+    danger: "danger",
+    byTide: "the tide of the piece",
+    heard: (parts) => `You hear ${parts.join(", ")}`,
+    backToTide: "Back to my tide",
+    cues: "Four signals",
+    cuesHint: "The start of your theme, for the great moments of the game.",
+    cue: { treasure: "Treasure", victory: "Victory", defeat: "Defeat", alarm: "Alarm" },
+    take: "Take your music with you",
+    files: {
+      kit: ["Game kit", "Loop, layers, signals and instructions"],
+      song: ["Song", "WAV, with an ending"],
+      loop: ["Loop", "WAV, seamless"],
+      midi: ["Score", "MIDI"],
+      file: ["Studio file", "To open it here again"]
+    },
+    packing: (percent) => `The band is recording, ${percent}%. You can keep composing.`,
+    failed: "The recording stopped halfway. Check your connection and try again.",
+    credit: "In a game, credit the recordings your music uses: the kit holds the lines to copy.",
+    island: "In Museeka",
+    islandHint: "Each note becomes a stone, and the music a flight above them.",
+    grow: "Grow it into an island",
+    leafletName: "README.txt",
+    leaflet: ({ name, key, mode, tempo, meter, layers }) => `${name}
+Composed in the Museeka Studio, https://museeka.com/studio/
+${key} ${en.light.modes[mode][1]}, ${tempo} beats per minute, ${meter}.
+
+
+WHAT IS IN THIS FOLDER
+
+loop.wav      The piece, which starts again without a seam.
+layers/       Its layers, from the calmest to the liveliest. They all last the same time.
+${layers.map(({ id, file }) => `                ${file.replace("layers/", "").padEnd(16)}${en.tide.parts[id].toLowerCase()}`).join("\n")}
+cues/         Four signals drawn from the theme: treasure, victory, defeat, alarm.
+music.mid     The notes, for another program.
+piece.json    The piece, to open again in the Studio.
+CREDITS.txt   The lines to copy into the credits of your game.
+
+
+MUSIC THAT FOLLOWS THE GAME
+
+Start all the layers at the same instant, looping, then only touch their volume: the first one alone
+to explore, all of them together for a fight. A change that takes two seconds goes unnoticed, and the
+music seems written for what the player is living through.
+
+Web     Copy this folder into your game, then:
+
+            import { MuseekaMusic } from "./museeka-music.js";
+            const music = await MuseekaMusic.load("music.json");
+            button.addEventListener("click", () => music.play());
+            music.setIntensity(0.4); // 0: calm, 1: every layer
+            music.cue("victory");
+
+Godot   One AudioStreamSynchronized (Godot 4.3), one layer per stream, then set_sync_stream_volume.
+Unity   One AudioSource per layer with Loop checked, started together with PlayScheduled, then volume.
+`,
+    credits: (name, instruments) =>
+      `Music: “${name}”, composed with the Museeka Studio, https://museeka.com\n${
+        instruments.length > 0
+          ? `Instruments: ${instruments.join(", ")}, recordings from the tonejs-instruments project,\nhttps://github.com/Makefully-Studios/tonejs-instruments, licensed under CC BY 3.0,\nhttps://creativecommons.org/licenses/by/3.0/\n`
+          : ""
+      }`
+  }
+};
+
+export const words = locale === "fr" ? fr : en;

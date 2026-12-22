@@ -1,4 +1,4 @@
-/* The Studio's front door: the visitor's own island, then the tools. */
+/* The Studio's front door: the visitor's own island, the way to music of one's own, then the tools. */
 
 .home {
   display: grid;
@@ -62,6 +62,73 @@
   text-underline-offset: 4px;
 }
 
+.home .doors {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  width: min(1080px, 100% - 48px);
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.home .doors a {
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  justify-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 28px 28px 32px;
+  border-radius: 28px;
+  background: linear-gradient(#262a66, #161d4d);
+  color: var(--ink-soft);
+  line-height: 1.5;
+  text-align: center;
+  text-decoration: none;
+  transition: filter 200ms ease;
+}
+
+.home .doors a:hover {
+  filter: brightness(1.18);
+}
+
+.home .doors svg {
+  align-self: center;
+  width: min(100%, 360px);
+  height: 240px;
+  margin-bottom: 14px;
+  overflow: visible;
+}
+
+.home .doors strong {
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 30px;
+  font-weight: 400;
+}
+
+.home .doors span {
+  max-width: 38ch;
+  text-wrap: balance;
+}
+
+.home .phrase > path {
+  fill: none;
+  stroke: rgba(255, 246, 230, 0.3);
+  stroke-width: 1.6;
+}
+
+.home .phrase circle {
+  fill: #1b2158;
+  stroke: var(--hue-color);
+  stroke-width: 2;
+}
+
+.home .phrase :is(.lit circle, g path) {
+  fill: var(--hue-color);
+  stroke: none;
+}
+
 .home > section {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
@@ -70,14 +137,14 @@
   margin: 0 auto;
 }
 
-.home ul {
+.home section ul {
   margin: 0;
   padding: 0;
   border-bottom: 1px solid var(--line);
   list-style: none;
 }
 
-.home li a {
+.home section li a {
   display: grid;
   grid-template-columns: 190px minmax(0, 1fr) 18px;
   align-items: center;
@@ -89,19 +156,19 @@
   text-decoration: none;
 }
 
-.home li a:hover {
+.home section li a:hover {
   background: rgba(255, 217, 138, 0.1);
   color: var(--ink);
 }
 
-.home li strong {
+.home section li strong {
   color: var(--ink);
   font-family: var(--display);
   font-size: 21px;
   font-weight: 400;
 }
 
-.home li svg {
+.home section li svg {
   width: 18px;
   height: 18px;
 }
@@ -114,19 +181,33 @@
 }
 
 @media (max-width: 820px) {
+  .home .doors {
+    grid-template-columns: none;
+    width: calc(100% - 32px);
+    gap: 16px;
+  }
+
+  .home .doors a {
+    padding: 20px 20px 26px;
+  }
+
+  .home .doors svg {
+    height: 190px;
+  }
+
   .home > section {
     grid-template-columns: none;
   }
 
-  .home li a {
+  .home section li a {
     grid-template-columns: minmax(0, 1fr) 18px;
   }
 
-  .home li span {
+  .home section li span {
     grid-row: 2;
   }
 
-  .home li svg {
+  .home section li svg {
     grid-row: 1 / span 2;
     grid-column: 2;
   }

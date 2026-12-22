@@ -19,7 +19,7 @@ async function visit(language = "en-US") {
 }
 
 const ids = (invitations: Array<{ id: string }>) => invitations.map(({ id }) => id);
-const ROUND = ["island", "land", "midi", "stones", "objects", "melody", "corpus"];
+const ROUND = ["island", "compose", "land", "midi", "learn", "stones", "objects", "melody", "corpus"];
 
 describe("the invitations to the Studio", () => {
   beforeEach(() => window.localStorage.clear());
@@ -27,20 +27,20 @@ describe("the invitations to the Studio", () => {
 
   it("start with making an island, then show everything else before coming back to it", async () => {
     const { pauses } = await visit();
-    expect(ids(pauses(8))).toEqual([...ROUND, "island"]);
+    expect(ids(pauses(ROUND.length + 1))).toEqual([...ROUND, "island"]);
   });
 
   it("carry on from one visit to the next, and keep their turn until they are seen", async () => {
     (await visit()).pauses(2);
     const { nextInvitation, pauses } = await visit();
-    expect([nextInvitation().id, nextInvitation().id]).toEqual(["midi", "midi"]);
-    expect(ids(pauses(2))).toEqual(["midi", "stones"]);
+    expect([nextInvitation().id, nextInvitation().id]).toEqual(["land", "land"]);
+    expect(ids(pauses(2))).toEqual(["land", "midi"]);
   });
 
   it("do not ask for a first island from someone who has one", async () => {
     keepIsland("{}");
     const { pauses } = await visit();
-    expect(ids(pauses(7))).toEqual([...ROUND.slice(1), "land"]);
+    expect(ids(pauses(ROUND.length))).toEqual([...ROUND.slice(1), "compose"]);
   });
 
   it("still take turns in a browser that keeps nothing", async () => {
@@ -50,7 +50,7 @@ describe("the invitations to the Studio", () => {
       });
     }
     const { pauses } = await visit();
-    expect(ids(pauses(3))).toEqual(["island", "land", "midi"]);
+    expect(ids(pauses(3))).toEqual(ROUND.slice(0, 3));
   });
 
   it.each(["fr-FR", "en-US"])("each open a page of the Studio, with a film and words to show it (%s)", async (language) => {

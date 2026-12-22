@@ -45,7 +45,8 @@ async function renderAll(takes: Take[], onProgress: (share: number) => void): Pr
 async function kit(piece: Piece, onProgress: (share: number) => void): Promise<Blob> {
   const open = layered(piece);
   const { sounds, length } = perform(open);
-  const parts = layersOf(piece);
+  // A part whose ring is empty would be a silent file.
+  const parts = layersOf(piece).filter(({ id }) => sounds.some(({ part }) => part === id));
   const [loop, ...rest] = await renderAll(
     [
       { piece, performance: perform(piece), loop: true },

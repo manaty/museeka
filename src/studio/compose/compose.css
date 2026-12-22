@@ -108,7 +108,8 @@
   text-decoration: none;
 }
 
-.composer .rail [aria-current] {
+.composer .rail [aria-current],
+.composer .rail [aria-current]:hover:enabled {
   background: var(--ember);
   color: #2a1a08;
   font-weight: 600;
