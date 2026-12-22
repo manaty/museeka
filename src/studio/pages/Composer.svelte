@@ -91,12 +91,12 @@
   <Start {notice} onScene={begin} onPiece={open} />
 {:else}
   <Workshop bind:this={workshop} bind:piece bind:gesture bind:notice>
-    <svelte:fragment slot="top" let:section>
+    <svelte:fragment slot="top" let:section let:cell>
       <header>
-        <h1>{words.gestures[gesture].title}</h1>
+        <h1 tabindex="-1">{words.gestures[gesture].title}</h1>
         <p class="aside">{words.gestures[gesture].secret}</p>
       </header>
-      {#if canSurprise(gesture)}
+      {#if canSurprise(gesture) && cell === null}
         <button class="surprise" on:click={() => piece && workshop.edit(surprise(gesture, piece, section, Math.random))} data-testid="surprise">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 6.1L20 11l-6.1 1.9L12 19l-1.9-6.1L4 11l6.1-1.9ZM19 16.5v4M17 18.5h4" /></svg>
           {words.surprise}

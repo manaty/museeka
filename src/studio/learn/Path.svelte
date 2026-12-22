@@ -2,7 +2,7 @@
   import { onDestroy, onMount, tick } from "svelte";
   import { LESSONS, PHRASE, phraseOf } from "../../compose/lessons";
   import { rehearse } from "../../compose/perform";
-  import { cellSize } from "../../compose/piece";
+  import { cellSize, newPieceId } from "../../compose/piece";
   import { Player } from "../../compose/sound/player";
   import { createSeededRandom } from "../../generation/random";
   import { t } from "../../ui/i18n";
@@ -65,7 +65,7 @@
 
   async function toggle() {
     notice = "";
-    if (playing) return player.stop();
+    if (player.wanted) return player.stop();
     await player.play().catch((error: unknown) => {
       console.error(error);
       notice = composer.notices.sound;
@@ -73,7 +73,7 @@
   }
 
   async function make() {
-    const piece = phraseOf(lit, `piece_${crypto.randomUUID()}`, words.phraseName);
+    const piece = phraseOf(lit, newPieceId(), words.phraseName);
     if (!keepPiece(piece)) return void (notice = composer.notices.room);
     await tick();
     navigate("compose", piece.id);

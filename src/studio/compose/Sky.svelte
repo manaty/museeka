@@ -5,7 +5,7 @@
   import { climb, mod, MODES, scaleOf, STEPS, stepName, type Mode } from "../../compose/theory";
   import { homeOf } from "../../compose/voices";
   import { locale } from "../../ui/i18n";
-  import { between, mix, pointerIn, roomIn, tint, type Point } from "./drawing";
+  import { between, mayDraw, mix, pointerIn, roomIn, tint, type Point } from "./drawing";
   import { sample } from "./listening";
   import type { Edit, Taste } from "./tool";
   import { words } from "./words";
@@ -37,7 +37,7 @@
   let height = 0;
   let stage: HTMLDivElement;
   /** The sun follows the hand, but the piece only knows the seat nearest to it. */
-  let drag: { from: Piece; sun: Point } | null = null;
+  let drag: { finger: number; from: Piece; sun: Point } | null = null;
   /** The scale before the last change of light, to show the note that moved. */
   let before: Mode = piece.mode;
   let shown: Mode = piece.mode;
@@ -68,10 +68,10 @@
   });
   $: moves = notes.filter(({ moved, step }) => moved && step < STEPS).map(({ step, name }) => texts.became(stepName({ tonic, mode: before }, step, locale), name));
 
-  function wave(y: number, swell: number, length: number): string {
+  $: wave = (y: number, swell: number, length: number) => {
     const count = Math.ceil(width / length) + 2;
     return `M${-length} ${y}q${length / 4} ${-swell} ${length / 2} 0${`t${length / 2} 0`.repeat(count * 2 - 1)}`;
-  }
+  };
 
   function hear(next: Piece) {
     taste(sample(next, section, 0, barOf(next.meter), ["pad", "bass", "melody"]));
@@ -85,14 +85,14 @@
   }
 
   function press(event: PointerEvent) {
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (!mayDraw(event, drag)) return;
     stage.setPointerCapture(event.pointerId);
-    drag = { from: piece, sun };
+    drag = { finger: event.pointerId, from: piece, sun };
     pull(event);
   }
 
   function pull(event: PointerEvent) {
-    if (!drag) return;
+    if (drag?.finger !== event.pointerId) return;
     const { x, y } = pointerIn(event, stage);
     drag.sun = { x: between(x, west, east), y: between(y, heights[0], heights[5]) };
     const nearest = heights.reduce((best, each, index) => (Math.abs(each - drag!.sun.y) < Math.abs(heights[best] - drag!.sun.y) ? index : best), 0);
@@ -102,14 +102,17 @@
     edit({ ...inLight(MODES[nearest], drag.from), tempo: pace }, drag);
   }
 
-  const keys = {};
+  function release(event: PointerEvent) {
+    if (drag?.finger === event.pointerId) drag = null;
+  }
+
   function steer(event: KeyboardEvent) {
     const sink = { ArrowUp: -1, ArrowDown: 1 }[event.key] ?? 0;
     const hurry = { ArrowLeft: -2, ArrowRight: 2 }[event.key] ?? 0;
     if (!sink && !hurry) return;
     event.preventDefault();
     const next = MODES[between(MODES.indexOf(mode) + sink, 0, MODES.length - 1)];
-    edit({ ...inLight(next), tempo: between(tempo + hurry, SLOWEST, FASTEST) }, keys);
+    edit({ ...inLight(next), tempo: between(tempo + hurry, SLOWEST, FASTEST) }, "sun");
   }
 
   function ring(semitones: number) {
@@ -140,8 +143,8 @@
   bind:clientHeight={height}
   on:pointerdown={press}
   on:pointermove={pull}
-  on:pointerup={() => (drag = null)}
-  on:pointercancel={() => (drag = null)}
+  on:pointerup={release}
+  on:pointercancel={release}
 >
   <svg class="drawing" viewBox={`0 0 ${width} ${height}`} style={`--top: ${sky.top}; --middle: ${sky.middle}; --low: ${sky.low}; --sun: ${sky.sun}; --sea: ${sky.sea}`}>
     <defs>

@@ -1,5 +1,13 @@
 /* The composer: a drawing that fills the stage, the seven gestures above it, the player below. */
 
+.composer {
+  --side: 360px;
+}
+
+.composer h1:focus {
+  outline: none; /* the keyboard starts from here, but there is nothing to press */
+}
+
 .composer .stage,
 .composer .stage:active {
   cursor: default;
@@ -13,6 +21,14 @@
   height: 100%;
   fill: none;
   stroke: none;
+}
+
+/* What moves at every image, above a drawing that would be long to paint again. */
+.composer .drawing.over {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform;
 }
 
 .composer .drawing text {
@@ -79,7 +95,7 @@
 .composer .rail {
   position: absolute;
   top: 16px;
-  right: calc(360px + 20px);
+  right: calc(var(--side) + 20px);
   left: 20px;
   display: flex;
   justify-content: space-between;
@@ -349,7 +365,7 @@
 .composer .ladder {
   position: relative;
   height: 40px;
-  margin: 0 3px 0 15px; /* a semitone keeps the 24 pixels a finger needs */
+  margin: 0 9px; /* a semitone keeps the 24 pixels a finger needs */
   background: linear-gradient(var(--line), var(--line)) 0 50% / 100% 2px no-repeat;
 }
 
@@ -1490,14 +1506,11 @@
   text-align: center;
 }
 
-@media (max-width: 820px) {
-  .composer {
-    grid-template-rows: 54% minmax(0, 1fr);
-  }
-
+/* The stage is narrower than 600 pixels: drawings come closer to its edges, and so does what lies on it. */
+@media (max-width: 959px) {
   .composer .rail {
     top: 8px;
-    right: 8px;
+    right: calc(var(--side) + 8px);
     left: 8px;
   }
 
@@ -1515,9 +1528,21 @@
   }
 
   .composer .transport {
-    top: calc(54% - 66px);
-    right: auto;
+    bottom: 8px;
     left: 10px;
+  }
+}
+
+@media (max-width: 820px) {
+  .composer {
+    --side: 0px;
+    --sky: max(54%, 320px); /* a short screen shows less of the panel, which scrolls */
+    grid-template-rows: var(--sky) minmax(0, 1fr);
+  }
+
+  .composer .transport {
+    top: calc(var(--sky) - 66px);
+    bottom: auto;
   }
 
   .beginnings {
@@ -1532,6 +1557,19 @@
 
   .beginnings :is(.place, .piece) {
     padding: 10px 8px 16px;
+  }
+}
+
+/* A phone on its side has no height to share. */
+@media (max-width: 820px) and (orientation: landscape) {
+  .composer {
+    --side: clamp(250px, 40%, 330px);
+    grid-template: none / minmax(0, 1fr) var(--side);
+  }
+
+  .composer .transport {
+    top: auto;
+    bottom: 8px;
   }
 }
 

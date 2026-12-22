@@ -1,14 +1,15 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { contrast } from "../../compose/inspire";
   import { passages, perform } from "../../compose/perform";
   import { COUNTER_ROLES, editSection, fit, layersOf, type Part, type Piece } from "../../compose/piece";
   import { barOf } from "../../compose/rhythm";
   import { LONGEST, movePart, removePassage, repeatPassage, setPassage, togglePart } from "../../compose/tide";
   import { CHOICES, type PartId, type VoiceId } from "../../compose/voices";
-  import { between, mix, pointerIn, roomIn, tint } from "./drawing";
+  import { between, mayDraw, mix, pointerIn, roomIn, tint } from "./drawing";
   import Firefly from "./Firefly.svelte";
   import { passageAt, sample } from "./listening";
-  import type { Edit, Taste } from "./tool";
+  import type { Edit, Hand, Taste } from "./tool";
   import { words } from "./words";
 
   export let piece: Piece;
@@ -24,8 +25,9 @@
   let width = 0;
   let height = 0;
   let stage: HTMLDivElement;
+  let list: HTMLUListElement;
   let chosen = 0;
-  let drag: { index: number; y: number; from: Piece; moved: boolean } | null = null;
+  let drag: { finger: number; index: number; y: number; from: Piece; moved: boolean } | null = null;
 
   $: ({ tide, sections } = piece);
   $: if (chosen >= tide.length) chosen = tide.length - 1;
@@ -40,20 +42,29 @@
   $: x = (step: number) => mix(left, room.right, step / total);
   $: y = (level: number) => room.bottom - level * band;
 
-  /** Every note of every part, as if the tide were always high: what the water covers will be heard. */
+  /**
+   * Every note of every part, as if the tide were always high: what the water covers will be heard.
+   * A piece has thousands of them, so those that look alike are drawn in one stroke.
+   */
   $: full = perform({ ...piece, tide: tide.map((block) => ({ ...block, level: layers.length })) });
-  $: marks = layers.flatMap(({ id }, layer) => {
-    const sounds = full.sounds.filter(({ part }) => part === id);
-    const pitches = sounds.map(({ midi }) => midi);
-    const [low, high] = [Math.min(...pitches), Math.max(...pitches)];
-    return sounds.map(({ at, length, midi, velocity }) => ({
-      x: x(at),
-      width: id === "drums" ? 2.4 : Math.max(2.4, x(at + length) - x(at) - 1.5),
-      y: y(layer) - mix(0.2, 0.8, high === low ? 0.5 : (midi - low) / (high - low)) * band - 1.6,
-      color: id === "drums" ? "#fff6e6" : tint(midi % 12, 0.82, 0.13),
-      opacity: 0.45 + velocity * 0.55
-    }));
-  });
+  $: marks = () => {
+    const strokes = new Map<string, { color: string; opacity: number; path: string }>();
+    for (const [layer, { id }] of layers.entries()) {
+      const sounds = full.sounds.filter(({ part }) => part === id);
+      const pitches = sounds.map(({ midi }) => midi);
+      const [low, high] = [Math.min(...pitches), Math.max(...pitches)];
+      for (const { at, length, midi, velocity } of sounds) {
+        const color = id === "drums" ? "#fff6e6" : tint(midi % 12, 0.82, 0.13);
+        const opacity = 0.45 + Math.round(velocity * 5) * 0.11;
+        const stroke = strokes.get(color + opacity) ?? { color, opacity, path: "" };
+        const width = id === "drums" ? 0 : Math.max(0, x(at + length) - x(at) - 4.7);
+        const height = y(layer) - mix(0.2, 0.8, high === low ? 0.5 : (midi - low) / (high - low)) * band;
+        stroke.path += `M${(x(at) + 1.6).toFixed(1)} ${height.toFixed(1)}h${width.toFixed(1)}`;
+        strokes.set(color + opacity, stroke);
+      }
+    }
+    return [...strokes.values()];
+  };
 
   /** The surface is flat along a passage, and slopes where two of them meet. */
   $: slope = Math.min(26, (x(starts[1] ?? total) - left) / 3);
@@ -82,49 +93,56 @@
 
   // ─── Writing ───────────────────────────────────────────────────────────
 
-  function flood(index: number, level: number, gesture?: object, from = piece) {
+  function flood(index: number, level: number, hand?: Hand, from = piece) {
     const next = between(level, 1, layers.length);
     const before = tide[index].level;
     if (next === before) return;
-    edit(setPassage(from, index, { level: next }), gesture);
+    edit(setPassage(from, index, { level: next }), hand);
     // The part the water has just reached introduces itself.
     if (next > before) taste(sample(piece, tide[index].section, 0, barOf(piece.meter), [layers[next - 1].id]));
   }
 
   function press(event: PointerEvent) {
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (!mayDraw(event, drag)) return;
     const point = pointerIn(event, stage);
     const step = ((point.x - left) / (room.right - left)) * total;
     if (step < 0 || step >= total || point.y < room.top - 10) return;
     stage.setPointerCapture(event.pointerId);
     chosen = Math.min(passageAt(piece, step), tide.length - 1);
-    drag = { index: chosen, y: point.y, from: piece, moved: false };
+    drag = { finger: event.pointerId, index: chosen, y: point.y, from: piece, moved: false };
   }
 
   function pull(event: PointerEvent) {
-    if (!drag) return;
+    if (drag?.finger !== event.pointerId) return;
     const point = pointerIn(event, stage);
     drag.moved ||= Math.abs(point.y - drag.y) > 5;
     if (drag.moved) flood(drag.index, Math.round((room.bottom - point.y) / band), drag, drag.from);
   }
 
   function release(event: PointerEvent) {
+    if (drag?.finger !== event.pointerId) return;
     // A tap does not move the water: it dips an ear in it.
-    if (drag && !drag.moved) seek(between(((pointerIn(event, stage).x - left) / (room.right - left)) * total, 0, total - 1));
+    if (event.type === "pointerup" && !drag.moved) seek(between(((pointerIn(event, stage).x - left) / (room.right - left)) * total, 0, total - 1));
     drag = null;
   }
 
-  const keys = {};
   function onKey(event: KeyboardEvent, index: number) {
     const by = { ArrowUp: 1, ArrowDown: -1 }[event.key];
     if (!by) return;
     event.preventDefault();
     chosen = index;
-    flood(index, tide[index].level + by, keys);
+    flood(index, tide[index].level + by, `passage ${index}`);
   }
 
-  const setPart = (id: PartId, change: Partial<Part>, gesture?: object) =>
-    edit({ ...piece, parts: piece.parts.map((part) => (part.id === id ? { ...part, ...change } : part)) }, gesture);
+  const setPart = (id: PartId, change: Partial<Part>, hand?: Hand) =>
+    edit({ ...piece, parts: piece.parts.map((part) => (part.id === id ? { ...part, ...change } : part)) }, hand);
+
+  /** The part goes to the other end of the list, and the keyboard with it. */
+  async function toggle(id: PartId) {
+    edit(togglePart(piece, id));
+    await tick();
+    list.querySelector<HTMLInputElement>(`input[value="${id}"]`)?.focus();
+  }
 
   /** Writes another landscape, and lets it be heard before the last passage. */
   function answer() {
@@ -140,15 +158,15 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="stage tide" bind:this={stage} bind:clientWidth={width} bind:clientHeight={height} on:pointerdown={press} on:pointermove={pull} on:pointerup={release} on:pointercancel={() => (drag = null)}>
+<div class="stage tide" bind:this={stage} bind:clientWidth={width} bind:clientHeight={height} on:pointerdown={press} on:pointermove={pull} on:pointerup={release} on:pointercancel={release}>
   {#if width && height}
     <svg class="drawing" viewBox={`0 0 ${width} ${height}`}>
       <defs>
         <linearGradient id="tide-air" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#131a45" /><stop offset="1" stop-color="#2b2a5e" /></linearGradient>
         <linearGradient id="tide-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f9fc0" stop-opacity="0.62" /><stop offset="1" stop-color="#0b3f73" stop-opacity="0.95" /></linearGradient>
         <clipPath id="tide-under"><path d={`${surface}V${height}H0Z`} /></clipPath>
-        <g id="tide-marks">
-          {#each marks as { x, y, width, color, opacity }}<rect {x} {y} {width} height="3.2" rx="1.6" fill={color} {opacity} />{/each}
+        <g id="tide-marks" stroke-width="3.2" stroke-linecap="round">
+          {#each marks() as { color, opacity, path }}<path d={path} stroke={color} {opacity} />{/each}
         </g>
       </defs>
       <rect {width} {height} fill="url(#tide-air)" />
@@ -188,8 +206,9 @@
           </g>
         </g>
       {/each}
-      {#if firefly}<Firefly x={firefly.x} y={firefly.y - 7} />{/if}
     </svg>
+    <!-- On a sheet of its own: the sea is not painted again each time it moves. -->
+    <svg class="drawing over" aria-hidden="true">{#if firefly}<Firefly x={firefly.x} y={firefly.y - 7} />{/if}</svg>
   {/if}
 </div>
 
@@ -218,10 +237,10 @@
 
     <section class="field">
       <h2>{texts.layers}</h2>
-      <ul class="layers">
+      <ul class="layers" bind:this={list}>
         {#each [...layers].reverse() as { id, voice, volume }, index (id)}
           <li>
-            <label class="tick"><input type="checkbox" checked disabled={layers.length < 2} on:change={() => edit(togglePart(piece, id))} />{nameOf(id)}</label>
+            <label class="tick"><input type="checkbox" value={id} checked disabled={layers.length < 2} on:change={() => toggle(id)} />{nameOf(id)}</label>
             <button class="round" on:click={() => edit(movePart(piece, id, 1))} disabled={index === 0} aria-label={texts.up(nameOf(id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6" /></svg></button>
             <button class="round" on:click={() => edit(movePart(piece, id, -1))} disabled={index === layers.length - 1} aria-label={texts.down(nameOf(id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6" /></svg></button>
             <select value={voice} aria-label={texts.voiceOf(nameOf(id))} on:change={(event) => setPart(id, { voice: event.currentTarget.value as VoiceId })} data-testid={`voice-${id}`}>
@@ -231,7 +250,7 @@
           </li>
         {/each}
         {#each piece.parts.filter(({ on }) => !on) as { id } (id)}
-          <li class="out"><label class="tick"><input type="checkbox" checked={false} on:change={() => edit(togglePart(piece, id))} data-testid={`join-${id}`} />{nameOf(id)}</label></li>
+          <li class="out"><label class="tick"><input type="checkbox" value={id} checked={false} on:change={() => toggle(id)} data-testid={`join-${id}`} />{nameOf(id)}</label></li>
         {/each}
       </ul>
     </section>

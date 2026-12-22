@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { canListen } from "../../compose/ear/microphone";
   import { follow } from "../../compose/inspire";
   import { melodyOf } from "../../compose/melody";
@@ -7,13 +8,13 @@
   import { chordName, climb, inChord, mod, rootOf, scaleUnder, STEPS, stepName } from "../../compose/theory";
   import { dance, heightAt, HIGHEST, hopsOf, hush, LOWEST, merge, split, stretch, themeOf, within, type Hop, type ThemeNote } from "../../compose/theme";
   import { locale } from "../../ui/i18n";
-  import { between, mix, pointerIn, roomIn, smooth, tint, type Point } from "./drawing";
+  import { between, mayDraw, mix, pointerIn, roomIn, smooth, tint, type Point } from "./drawing";
   import Firefly from "./Firefly.svelte";
   import { flight } from "./flight";
   import HumPad from "./HumPad.svelte";
   import { sample } from "./listening";
   import TapPad from "./TapPad.svelte";
-  import type { Edit, Taste } from "./tool";
+  import type { Edit, Hand, Taste } from "./tool";
   import { words } from "./words";
 
   export let piece: Piece;
@@ -36,7 +37,7 @@
   let stage: HTMLDivElement;
   /** The note last touched. */
   let chosen = 0;
-  type Drag = { kind: "line"; last: Point } | { kind: "landing"; hops: Hop[]; index: number };
+  type Drag = { finger: number } & ({ kind: "line"; last: Point } | { kind: "landing"; hops: Hop[]; index: number });
   let drag: Drag | null = null;
   /** What the pad over the drawing listens to, and what came of it. */
   let ear: "tap" | "hum" | null = null;
@@ -48,14 +49,16 @@
   $: part = piece.sections[section];
   $: own = cell !== null && part.path[cell]?.own ? cell : null;
   $: notes = own === null ? part.theme : part.path[own].own!;
+  $: if (chosen >= notes.length) chosen = Math.max(0, notes.length - 1);
   $: size = cellSize(piece, part);
   $: bar = barOf(meter);
   $: hops = hopsOf(notes, size);
   $: first = (own ?? 0) * size;
   $: chords = part.chords.slice(first / bar, first / bar + part.span);
 
-  /** The theme meets its chords as it is, whatever the first star does to it. */
-  const bared = (piece: Piece) => (own === null ? editSection(piece, section, ({ path }) => ({ path: [{ shift: 0 }, ...path.slice(1)] })) : piece);
+  /** What is being written meets its chords as it is, whatever its star does to it. */
+  $: bared = (piece: Piece) =>
+    editSection(piece, section, ({ path }) => ({ path: path.map((each, index) => (index !== (own ?? 0) ? each : own === null ? { shift: 0 } : { shift: 0, own: each.own })) }));
   $: sung = melodyOf(piece, bared(piece).sections[section]);
   $: heard = sung.filter(({ cell: of }) => of === (own ?? 0)).map((note) => ({ ...note, at: note.at - first }));
 
@@ -88,11 +91,11 @@
 
   // ─── Writing ───────────────────────────────────────────────────────────
 
-  function write(next: ThemeNote[], gesture?: object): Piece {
+  function write(next: ThemeNote[], hand?: Hand): Piece {
     const changed = editSection(piece, section, ({ path }) =>
       own === null ? { theme: next } : { path: path.map((each, index) => (index === own ? { ...each, own: next } : each)) }
     );
-    edit(changed, gesture);
+    edit(changed, hand);
     return changed;
   }
 
@@ -122,16 +125,16 @@
   }
 
   function press(event: PointerEvent) {
-    if (event.button !== 0 || !event.isPrimary || ear) return;
+    if (!mayDraw(event, drag) || ear) return;
     const point = pointerIn(event, stage);
     if (point.y > floor + 12) return;
     stage.setPointerCapture(event.pointerId);
-    drag = { kind: "line", last: point };
+    drag = { finger: event.pointerId, kind: "line", last: point };
     draw(point, point, drag);
   }
 
   function pull(event: PointerEvent) {
-    if (!drag) return;
+    if (drag?.finger !== event.pointerId) return;
     const point = pointerIn(event, stage);
     if (drag.kind === "line") {
       draw(drag.last, point, drag);
@@ -144,38 +147,46 @@
     write(themeOf(swallowed ? merge(drag.hops, drag.index) : stretch(drag.hops, drag.index, landing)), drag);
   }
 
-  function release() {
-    if (drag?.kind === "landing") listen(piece, drag.hops[drag.index].at, bar);
+  function release(event: PointerEvent) {
+    if (drag?.finger !== event.pointerId) return;
+    if (drag.kind === "landing") listen(piece, drag.hops[drag.index].at, bar);
     drag = null;
   }
 
   function grab(event: PointerEvent, index: number) {
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (!mayDraw(event, drag)) return;
     event.stopPropagation();
     stage.setPointerCapture(event.pointerId);
-    drag = { kind: "landing", hops, index };
+    drag = { finger: event.pointerId, kind: "landing", hops, index };
   }
 
   const jump = (index: number) => rewrite(hops[index].step === null ? hush(hops, index) : split(hops, index, meter), hops[index].at);
   $: chosenHop = hops.findIndex(({ at }) => at === notes[chosen]?.at);
 
-  const keys = {};
   function onNote(event: KeyboardEvent, index: number) {
     const up = { ArrowUp: 1, ArrowDown: -1 }[event.key];
     const gone = event.key === "Delete" || event.key === "Backspace";
     if (!up && !gone) return;
     event.preventDefault();
     chosen = index;
-    if (gone) return rewrite(hush(hops, hops.findIndex(({ at }) => at === notes[index].at)), 0);
+    if (gone) return void silence(index);
     const next = notes.map((note, each) => (each === index ? { ...note, step: within(note.step + up!) } : note));
-    listen(write(next, keys), notes[index].at, 1);
+    listen(write(next, `note ${index}`), notes[index].at, 1);
+  }
+
+  async function silence(index: number) {
+    if (notes.length < 2) return;
+    rewrite(hush(hops, hops.findIndex(({ at }) => at === notes[index].at)), 0);
+    await tick();
+    // The last note leaves the keyboard to the one before it.
+    if (index === notes.length) stage.querySelectorAll<SVGElement>(".grip")[index - 1]?.focus();
   }
 
   function onLanding(event: KeyboardEvent, index: number) {
     const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (!by) return;
     event.preventDefault();
-    write(themeOf(stretch(hops, index, hops[index + 1].at + by * grid)), keys);
+    write(themeOf(stretch(hops, index, hops[index + 1].at + by * grid)), `landing ${index}`);
   }
 
   function onHop(event: KeyboardEvent, index: number) {
@@ -207,6 +218,11 @@
   function close(reason = "") {
     ear = null;
     problem = reason;
+    leaveKeyboard();
+  }
+
+  /** The keyboard goes back to the button that opened the pad. */
+  function leaveKeyboard() {
     if (opener instanceof HTMLElement) opener.focus();
   }
 
@@ -223,6 +239,7 @@
     const changed = editSection(piece, section, (part) => ({ chords: follow(piece, part) }));
     edit(changed);
     caught = null;
+    leaveKeyboard();
     taste(sample(changed, section, 0, 2 * size, ["melody", "pad", "bass"]));
   }
 

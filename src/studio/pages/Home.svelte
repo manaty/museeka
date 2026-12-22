@@ -7,9 +7,9 @@
   import "../compose/compose.css";
   import { listPieces } from "../compose/pieces";
   import Rosette from "../compose/Rosette.svelte";
-  import "../home.css";
   import { loadCreation } from "../island/files";
   import "../kit.css";
+  import "../home.css";
   import { loadLand, terrainOf, USUAL_LAND } from "../land/land";
   import Phrase from "../learn/Phrase.svelte";
   import { navigate, type Route } from "../router";

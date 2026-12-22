@@ -31,6 +31,7 @@
   let width = 0;
   let height = 0;
   let stage: HTMLDivElement;
+  let slider: HTMLInputElement;
   let problem = "";
 
   $: starts = passages(piece);
@@ -46,7 +47,7 @@
   $: spark = polar(100, (at ?? 0) / total);
 
   function press(event: PointerEvent) {
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (event.button !== 0) return;
     const { x, y } = pointerIn(event, stage);
     const [dx, dy] = [x - place.x - size / 2, y - place.y - size / 2];
     if (Math.hypot(dx, dy) > size / 2 + 12) return;
@@ -68,6 +69,11 @@
     const pitches = sung.map(({ midi }) => midi);
     const [low, high] = [Math.min(...pitches), Math.max(...pitches)];
     return smooth(sung.map(({ at, midi }) => ({ x: mix(3, 45, at / performance.length), y: mix(21, 3, high === low ? 0.5 : (midi - low) / (high - low)) })));
+  }
+
+  function backToTide() {
+    onIntensity(null);
+    slider.focus();
   }
 
   async function take(what: Takeaway) {
@@ -127,10 +133,11 @@
     <section class="field">
       <h2>{texts.game}</h2>
       <p class="aside">{texts.gameHint}</p>
-      <label class="field">
-        <span class="visually-hidden">{texts.intensity}</span>
+      <div class="field">
         <input
+          bind:this={slider}
           type="range"
+          aria-label={texts.intensity}
           min="1"
           max={layers.length}
           step="1"
@@ -138,11 +145,12 @@
           style={`--played: ${layers.length > 1 ? (((intensity ?? 1) - 1) / (layers.length - 1)) * 100 : 0}%`}
           aria-valuetext={intensity === null ? texts.byTide : texts.heard(layers.slice(0, intensity).map(({ id }) => words.tide.parts[id].toLowerCase()))}
           on:input={(event) => onIntensity(Number(event.currentTarget.value))}
+          on:click={(event) => onIntensity(Number(event.currentTarget.value))}
           data-testid="intensity"
         />
         <span class="ends"><span>{texts.calm}</span><span>{texts.danger}</span></span>
-      </label>
-      {#if intensity !== null}<button class="link" on:click={() => onIntensity(null)}>{texts.backToTide}</button>{/if}
+      </div>
+      {#if intensity !== null}<button class="link" on:click={backToTide}>{texts.backToTide}</button>{/if}
     </section>
 
     <section class="field">

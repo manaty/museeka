@@ -63,7 +63,7 @@
 </script>
 
 <div class="ear" data-testid="tap-pad">
-  <button class="pad" bind:this={pad} aria-label={`${texts.tapping} ${texts.byKey}`} on:pointerdown={(event) => event.isPrimary && tap(event)} on:keydown={onKeydown}>
+  <button class="pad" bind:this={pad} aria-label={`${texts.tapping} ${texts.byKey}`} on:pointerdown={(event) => event.button === 0 && tap(event)} on:keydown={onKeydown}>
     <svg class="drawing" aria-hidden="true">
       <line class="ground" x1={room.left} x2={room.right} y1={ground} y2={ground} />
       {#each taps as time, index}
@@ -76,7 +76,7 @@
   </button>
   <p>{texts.tapping} <small class="by-key">{texts.byKey}</small></p>
   <div class="answers">
-    <button on:click={onClose} data-testid="ear-cancel">{texts.cancel}</button>
+    <button on:click={() => onClose()} data-testid="ear-cancel">{texts.cancel}</button>
     {#if taps.length > 1}<button class="solid" on:click={finish} data-testid="ear-done">{texts.done}</button>{/if}
   </div>
 </div>

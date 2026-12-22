@@ -6,11 +6,11 @@
   import { mod } from "../../compose/theory";
   import { within, type ThemeNote } from "../../compose/theme";
   import { createSeededRandom } from "../../generation/random";
-  import { between, mix, pointerIn, rays, roomIn, smooth, tint } from "./drawing";
+  import { between, mayDraw, mix, pointerIn, rays, roomIn, smooth, tint } from "./drawing";
   import Firefly from "./Firefly.svelte";
   import { flight, noteAt } from "./flight";
   import { sample } from "./listening";
-  import type { Edit, Taste } from "./tool";
+  import type { Edit, Hand, Taste } from "./tool";
   import { words } from "./words";
 
   export let piece: Piece;
@@ -30,7 +30,7 @@
   let height = 0;
   let stage: HTMLDivElement;
   let chosen = 0;
-  let drag: { index: number; y: number; from: Piece } | null = null;
+  let drag: { finger: number; index: number; y: number; from: Piece } | null = null;
 
   $: ({ meter, tonic } = piece);
   $: part = piece.sections[section];
@@ -65,42 +65,42 @@
   $: turn = at === null ? -1 : Math.floor(at / size);
   $: local = at === null ? 0 : at % size;
 
-  function change(index: number, next: Partial<Cell>, gesture?: object, from = piece) {
+  function change(index: number, next: Partial<Cell>, hand?: Hand, from = piece) {
     const changed = editSection(from, section, ({ path }) => ({ path: path.map((each, at) => (at === index ? { ...each, ...next } : each)) }));
     taste(sample(changed, section, index * size, (index + 1) * size, ["melody", "pad"]));
-    edit(changed, gesture);
+    edit(changed, hand);
   }
 
-  const raise = (by: number, gesture?: object) => change(chosen, { shift: between(part.path[chosen].shift + by, -7, 7) }, gesture);
+  const raise = (by: number, hand?: Hand) => change(chosen, { shift: between(part.path[chosen].shift + by, -7, 7) }, hand);
 
   function press(event: PointerEvent, index: number) {
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (!mayDraw(event, drag)) return;
     stage.setPointerCapture(event.pointerId);
     chosen = index;
-    drag = { index, y: pointerIn(event, stage).y, from: piece };
+    drag = { finger: event.pointerId, index, y: pointerIn(event, stage).y, from: piece };
   }
 
   function pull(event: PointerEvent) {
-    if (!drag) return;
+    if (drag?.finger !== event.pointerId) return;
     const step = (frame.height - inner.top - inner.bottom) / Math.max(1, high - low);
     const was = drag.from.sections[section].path[drag.index].shift;
     const shift = between(was + Math.round((drag.y - pointerIn(event, stage).y) / Math.max(9, step)), -7, 7);
     if (shift !== part.path[drag.index].shift) change(drag.index, { shift }, drag, drag.from);
   }
 
-  function release() {
+  function release(event: PointerEvent) {
+    if (drag?.finger !== event.pointerId) return;
     // A figure that did not move was only touched, to be heard.
-    if (drag && drag.from === piece) taste(sample(piece, section, drag.index * size, (drag.index + 1) * size, ["melody", "pad"]));
+    if (drag.from === piece) taste(sample(piece, section, drag.index * size, (drag.index + 1) * size, ["melody", "pad"]));
     drag = null;
   }
 
-  const keys = {};
   function onKey(event: KeyboardEvent, index: number) {
     const by = { ArrowUp: 1, ArrowDown: -1 }[event.key];
     if (!by && event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
     chosen = index;
-    if (by) raise(by, keys);
+    if (by) raise(by, `star ${index}`);
   }
 
   function writeApart() {
@@ -112,6 +112,7 @@
   }
 
   $: cell = part.path[chosen];
+  /** Writing apart leads to the drawing of the theme, where a lesson does not go. */
   $: turns = [
     { id: "up", on: false, act: () => raise(1), off: cell.shift >= 7 },
     { id: "down", on: false, act: () => raise(-1), off: cell.shift <= -7 },
@@ -120,7 +121,7 @@
     { id: "question", on: cell.ending === "question", act: () => change(chosen, { ending: cell.ending === "question" ? undefined : "question" }) },
     { id: "answer", on: cell.ending === "answer", act: () => change(chosen, { ending: cell.ending === "answer" ? undefined : "answer" }) },
     { id: "rest", on: Boolean(cell.rest), act: () => change(chosen, { rest: !cell.rest || undefined }) },
-    { id: "own", on: Boolean(cell.own), act: writeApart }
+    ...(bare ? [] : [{ id: "own", on: Boolean(cell.own), act: writeApart } as const])
   ] as const satisfies Array<{ id: keyof typeof texts.turns; on: boolean; act: () => void; off?: boolean }>;
 
   const GLYPHS: Record<keyof typeof texts.turns, string> = {
@@ -233,7 +234,7 @@
         </button>
       {/each}
     </div>
-    {#if cell.own && !locked}<button class="link" on:click={() => onCell(chosen)}>{texts.edit}</button>{/if}
+    {#if cell.own && !locked && !bare}<button class="link" on:click={() => onCell(chosen)}>{texts.edit}</button>{/if}
   </section>
 
   {#if !bare}

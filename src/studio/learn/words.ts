@@ -36,7 +36,7 @@ const fr = {
   keep: "Retiens",
   elsewhere: "La même idée ailleurs",
   next: (name: string) => `Leçon suivante : ${name.toLowerCase()}`,
-  last: "Écouter ma phrase",
+  last: "Voir ma phrase",
   carry: "Emporter ma version dans Composer",
 
   lessons: {
@@ -67,7 +67,7 @@ const fr = {
         current: "De la dernière étape, un courant ramène à la première"
       },
       keep: "La tension fait avancer, le retour fait du bien. L'accord qui précède la maison est celui qui donne envie de rentrer.",
-      famous: { title: "Canon en ré", by: "Johann Pachelbel", about: "Huit îles, toujours les mêmes, et un courant qui ramène au départ." }
+      famous: { title: "Canon en ré", by: "Johann Pachelbel", about: "Huit étapes, toujours les mêmes, et un courant qui ramène au départ." }
     },
     rhythm: {
       name: "Rythme",
@@ -179,7 +179,7 @@ const en: typeof fr = {
   keep: "Remember",
   elsewhere: "The same idea elsewhere",
   next: (name) => `Next lesson: ${name.toLowerCase()}`,
-  last: "Hear my phrase",
+  last: "See my phrase",
   carry: "Take my version to Compose",
 
   lessons: {
@@ -210,7 +210,7 @@ const en: typeof fr = {
         current: "From the last stop, a current leads back to the first"
       },
       keep: "Tension moves the music forward, coming back feels good. The chord just before home is the one that makes you want to return.",
-      famous: { title: "Canon in D", by: "Johann Pachelbel", about: "Eight islands, always the same ones, and a current that leads back to the start." }
+      famous: { title: "Canon in D", by: "Johann Pachelbel", about: "Eight stops, always the same ones, and a current that leads back to the start." }
     },
     rhythm: {
       name: "Rhythm",

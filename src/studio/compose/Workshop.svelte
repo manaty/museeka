@@ -8,6 +8,7 @@
   import { t } from "../../ui/i18n";
   import { programmeFor, isWhole, sameMoment } from "./listening";
   import Tool from "./Tool.svelte";
+  import type { Hand } from "./tool";
   import { words } from "./words";
   import "../kit.css";
   import "../maker.css";
@@ -21,6 +22,7 @@
   /** The music is there to be heard, not changed. */
   export let locked = false;
   export let notice = "";
+  export let playing = false;
 
   /** The section being written. */
   let section = 0;
@@ -30,9 +32,11 @@
   let intensity: number | null = null;
   let past: Piece[] = [];
   let future: Piece[] = [];
-  let hand: object | undefined;
+  let hand: Hand | undefined;
 
-  let playing = false;
+  let root: HTMLElement;
+  /** When the drawing was first seen. */
+  let seen = Infinity;
   let tuning = false;
   /** The step being heard, null in silence. */
   let at: number | null = null;
@@ -48,10 +52,14 @@
   $: if (piece.id !== opened) reopen(piece);
   $: if (gesture !== shown) turnTo(gesture);
   $: section = Math.min(section, piece.sections.length - 1);
+  $: if (cell !== null && !piece.sections[section].path[cell]?.own) cell = null;
   $: programme = programmeFor(piece, gesture, section, intensity);
   $: if (programme) void player.refresh().catch(noSound);
 
-  onMount(() => (frame = requestAnimationFrame(loop)));
+  onMount(() => {
+    frame = requestAnimationFrame(loop);
+    void takeFocus();
+  });
 
   onDestroy(() => {
     cancelAnimationFrame(frame);
@@ -59,9 +67,11 @@
     player.stop();
   });
 
-  function loop() {
+  function loop(time: number) {
     frame = requestAnimationFrame(loop);
+    seen = Math.min(seen, time);
     playing = player.playing;
+    tuning = player.wanted && !playing;
     at = player.position();
   }
 
@@ -75,20 +85,28 @@
   }
 
   function turnTo(next: Gesture) {
-    if (at !== null) player.seek(sameMoment(piece, at, section, [shown, next]));
+    if (isWhole(shown) !== isWhole(next)) player.carry((step) => sameMoment(piece, step, section, [shown, next]));
     shown = next;
     intensity = null;
+    hand = undefined;
+    if (next !== "theme") cell = null;
+    void takeFocus();
+  }
+
+  /** The button that led here may have gone: whoever uses a keyboard goes on from the title. */
+  export async function takeFocus() {
+    await tick();
+    if (document.activeElement === document.body) root?.querySelector<HTMLElement>(".panel h1")?.focus();
   }
 
   // ─── Listening ─────────────────────────────────────────────────────────
 
   export async function play(from = 0) {
     hushCue();
-    notice = "";
+    if (notice === words.notices.sound) notice = "";
     tuning = true;
     await tick(); // the player reads what the page has just put on the table
     await player.play(from).catch(noSound);
-    tuning = false;
   }
 
   /** Starts again from the first note. */
@@ -98,29 +116,29 @@
   }
 
   function togglePlay() {
-    if (playing || tuning) player.stop();
+    if (player.wanted) player.stop();
     else void play();
   }
 
   /** What a gesture has just changed, for those who write in silence. */
   function taste(sounds: Sound[]) {
-    if (!player.playing && !tuning && !locked) void player.taste(sounds).catch(noSound);
+    if (!player.wanted && !locked) void player.taste(sounds).catch(noSound);
   }
 
-  function quiet() {
+  export function quiet() {
     player.stop();
     hushCue();
   }
 
   function seek(step: number) {
-    if (playing) player.seek(step);
+    if (player.wanted) player.seek(step);
     else void play(step);
   }
 
   /** Tries how the game will use the music. */
   function setIntensity(level: number | null) {
     intensity = level;
-    if (level !== null && !playing && !tuning) void play();
+    if (level !== null && !player.wanted) void play();
   }
 
   async function playCue(id: CueId) {
@@ -141,31 +159,35 @@
   function write(index: number) {
     section = index;
     cell = null;
+    hand = undefined;
   }
 
   function writeCell(index: number | null) {
     cell = index;
+    hand = undefined;
     if (index !== null) gesture = "theme";
+    void takeFocus();
   }
 
   // ─── Writing ───────────────────────────────────────────────────────────
 
-  /** Changes the piece. All the moves of one drag count as a single change. */
-  export function edit(next: Piece, drag?: object) {
+  /** Changes the piece. All the moves of one hand count as a single change. */
+  export function edit(next: Piece, by?: Hand) {
     if (locked) return;
-    if (!drag || drag !== hand) {
+    if (!by || by !== hand) {
       past = [...past.slice(-99), piece];
       future = [];
     }
-    hand = drag;
+    hand = by;
     show(next);
   }
 
-  const show = (next: Piece) => (piece = { ...next, updatedAt: Date.now() });
+  /** Each version is later than the last, even when the clock of the machine is set back. */
+  const show = (next: Piece) => (piece = { ...next, updatedAt: Math.max(Date.now(), piece.updatedAt + 1) });
 
   function undo() {
     const before = past.at(-1);
-    if (!before) return;
+    if (!before || locked) return;
     past = past.slice(0, -1);
     future = [piece, ...future];
     hand = undefined;
@@ -174,11 +196,25 @@
 
   function redo() {
     const after = future[0];
-    if (!after) return;
+    if (!after || locked) return;
     future = future.slice(1);
     past = [...past, piece];
     hand = undefined;
     show(after);
+  }
+
+  /** Each time a hand comes down, a new change begins. */
+  function onPress(event: PointerEvent) {
+    if (event.isPrimary) hand = undefined;
+    if (isEcho(event)) event.stopPropagation();
+  }
+
+  /** The second half of a double click is not meant for what has just appeared under it. */
+  const isEcho = (event: Event) => event.timeStamp - seen < 300;
+  function onClick(event: MouseEvent) {
+    if (event.detail < 2 || !isEcho(event)) return;
+    event.stopPropagation();
+    event.preventDefault();
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -191,18 +227,19 @@
       else undo();
     } else if (key === " " && !event.ctrlKey && !event.metaKey && !event.altKey && !event.defaultPrevented && !target?.closest("button, a, label, summary")) {
       event.preventDefault();
-      togglePlay();
+      if (!root.querySelector(".ear")) togglePlay(); // the music keeps quiet while the page listens to someone
     }
   }
 </script>
 
 <svelte:window on:keydown={onKeydown} />
 
-<div class="kit maker composer" class:locked data-gesture={gesture} data-testid="composer">
+<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+<div class="kit maker composer" class:locked bind:this={root} on:pointerdown|capture={onPress} on:click|capture={onClick} data-gesture={gesture} data-testid="composer">
   <Tool {gesture} {piece} {section} {at} {edit} {taste} {seek} {cell} onCell={writeCell} {intensity} onIntensity={setIntensity} {cue} onCue={playCue} {quiet} {bare} {locked}>
     <svelte:fragment slot="top">
       {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
-      <slot name="top" {section} />
+      <slot name="top" {section} {cell} />
     </svelte:fragment>
     <slot name="bottom" slot="bottom" {section} />
   </Tool>

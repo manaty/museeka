@@ -47,6 +47,9 @@ export function pointerIn(event: PointerEvent, element: Element): Point {
   return { x: event.clientX - left, y: event.clientY - top };
 }
 
+/** A drawing follows one finger at a time. Another may rest on the glass, or come down first. */
+export const mayDraw = (event: PointerEvent, drag: { finger: number } | null) => event.button === 0 && (!drag || drag.finger === event.pointerId);
+
 export const between = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 export const mix = (from: number, to: number, share: number) => from + (to - from) * share;
 
@@ -58,7 +61,7 @@ export function roomIn(width: number, height: number): Room {
   const margin = small ? 14 : 32;
   const [above, below] = small ? [66, 74] : [104, 92];
   // A stage that is not laid out yet measures nothing: the drawings still need some room.
-  return { left: margin, right: Math.max(width, 320) - margin, top: above, bottom: Math.max(height, 320) - below, small };
+  return { left: margin, right: (width || 320) - margin, top: above, bottom: Math.max(above + 40, (height || 320) - below), small };
 }
 
 /** A star that says something is reached, in a square of 24. */

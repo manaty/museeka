@@ -52,7 +52,7 @@
         stop = close;
         listening = true;
       },
-      () => onClose(texts.closed)
+      () => left || onClose(texts.closed)
     );
     return () => {
       left = true;

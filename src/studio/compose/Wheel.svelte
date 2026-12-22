@@ -5,11 +5,12 @@
   import { DRUM_RINGS, LANES, RINGS, type Piece, type Ring, type RingId } from "../../compose/piece";
   import { barOf, beatOf, weightOf, type Meter } from "../../compose/rhythm";
   import { mod } from "../../compose/theory";
+  import { togglePart } from "../../compose/tide";
   import type { PartId } from "../../compose/voices";
-  import { at as point, between, mix, pointerIn, polar, roomIn, smooth, wedge, type Point } from "./drawing";
+  import { at as point, between, mayDraw, mix, pointerIn, polar, roomIn, smooth, wedge, type Point } from "./drawing";
   import Firefly from "./Firefly.svelte";
   import { sample } from "./listening";
-  import type { Edit, Taste } from "./tool";
+  import type { Edit, Hand, Taste } from "./tool";
   import { words } from "./words";
 
   export let piece: Piece;
@@ -29,7 +30,7 @@
   let stage: HTMLDivElement;
   /** The ring being written: it opens wide, the others make room. */
   let active: RingId = "low";
-  let drag: { step: number; lane: number | null } | null = null;
+  let drag: { finger: number; lane: number | null } | null = null;
 
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const share = (ring: RingId, open: RingId) => (ring === open ? (ring === "cascade" ? 6 : 4.2) : ring === "cascade" ? 2.4 : 1);
@@ -68,21 +69,18 @@
 
   // ─── Writing ───────────────────────────────────────────────────────────
 
-  function lay(ring: Ring, gesture?: object): Piece {
-    const plays = ring.some((lane) => lane !== null);
-    const next = {
-      ...piece,
-      wheel: { ...wheel, [active]: ring },
-      // A part that was left out joins in with its first pebble.
-      parts: piece.parts.map((part) => (plays && part.id === partOf(active) ? { ...part, on: true } : part))
-    };
-    edit(next, gesture);
+  function lay(ring: Ring, hand?: Hand): Piece {
+    const laid = { ...piece, wheel: { ...wheel, [active]: ring } };
+    const out = piece.parts.some(({ id, on }) => id === partOf(active) && !on);
+    // A part that was left out joins in with its first pebble.
+    const next = out && ring.some((lane) => lane !== null) ? togglePart(laid, partOf(active)) : laid;
+    edit(next, hand);
     return next;
   }
 
-  function put(step: number, lane: number | null, gesture?: object) {
+  function put(step: number, lane: number | null, hand?: Hand) {
     if (wheel[active][step] === lane) return;
-    const next = lay(wheel[active].map((each, index) => (index === step ? lane : each)), gesture);
+    const next = lay(wheel[active].map((each, index) => (index === step ? lane : each)), hand);
     if (lane !== null) taste(sample(next, section, step, step + 1, [partOf(active)]));
   }
 
@@ -100,7 +98,7 @@
   }
 
   function press(event: PointerEvent) {
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (!mayDraw(event, drag)) return;
     const { ring, step, lane } = aim(event);
     if (!ring) return;
     if (ring !== active) {
@@ -109,26 +107,28 @@
     }
     stage.setPointerCapture(event.pointerId);
     const taken = wheel[active][step];
-    drag = { step, lane: taken === lane ? null : lane };
+    drag = { finger: event.pointerId, lane: taken === lane ? null : lane };
     put(step, drag.lane, drag);
   }
 
   /** A hand that stays down goes on laying pebbles, or picking them up. */
   function pull(event: PointerEvent) {
-    if (!drag) return;
+    if (drag?.finger !== event.pointerId) return;
     const { step, lane } = aim(event);
     if (drag.lane !== null && LANES[active] > 2) drag.lane = lane;
-    drag.step = step;
     put(step, drag.lane, drag);
   }
 
-  const keys = {};
+  function release(event: PointerEvent) {
+    if (drag?.finger === event.pointerId) drag = null;
+  }
+
   function onStep(event: KeyboardEvent, step: number) {
     const lane = wheel[active][step];
     const turn = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     const rise = { ArrowUp: 1, ArrowDown: -1 }[event.key];
     if (turn) stage.querySelector<SVGElement>(`[data-step="${mod(step + turn, bar)}"]`)?.focus();
-    else if (rise) put(step, between((lane ?? 0) + (lane === null ? 0 : rise), 0, LANES[active] - 1), keys);
+    else if (rise) put(step, between((lane ?? 0) + (lane === null ? 0 : rise), 0, LANES[active] - 1), `${active} ${step}`);
     else if (event.key === "Enter" || event.key === " ") put(step, lane === null ? Math.min(1, LANES[active] - 1) : null);
     else return;
     event.preventDefault();
@@ -149,7 +149,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="stage wheel" bind:this={stage} bind:clientWidth={width} bind:clientHeight={height} on:pointerdown={press} on:pointermove={pull} on:pointerup={() => (drag = null)} on:pointercancel={() => (drag = null)}>
+<div class="stage wheel" bind:this={stage} bind:clientWidth={width} bind:clientHeight={height} on:pointerdown={press} on:pointermove={pull} on:pointerup={release} on:pointercancel={release}>
   {#if width && height}
     <svg class="drawing" viewBox={`0 0 ${width} ${height}`}>
       <defs>

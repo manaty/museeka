@@ -317,6 +317,58 @@ test("a rhythm tapped with one finger becomes the rhythm of the theme", async ({
   expect(await landings.evaluateAll((all) => all.map((landing) => Number(landing.getAttribute("aria-valuenow"))))).toEqual([8, 12, 16, 24]);
 });
 
+for (const [width, height] of [[320, 568], [667, 375]]) {
+  test(`on a screen of ${width} by ${height}, every hop of a theme stays within reach of a finger`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/studio/#/learn/rhythm");
+    await page.getByTestId("begin").click();
+    const hops = page.locator("[data-testid^=hop-]");
+    const before = await hops.count();
+    await hops.first().click();
+    await expect(hops).toHaveCount(before + 1);
+    await hops.last().click();
+    await expect(hops).toHaveCount(before + 2);
+  });
+}
+
+test("a second finger on a drawing does not take over from the first", async ({ page }) => {
+  await page.goto("/studio/#/compose");
+  await page.getByTestId("scene-blank").click();
+  const session = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...fingers: Point[]) =>
+    session.send("Input.dispatchTouchEvent", { type, touchPoints: fingers.map(([x, y], id) => ({ x, y, id })) });
+  const light = () => page.getByTestId("sun").getAttribute("aria-valuetext");
+  const [x, y] = await middle(page.locator(".sky .disc"));
+  await page.waitForTimeout(400); // the end of a double click would not count
+  const before = await light();
+  await touch("touchStart", [x, y]);
+  await touch("touchMove", [x, y + 160]);
+  await expect.poll(light).not.toBe(before);
+  const drawn = await light();
+  await touch("touchStart", [x, y + 160], [x + 200, y]);
+  await touch("touchMove", [x, y + 160], [x + 260, y - 20]);
+  await touch("touchEnd");
+  expect(await light()).toBe(drawn);
+  await page.getByTestId("undo").click();
+  expect(await light()).toBe(before);
+});
+
+test("with a keyboard alone, each gesture starts from its title, and a note that goes leaves its place to another", async ({ page }) => {
+  await page.goto("/studio/#/compose");
+  await page.getByTestId("scene-forest").press("Enter");
+  const title = page.getByRole("heading", { level: 1 });
+  await expect(title).toBeFocused();
+  await page.getByTestId("next").press("Enter");
+  await expect(page.getByTestId("stop-1")).toBeVisible();
+  await expect(title).toBeFocused();
+  await page.getByTestId("gesture-theme").press("Enter");
+  const notes = page.locator("[data-testid^=note-]");
+  const before = await notes.count();
+  await notes.last().press("Delete");
+  await expect(notes).toHaveCount(before - 1);
+  await expect(notes.last()).toBeFocused();
+});
+
 test("a piece opened from a file shows up at once, and never takes the place of newer work", async ({ page }) => {
   await page.goto("/studio/#/compose");
   await page.getByTestId("scene-cave").click();

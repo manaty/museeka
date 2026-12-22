@@ -2,7 +2,7 @@
   import { onDestroy, tick } from "svelte";
   import { lessonOf, LESSONS, phraseOf, type LessonId } from "../../compose/lessons";
   import { rehearse } from "../../compose/perform";
-  import type { Piece } from "../../compose/piece";
+  import { newPieceId, type Piece } from "../../compose/piece";
   import { playOnce } from "../../compose/sound/player";
   import { STAR } from "../compose/drawing";
   import { keepPiece } from "../compose/pieces";
@@ -27,6 +27,7 @@
   type Scene = number | "mine" | "famous";
 
   let workshop: Workshop;
+  let playing = false;
   let kept: HTMLElement;
   let scene: Scene = 0;
   let mine = lesson.start;
@@ -60,6 +61,7 @@
     begun = true;
     scene = "mine";
     piece = mine;
+    void workshop.takeFocus();
   }
 
   function restart() {
@@ -87,17 +89,17 @@
 
   /** The learner's version becomes a piece like any other. */
   function carryOn() {
-    const copy = { ...mine, id: `piece_${crypto.randomUUID()}`, name: texts.title, updatedAt: Date.now() };
+    const copy = { ...mine, id: newPieceId(), name: texts.title, updatedAt: Date.now() };
     if (keepPiece(copy)) navigate("compose", copy.id);
     else notice = composer.notices.room;
   }
 </script>
 
-<Workshop bind:this={workshop} bind:piece bind:notice gesture={lesson.gesture} bare locked={scene !== "mine"}>
+<Workshop bind:this={workshop} bind:piece bind:notice bind:playing gesture={lesson.gesture} bare locked={scene !== "mine"}>
   <svelte:fragment slot="top">
     <header>
       <p class="aside">{words.lesson(index + 1)}</p>
-      <h1>{texts.title}</h1>
+      <h1 tabindex="-1">{texts.title}</h1>
       <p>{begun ? texts.task : texts.about}</p>
     </header>
 
@@ -140,14 +142,14 @@
       <section class="kept" role="status" bind:this={kept} data-testid="learned">
         <h2>{words.keep}</h2>
         <p>{texts.keep}</p>
-        <button class="famous" aria-pressed={scene === "famous"} on:click={() => show(scene === "famous" ? "mine" : "famous")} data-testid="famous">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={scene === "famous" ? "M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" : "M8 4.8v14.4L19.5 12Z"} /></svg>
+        <button class="famous" aria-pressed={scene === "famous" && playing} on:click={() => (scene === "famous" && playing ? workshop.quiet() : show("famous"))} data-testid="famous">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={scene === "famous" && playing ? "M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" : "M8 4.8v14.4L19.5 12Z"} /></svg>
           <span><strong>{texts.famous.title}</strong><small>{texts.famous.by}</small></span>
         </button>
         <p class="aside">{texts.famous.about}</p>
         <button class="link" on:click={carryOn}>{words.carry}</button>
       </section>
-    {:else if begun && mine !== lesson.start}
+    {:else if scene === "mine" && mine !== lesson.start}
       <button class="link" on:click={restart}>{words.again}</button>
     {/if}
     {#if !begun || learned}

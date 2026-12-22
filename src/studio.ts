@@ -1,5 +1,8 @@
 import "@fontsource/marcellus/latin-400.css";
 import "./styles.css";
+// What pages share comes first, whichever page is loaded first: each page may then have its own way.
+import "./studio/kit.css";
+import "./studio/maker.css";
 import { mount } from "svelte";
 import StudioApp from "./studio/StudioApp.svelte";
 
