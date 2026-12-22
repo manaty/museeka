@@ -78,6 +78,23 @@ describe("Music for a game", () => {
     if (bass.length) expect((bass[0].midi - piece.tonic) % 12).toBe(0);
   });
 
+  it("ends with the instruments that were playing, and with nobody else", () => {
+    const heard = ({ sounds }: { sounds: Array<{ part: string }> }) => new Set(sounds.map(({ part }) => part));
+    for (const piece of pieces) {
+      // Whoever has no pebble in the wheel has been silent all along.
+      const quiet = { ...piece, wheel: Object.fromEntries(Object.entries(piece.wheel).map(([ring, lanes]) => [ring, lanes.map(() => null)])) as Piece["wheel"] };
+      expect(heard(withEnd(quiet)), piece.name).toEqual(heard(perform(quiet)));
+    }
+  });
+
+  it("gives every sound in the order it is heard, up to the last cymbal", () => {
+    for (const piece of pieces) {
+      for (const { sounds } of [withEnd(piece), ...CUES.map((id) => cueOf(piece, id).performance)]) {
+        expect(sounds.every(({ at }, index) => index === 0 || at >= sounds[index - 1].at), piece.name).toBe(true);
+      }
+    }
+  });
+
   it.each(CUES)("draws a short '%s' from the theme of any piece, with its own band", (id) => {
     for (const piece of pieces) {
       const cue = cueOf(piece, id);

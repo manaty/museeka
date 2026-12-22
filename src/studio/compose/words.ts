@@ -365,6 +365,9 @@ Web     Copie ce dossier dans ton jeu, puis :
             music.setIntensity(0.4); // 0 : calme, 1 : toutes les couches
             music.cue("victory");
 
+        Pour un jeu plus léger, convertis les .wav en .flac, qui bouclent aussi bien, et change
+        leur nom dans music.json.
+
 Godot   Un AudioStreamSynchronized (Godot 4.3), une couche par flux, puis set_sync_stream_volume.
 Unity   Une AudioSource par couche avec Loop coché, lancées ensemble par PlayScheduled, puis volume.
 `,
@@ -733,6 +736,9 @@ Web     Copy this folder into your game, then:
             button.addEventListener("click", () => music.play());
             music.setIntensity(0.4); // 0: calm, 1: every layer
             music.cue("victory");
+
+        For a lighter game, convert the .wav files to .flac, which loop just as well, and change
+        their names in music.json.
 
 Godot   One AudioStreamSynchronized (Godot 4.3), one layer per stream, then set_sync_stream_volume.
 Unity   One AudioSource per layer with Loop checked, started together with PlayScheduled, then volume.

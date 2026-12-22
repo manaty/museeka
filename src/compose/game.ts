@@ -40,8 +40,10 @@ export function withEnd(piece: Piece): Performance {
     ],
     tide: [{ section: 0, level }]
   });
-  const end = perform(rest).sounds.filter(({ at }) => at >= bar);
-  if (end.some(({ part }) => part === "drums")) end.push({ part: "drums", at: bar, length: bar, midi: CYMBAL, velocity: 0.6, nudge: 0 });
+  // Those who had nothing to play until now stay silent.
+  const band = new Set(sounds.map(({ part }) => part));
+  const end = perform(rest).sounds.filter(({ part, at }) => at >= bar && band.has(part));
+  if (end.some(({ part }) => part === "drums")) end.unshift({ part: "drums", at: bar, length: bar, midi: CYMBAL, velocity: 0.6, nudge: 0 });
   return { sounds: [...sounds, ...end.map((sound) => ({ ...sound, at: sound.at - bar + length }))], length: length + bar };
 }
 

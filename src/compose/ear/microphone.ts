@@ -13,32 +13,33 @@ const EVERY = 0.013;
 export async function listenTo(onHeard: (heard: Heard) => void): Promise<() => void> {
   const context = new AudioContext();
   let stream: MediaStream | null = null;
+  let frame = 0;
+  const close = () => {
+    cancelAnimationFrame(frame);
+    for (const track of stream?.getTracks() ?? []) track.stop();
+    void context.close();
+  };
   try {
     // The filters made for speech take a steady hum for a noise, and remove it.
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     await context.resume();
+    const analyser = context.createAnalyser();
+    analyser.fftSize = context.sampleRate > 60_000 ? 4096 : 2048;
+    context.createMediaStreamSource(stream).connect(analyser);
+    const sound = new Float32Array(analyser.fftSize);
+    const delay = analyser.fftSize / 2 / context.sampleRate;
+    let last = 0;
+    frame = requestAnimationFrame(function hear() {
+      frame = requestAnimationFrame(hear);
+      const time = context.currentTime - delay;
+      if (time - last < EVERY) return;
+      last = time;
+      analyser.getFloatTimeDomainData(sound);
+      onHeard({ time, midi: pitchOf(sound, context.sampleRate), loud: loudnessOf(sound) });
+    });
+    return close;
   } catch (error) {
-    void context.close();
+    close(); // whatever went wrong, the microphone does not stay open
     throw error;
   }
-  const tracks = stream.getTracks();
-  const analyser = context.createAnalyser();
-  analyser.fftSize = context.sampleRate > 60_000 ? 4096 : 2048;
-  context.createMediaStreamSource(stream).connect(analyser);
-  const sound = new Float32Array(analyser.fftSize);
-  const delay = analyser.fftSize / 2 / context.sampleRate;
-  let last = 0;
-  let frame = requestAnimationFrame(function hear() {
-    frame = requestAnimationFrame(hear);
-    const time = context.currentTime - delay;
-    if (time - last < EVERY) return;
-    last = time;
-    analyser.getFloatTimeDomainData(sound);
-    onHeard({ time, midi: pitchOf(sound, context.sampleRate), loud: loudnessOf(sound) });
-  });
-  return () => {
-    cancelAnimationFrame(frame);
-    for (const track of tracks) track.stop();
-    void context.close();
-  };
 }

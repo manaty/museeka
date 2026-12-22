@@ -1,4 +1,4 @@
-import type { Sound } from "../perform";
+import type { Performance, Sound } from "../perform";
 import type { Part, Piece } from "../piece";
 import { stepSeconds } from "../rhythm";
 import { PARTS, type PartId, type VoiceId } from "../voices";
@@ -131,17 +131,17 @@ export class Band {
     return { input, delays };
   }
 
-  /** Seats the players a piece asks for. Those already there stay. */
-  async prepare(piece: Piece, focus: Partial<Record<PartId, number>> = {}): Promise<void> {
+  /** Seats the players a piece asks for, and waits for those who have something to play. Those already there stay. */
+  async prepare(piece: Piece, { sounds }: Performance, focus: Partial<Record<PartId, number>> = {}): Promise<void> {
     // An echo falls three steps later in two-beat time, four otherwise: between the notes, never on them.
     const delay = stepSeconds(piece.meter, piece.tempo) * (piece.meter === "4/4" ? 3 : 4);
     for (const echo of this.echoes) echo.delayTime.value = delay;
     for (const part of piece.parts) this.seat(part, focus[part.id] ?? 1);
-    await this.ready();
+    await this.ready(new Set(sounds.map(({ part }) => part)));
   }
 
   /** Waits for the players of some parts to be in their seats. */
-  async ready(parts: Iterable<PartId> = PARTS): Promise<void> {
+  async ready(parts: Iterable<PartId>): Promise<void> {
     await Promise.all([...parts].map((id) => this.channels.get(id)!.ready));
   }
 
@@ -154,6 +154,7 @@ export class Band {
       if (channel.voice === voice) channel.voice = undefined; // the network may do better next time
       throw error;
     });
+    channel.ready.catch(() => {}); // nobody may be waiting for a part that is silent
   }
 
   private async hire(channel: Channel, voice: VoiceId): Promise<void> {

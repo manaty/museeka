@@ -95,6 +95,13 @@ describe("Melody", () => {
     expect(inTune({ ...drawn, magnet: false })).toBe(false);
   });
 
+  it("gives the magnet the last word: an answer over a chord without home rests beside it, on that chord", () => {
+    const answer = editSection(blank(), 0, () => ({ chords: Array.from({ length: 4 }, () => ({ degree: 4 })), theme: readTheme("8:4 8:1"), path: Array.from({ length: 4 }, () => ({ shift: 0, ending: "answer" as const })) }));
+    const last = (piece: Piece) => melodyOf(piece, piece.sections[0]).at(-1)!.step;
+    expect(last({ ...answer, magnet: false })).toBe(0);
+    expect(Math.abs(last(answer))).toBe(1);
+  });
+
   it("keeps a sigh: a short clash that slides into the chord", () => {
     const piece = editSection(blank(), 0, () => ({ theme: readTheme("4:3 12:2") }));
     expect(steps(melodyOf(piece, piece.sections[0]).slice(0, 2))).toEqual([3, 2]);
@@ -149,8 +156,34 @@ describe("Performance", () => {
     expect(sounds.some(({ midi, part, at }) => part === "drums" && midi === CYMBAL && at === length / 2)).toBe(true);
   });
 
-  it("plays the same notes every time, so that a loop has no seam", () => {
-    for (const piece of pieces) expect(perform(piece)).toEqual(perform(piece));
+  it("plays the same notes every time, in the order they are heard", () => {
+    for (const piece of pieces) {
+      const { sounds } = perform(piece);
+      expect(sounds).toEqual(perform(piece).sounds);
+      expect(sounds.every(({ at }, index) => index === 0 || at >= sounds[index - 1].at), piece.name).toBe(true);
+    }
+  });
+
+  it("never strikes the same drum twice at once, not even to announce what comes", () => {
+    for (const piece of pieces) {
+      const rising = { ...piece, wheel: { ...piece.wheel, bright: piece.wheel.bright.map(() => 1), low: piece.wheel.low.map(() => 1) }, tide: [{ section: 0, level: 5 }, { section: 0, level: 6 }] };
+      const struck = perform({ ...rising, parts: rising.parts.map((part) => ({ ...part, on: true })) }).sounds.filter(({ part }) => part === "drums").map(({ at, midi }) => `${at} ${midi}`);
+      expect(struck.length).toBeGreaterThan(0);
+      expect(new Set(struck).size, piece.name).toBe(struck.length);
+    }
+  });
+
+  it("plays a line drawn out of reach where it can be heard, on the same notes", () => {
+    for (const step of [-28, 28]) {
+      const drawn = editSection(blank({ tonic: 11, magnet: false }), 0, () => ({ theme: [{ at: 0, length: 16, step }], path: [{ shift: Math.sign(step) * 7 }] }));
+      for (const voice of ["cello", "musicbox"] as const) {
+        const piece = { ...drawn, parts: drawn.parts.map((part) => (part.id === "melody" ? { ...part, voice } : part)) };
+        const { midi } = rehearse(piece, 0).sounds.find(({ part }) => part === "melody")!;
+        expect(midi).toBeGreaterThanOrEqual(12);
+        expect(midi).toBeLessThanOrEqual(120);
+        expect(midi % 12).toBe(11);
+      }
+    }
   });
 
   it("moves from chord to chord by small steps", () => {

@@ -33,7 +33,12 @@ async function renderAll(takes: Take[], onProgress: (share: number) => void): Pr
         shares[index] = share * secondsOf(take);
         onProgress(shares.reduce((sum, done) => sum + done, 0) / total);
       };
-      sounds[index] = stereo(await render(take.piece, take.performance, { loop: take.loop, onProgress: report }));
+      try {
+        sounds[index] = stereo(await render(take.piece, take.performance, { loop: take.loop, onProgress: report }));
+      } catch (error) {
+        while (!queue.next().done); // the others need not go on
+        throw error;
+      }
       report(1);
     }
   };
@@ -81,10 +86,14 @@ const MAKERS: Record<Takeaway, { ending: string; make: (piece: Piece, onProgress
 /** Prepares a file and hands it to the browser. */
 export async function takeAway(what: Takeaway, piece: Piece): Promise<void> {
   const { ending, make } = MAKERS[what];
-  packing.set({ what, share: 0 });
+  let over = false;
+  // After a failure, some renders may still be on their way.
+  const report = (share: number) => over || packing.set({ what, share });
+  report(0);
   try {
-    download(`${fileName(piece)}${ending}`, await make(piece, (share) => packing.set({ what, share })));
+    download(`${fileName(piece)}${ending}`, await make(piece, report));
   } finally {
+    over = true;
     packing.set(null);
   }
 }

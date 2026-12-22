@@ -15,6 +15,7 @@ export type Sound = {
   /** Seconds the player is late, as people are. */
   nudge: number;
 };
+/** Sounds come in the order they are heard: who renders them cannot go back in time. */
 export type Performance = { sounds: Sound[]; length: number };
 
 export const DRUMS: Record<(typeof DRUM_RINGS)[number], number> = { low: 36, bright: 38, grain: 42, wood: 76 };
@@ -234,6 +235,9 @@ function whim(part: PartId, at: number, midi: number): number {
   return (wave - Math.floor(wave)) * 2 - 1;
 }
 
+/** Pitches people hear and files can hold. A line drawn beyond them is played an octave or more away. */
+const heardAs = (midi: number) => (midi < 12 ? fold(midi, 12) : midi > 120 ? fold(midi, 109) : midi);
+
 /** Gives a part the hands of its player: register, rolled chords, tiny delays and accents. */
 function interpret(sounds: Sound[], { voice }: Part): Sound[] {
   const machine = MACHINES.has(voice);
@@ -242,7 +246,7 @@ function interpret(sounds: Sound[], { voice }: Part): Sound[] {
     const mood = machine ? 0 : whim(part, at, midi);
     return {
       ...sound,
-      midi: midi + shiftOf(part, voice),
+      midi: heardAs(midi + shiftOf(part, voice)),
       velocity: Math.min(1, velocity * (1 + mood * 0.05)),
       nudge: nudge * (ROLL[voice] ?? 0) + (mood + (machine ? 0 : 1)) * STRAY[part]
     };
@@ -262,17 +266,17 @@ function playSection(piece: Piece, section: Section): Map<PartId, Sound[]> {
   return new Map(layersOf(piece).map((part) => [part.id, interpret(played[part.id](), part)]));
 }
 
-/** A roll of drums over the last beat, to announce what comes. */
-function fill(piece: Piece, end: number): Sound[] {
+/** A roll of drums over the last beat, to announce what comes. It leaves alone the drums already struck: no hand strikes twice at once. */
+function fill(piece: Piece, end: number, struck: Sound[]): Sound[] {
   const beat = beatOf(piece.meter);
-  return Array.from({ length: beat }, (_, index) => ({
+  return Array.from({ length: beat }, (_, index): Sound => ({
     part: "drums",
     at: end - beat + index,
     length: 1,
     midi: index % 2 ? DRUMS.low : DRUMS.bright,
     velocity: 0.4 + (0.4 * index) / beat,
     nudge: 0
-  }));
+  })).filter(({ at, midi }) => !struck.some((sound) => sound.part === "drums" && sound.at === at && sound.midi === midi));
 }
 
 /** Steps from the start of the piece to each passage of the tide, then to its end. */
@@ -306,7 +310,7 @@ export function perform(piece: Piece): Performance {
       })
     );
     if (!heard.some(({ id }) => id === "drums")) return passage;
-    if (after && (after.section !== section || after.level > level)) passage.push(...fill(piece, end));
+    if (after && (after.section !== section || after.level > level)) passage.push(...fill(piece, end, passage));
     if (before && before.level < level) {
       passage.push({ part: "drums", at: start, length: 8, midi: CYMBAL, velocity: 0.7, nudge: 0 });
     }

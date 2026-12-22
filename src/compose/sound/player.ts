@@ -15,6 +15,8 @@ const AHEAD = 0.16;
 const AHEAD_HIDDEN = 1.6;
 /** Milliseconds the last note is left to ring. */
 const RING = 1500;
+/** Milliseconds after which nothing can be heard of a few notes tried in silence, not even their hall. */
+const FADE = 6000;
 
 /** A volume, then a limiter that keeps the loudest moments from cracking. */
 function outlet(context: AudioContext): GainNode {
@@ -44,7 +46,7 @@ export function playOnce({ piece, performance }: Programme): { stop: () => void;
   let stop = () => {};
   const done = (async () => {
     const stopped = new Promise<void>((resolve) => (stop = resolve));
-    await band.prepare(piece);
+    await band.prepare(piece, performance);
     const step = stepSeconds(piece.meter, piece.tempo);
     const start = context.currentTime + 0.08;
     for (const sound of performance.sounds) band.play(sound, start + sound.at * step, step);
@@ -66,12 +68,19 @@ export class Player {
   /** Where the last start or jump landed. */
   private landing = 0;
   private pace = 0;
-  private wanted = false;
+  private asked = false;
+  /** Sends the clock to sleep once a few notes have rung out. */
+  private rest: number | undefined;
 
   constructor(private readonly programme: () => Programme) {}
 
   get playing(): boolean {
     return this.timer !== undefined;
+  }
+
+  /** Whether music was asked for, be it heard already or still tuning up. */
+  get wanted(): boolean {
+    return this.asked;
   }
 
   /** The first call must come from a click or a key, or the browser keeps quiet. */
@@ -88,47 +97,55 @@ export class Player {
 
   /** Follows a change of instruments, volumes or tempo. */
   async refresh(): Promise<void> {
-    const { piece, focus } = this.programme();
-    await this.band?.prepare(piece, focus);
+    const { piece, performance, focus } = this.programme();
+    await this.band?.prepare(piece, performance, focus);
   }
 
   /** Starts from a step of the piece, once every instrument is ready. */
   async play(from = 0): Promise<void> {
-    if (this.playing || this.wanted) return;
-    this.wanted = true;
+    if (this.asked) return;
+    const band = this.open();
+    this.asked = true;
+    this.cursor = from;
     try {
-      this.open();
       await this.refresh();
     } catch (error) {
-      this.wanted = false;
+      if (band === this.band) this.asked = false;
       throw error;
     }
-    // Someone may have changed their mind while the instruments were on their way.
-    if (!this.wanted) return;
-    const context = this.context!;
-    this.volume!.gain.cancelScheduledValues(context.currentTime);
-    this.volume!.gain.setValueAtTime(1, context.currentTime);
-    this.anchor = { time: context.currentTime + 0.08, step: from };
-    this.cursor = this.landing = from;
+    // Someone may have changed their mind while the instruments were on their way: the band has gone.
+    if (band !== this.band) return;
+    const { currentTime } = this.context!;
+    this.volume!.gain.cancelScheduledValues(currentTime);
+    this.volume!.gain.setValueAtTime(1, currentTime);
+    this.anchor = { time: currentTime + 0.08, step: this.cursor };
+    this.landing = this.cursor;
     this.pace = this.step();
     this.timer = window.setInterval(() => this.tick(), EVERY * 1000);
     this.tick();
   }
 
+  /** Sends the band home. Nothing is left running, even after a few notes tried in silence. */
   stop(): void {
-    this.wanted = false;
-    if (!this.playing) return;
+    this.asked = false;
     window.clearInterval(this.timer);
+    window.clearTimeout(this.rest);
     this.timer = undefined;
-    leave(this.context!, this.volume!);
+    if (this.context) leave(this.context, this.volume!);
     this.context = this.volume = this.band = null;
   }
 
   /** Jumps to another step without stopping: what is on its way still sounds. */
   seek(step: number): void {
-    if (!this.playing) return;
     this.anchor = { time: this.timeOf(this.cursor), step };
     this.cursor = this.landing = step;
+  }
+
+  /** Goes on in other music on the same beat. `there` tells where a step of the old one is in the new one. */
+  carry(there: (step: number) => number): void {
+    const heard = this.position();
+    this.seek(there(this.cursor));
+    if (heard !== null) this.landing = Math.min(this.landing, there(heard));
   }
 
   /** The step being heard, or null in silence. */
@@ -150,6 +167,10 @@ export class Player {
     if (!this.playing) this.volume!.gain.setValueAtTime(1, currentTime);
     const step = this.step();
     for (const sound of sounds) band.play(sound, currentTime + 0.02 + sound.at * step, step);
+    // A hall costs as much to run empty as full.
+    const length = Math.max(0, ...sounds.map(({ at, length }) => at + length)) * step;
+    window.clearTimeout(this.rest);
+    this.rest = window.setTimeout(() => this.asked || void this.context?.suspend(), length * 1000 + FADE);
   }
 
   private step(): number {
@@ -181,5 +202,10 @@ export class Player {
       }
       this.cursor = lap + to;
     }
+    // The laps already made are forgotten: the piece may grow or shrink at any time.
+    const laps = Math.floor(this.cursor / length) * length;
+    this.anchor.step -= laps;
+    this.landing -= laps;
+    this.cursor -= laps;
   }
 }

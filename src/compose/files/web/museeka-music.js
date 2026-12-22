@@ -50,10 +50,12 @@ export class MuseekaMusic {
     if (this.playing) return;
     this.playing = true;
     void this.context.resume();
-    const at = this.context.currentTime + 0.05;
-    this.music.gain.cancelScheduledValues(0);
+    const { currentTime } = this.context;
+    const at = currentTime + 0.05;
+    this.music.gain.cancelScheduledValues(currentTime);
     this.music.gain.setValueAtTime(1, at);
     for (const layer of this.layers) {
+      layer.source?.stop(at); // it may still be fading out
       layer.source = this.context.createBufferSource();
       layer.source.buffer = layer.buffer;
       layer.source.loop = true;
@@ -67,7 +69,7 @@ export class MuseekaMusic {
     if (!this.playing) return;
     this.playing = false;
     const { currentTime } = this.context;
-    this.music.gain.cancelScheduledValues(0);
+    this.music.gain.cancelScheduledValues(currentTime);
     this.music.gain.setTargetAtTime(0, currentTime, seconds / 4);
     for (const { source } of this.layers) source.stop(currentTime + seconds);
   }
@@ -75,9 +77,10 @@ export class MuseekaMusic {
   /** From 0, when only the first layer is heard, to 1, when all of them are. The change takes a few seconds. */
   setIntensity(value, seconds = 2) {
     const heard = 1 + Math.min(1, Math.max(0, value)) * (this.layers.length - 1);
+    const { currentTime } = this.context;
     this.layers.forEach(({ fader }, index) => {
-      fader.gain.cancelScheduledValues(0);
-      fader.gain.setTargetAtTime(Math.min(1, Math.max(0, heard - index)), this.context.currentTime, seconds / 4);
+      fader.gain.cancelScheduledValues(currentTime);
+      fader.gain.setTargetAtTime(Math.min(1, Math.max(0, heard - index)), currentTime, seconds / 4);
     });
   }
 
@@ -92,7 +95,7 @@ export class MuseekaMusic {
     source.start();
     if (!this.playing) return;
     const { currentTime } = this.context;
-    this.music.gain.cancelScheduledValues(0);
+    this.music.gain.cancelScheduledValues(currentTime);
     this.music.gain.setTargetAtTime(0.25, currentTime, 0.05);
     this.music.gain.setTargetAtTime(1, currentTime + buffer.duration * 0.6, 0.8);
   }

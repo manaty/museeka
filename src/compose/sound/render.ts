@@ -23,11 +23,12 @@ type Options = {
 export async function render(piece: Piece, performance: Performance, { loop = false, onProgress }: Options = {}): Promise<AudioBuffer> {
   const seconds = wholeSeconds(piece, performance);
   const step = seconds / performance.length;
-  const before = loop ? TAIL + 2 : 0;
+  // A loop starts with what still rings from its own end: the longest of its notes, then the hall.
+  const before = loop ? Math.ceil(TAIL + Math.max(0, ...performance.sounds.map(({ length }) => length)) * step) : 0;
   const total = before + seconds + (loop ? 0 : TAIL);
   const context = new OfflineAudioContext(2, Math.round(total * RATE), RATE);
   const band = new Band(context, context.destination);
-  await band.prepare(piece);
+  await band.prepare(piece, performance);
 
   const notes: Array<{ sound: Sound; at: number }> = [];
   for (let pass = loop ? -Math.ceil(before / seconds) : 0; pass <= 0; pass++) {

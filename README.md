@@ -82,7 +82,9 @@ music.setIntensity(0.4); // 0 : calme, 1 : toutes les couches
 music.cue("victory"); // par-dessus la musique
 ```
 
-La notice jointe explique quoi faire dans Godot et Unity. Un morceau composé devient aussi une île, comme un fichier MIDI.
+La notice jointe explique quoi faire dans Godot et Unity. Les sons sont en WAV, que tous les moteurs lisent. Pour un jeu web, les convertir en FLAC les rend bien plus légers sans toucher à la boucle : il suffit de changer leur nom dans `music.json`.
+
+Un morceau composé devient aussi une île, comme un fichier MIDI.
 
 ### Dans le code
 
