@@ -109,6 +109,8 @@ type Film = {
   /** What is filmed: nothing starts before it is there. */
   subject: string;
   css: string;
+  /** What must be ready before the page opens. */
+  before?: (page: Page) => Promise<unknown>;
   locale?: string;
   /** Size of the page: a smaller one makes its texts larger on film. */
   view?: { width: number; height: number };
@@ -227,6 +229,12 @@ const ratings = (locale: string): Film => ({
   }
 });
 
+/** Drawings leave room above and below them for the buttons, which are not on film. */
+const DRAWING = `.studio-header, .panel, .transport, .rail, .stage text { display: none !important }
+  .composer { display: block !important } .composer .stage { position: fixed; inset: -74px 0 -62px; width: auto; height: auto; border-radius: 0 }`;
+
+const click = (page: Page, id: string) => page.evaluate((id) => document.querySelector<HTMLElement>(`[data-testid=${id}]`)!.click(), id);
+
 // ─── The films ───────────────────────────────────────────────────────────
 
 const FILMS: Record<string, Film> = {
@@ -243,6 +251,97 @@ const FILMS: Record<string, Film> = {
       await shoot.roll(3.2);
       await shoot.skip(5.2);
       await shoot.roll(3);
+    }
+  },
+
+  // The evening falls, a line rises, pebbles make a shape, the tide comes in.
+  compose: {
+    page: "compose",
+    subject: "[data-testid=scene-village]",
+    css: DRAWING,
+    view: { width: 900, height: 562 },
+    still: 3.4,
+    async shoot(shoot) {
+      const { page } = shoot;
+      const scene = async (gesture: string, hand: Place) => {
+        await click(page, `gesture-${gesture}`);
+        await shoot.skip(0.4);
+        await shoot.point(...hand);
+        await shoot.roll(0.25);
+      };
+      await click(page, "scene-village");
+      await shoot.skip(0.5);
+      await click(page, "play"); // films have no sound
+      const [x, y] = await middle(page, ".sky .disc");
+      await scene("light", [x, y]);
+      await shoot.press();
+      await shoot.glide([x - 190, y + 250], 1.3);
+      await shoot.lift();
+      await scene("theme", [100, 370]);
+      await shoot.press();
+      await shoot.glide([430, 130], 0.65);
+      await shoot.glide([850, 320], 0.75);
+      await shoot.lift();
+      await shoot.roll(0.25);
+      await click(page, "gesture-wheel");
+      await click(page, "ring-low");
+      await scene("wheel", [450, 281]);
+      for (const step of [4, 11, 14]) {
+        await shoot.glide(await middle(page, `[data-testid=step-${step}] circle`), 0.2);
+        await shoot.tap();
+        await shoot.roll(0.1);
+      }
+      await scene("tide", [450, 120]);
+      for (const [passage, to] of [[1, 470], [2, 300], [4, 60]]) {
+        const float = await middle(page, `[data-testid=passage-${passage}] rect`);
+        await shoot.glide(float, 0.15);
+        await shoot.press();
+        await shoot.glide([float[0], to], 0.35);
+        await shoot.lift();
+      }
+      await shoot.hideHand();
+      await shoot.roll(0.5);
+    }
+  },
+
+  // The lessons light their notes one by one, then the firefly plays the phrase they make.
+  learn: {
+    page: "learn",
+    subject: ".trail li a",
+    css: `.trail header, .trail li strong, .trail li span { display: none !important } .trail .way { ${FULL} height: auto !important; background: linear-gradient(#262a66, #0f1540) }
+      .trail li a { top: -28px !important; bottom: auto !important }
+      .trail li a.unlit .ring { fill: #141a4a; stroke: var(--hue-color) } .trail li a.unlit svg > :not(.ring) { display: none }`,
+    before: (page) =>
+      page.addInitScript(() => {
+        localStorage.setItem("museeka.studio.lessons.v1", '["light","journey","rhythm","line","return","question","wheel","tide"]');
+        // The music follows the clock of the film, not the one of the sound card.
+        Object.defineProperty(BaseAudioContext.prototype, "currentTime", { get: () => performance.now() / 1000 });
+      }),
+    view: { width: 900, height: 562 },
+    still: 4.6,
+    async shoot(shoot) {
+      const { page } = shoot;
+      const light = (star: number, size: number) =>
+        page.evaluate(
+          ([star, size]) => {
+            const link = document.querySelectorAll<HTMLElement>(".trail li a")[star];
+            link.classList.toggle("unlit", size === 0);
+            link.style.scale = String(size || 1);
+          },
+          [star, size] as const
+        );
+      for (let star = 0; star < 8; star++) await light(star, 0);
+      await shoot.roll(0.5);
+      for (let star = 0; star < 8; star++) {
+        for (const size of [1.7, 1.5, 1.3, 1.15, 1.05, 1]) {
+          await light(star, size);
+          await shoot.roll(1 / FPS);
+        }
+      }
+      await shoot.roll(0.3);
+      await click(page, "hear-phrase");
+      await shoot.until(() => document.querySelector(".trail .firefly"));
+      await shoot.roll(3.9);
     }
   },
 
@@ -389,6 +488,7 @@ async function main() {
       // Filmed twice as large and scaled down, for clean edges.
       const context = await browser.newContext({ viewport: view, deviceScaleFactor: (WIDTH * 2) / view.width, locale });
       const page = await context.newPage();
+      await film.before?.(page);
       await page.clock.install();
       await page.goto(`${server.resolvedUrls!.local[0]}studio/#/${film.page}`);
       await page.waitForSelector(film.subject, { state: "attached" });

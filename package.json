@@ -23,6 +23,8 @@
     "tonejs-instrument-bass-electric-mp3": "^1.1.2",
     "tonejs-instrument-cello-mp3": "^1.1.1",
     "tonejs-instrument-flute-mp3": "^1.1.2",
+    "tonejs-instrument-french-horn-mp3": "^1.1.2",
+    "tonejs-instrument-guitar-nylon-mp3": "^1.1.1",
     "tonejs-instrument-harp-mp3": "^1.1.1",
     "tonejs-instrument-piano-mp3": "^1.1.2",
     "tonejs-instrument-violin-mp3": "^1.1.1",

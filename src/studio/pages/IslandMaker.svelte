@@ -90,6 +90,8 @@
         library = all;
         const known = [asked ?? "", ...(kept?.recipe.songs ?? [])].filter((id) => all.some((midi) => midi.id === id));
         recipe = { ...(kept?.recipe ?? recipe), songs: asked && known.includes(asked) ? [asked] : known.length > 0 ? known : all.slice(0, 1).map(({ id }) => id) };
+        // Whoever composed a piece chose its instruments.
+        if (all.find(({ id }) => id === asked)?.composed) recipe = { ...recipe, sound: "original" };
       })
       .catch(() => (notice = t("error_load")));
     frame = requestAnimationFrame(loop);

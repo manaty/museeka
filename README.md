@@ -3,7 +3,8 @@
 Static 3D musical island for `museeka.com`. La musique émerge des rencontres entre un parcours volant et des objets sonores spatialisés — pas de timeline cachée.
 
 - Démo publique : `/`
-- Studio de composition : `/studio/`
+- Studio : `/studio/`
+- Composer une musique : `/studio/#/compose`, et l'apprendre : `/studio/#/learn`
 - Melody Lab : `/studio/#/melody`
 - Corpus & goûts : `/studio/#/corpus`
 - Build : `npm run build`
@@ -38,6 +39,8 @@ Pendant un morceau, la lumière passe de l'heure dorée à la nuit. Chaque pierr
 
 ## Le Studio
 
+- **Apprendre** (`/studio/#/learn`) : huit leçons courtes, à l'oreille.
+- **Composer** (`#/compose`) : sept gestes pour dessiner une musique et l'emporter dans un jeu. Voir plus bas.
 - **Mon île** (`/studio/#/music`) : choisir des morceaux, faire pousser l'île, puis toucher une pierre pour l'écouter, la déplacer ou la transformer. L'île s'ouvre ensuite dans le lecteur public (`/?island=mine`).
 - **Le terrain** (`#/scene`) : sculpter l'île, choisir sa taille et ses couleurs.
 - **MIDI** (`#/midi`) : ajouter des morceaux, les écouter en entier ou mélodie par mélodie.
@@ -47,5 +50,52 @@ Pendant un morceau, la lumière passe de l'heure dorée à la nuit. Chaque pierr
 Les petits films des cartes (`public/films/`) sont tournés dans le vrai Studio. Quand une page change d'allure, lancer `npm run film:studio` pour tous les refaire, ou `npm run film:studio -- land stones` pour quelques-uns. Il faut `ffmpeg` avec `libsvtav1`, et le Chromium de Playwright ou le chemin d'un autre dans `CHROMIUM`.
 
 Morceaux, terrain et île restent dans le navigateur (`localStorage`). L'île pousse dans un worker (`src/studio/island/`), la page reste fluide.
+
+## Apprendre et composer
+
+Chaque geste a son dessin, et la luciole y montre ce qui sonne :
+
+| Geste | Ce qu'on fait | Ce qu'on compose |
+| --- | --- | --- |
+| Lumière | traîner le soleil | le mode et le tempo |
+| Voyage | aller d'île en île | les accords |
+| Thème | tracer une ligne, couper les sauts, ou bien fredonner et taper | la mélodie et son rythme |
+| Constellations | monter, retourner ou renverser une figure | la forme du thème dans la phrase |
+| Roue | poser des galets sur des cercles | la batterie, la basse et les arpèges |
+| Marée | faire monter l'eau | les instruments, passage après passage |
+| Boucle | voir le morceau entier d'un coup d'œil | la musique d'un jeu |
+
+On peut commencer par n'importe lequel : chaque lieu proposé au départ est déjà un morceau. Une note du thème est un degré de la gamme, pas une touche de piano. Elle suit donc la lumière et les accords quand ils changent, et reste juste.
+
+Une leçon fait comparer deux versions à l'oreille, puis donne l'outil lui-même. Elle est apprise quand le morceau le montre (`src/compose/lessons.ts`). Chacune allume une note, et les huit forment une phrase que l'on peut continuer dans le Composer.
+
+### La musique d'un jeu
+
+Le dernier geste prépare une archive : le morceau en boucle sans couture, une piste par instrument, quatre signaux tirés du thème (trésor, victoire, défaite, alerte), les notes en MIDI, les crédits à recopier et un lecteur web sans dépendance :
+
+```js
+import { MuseekaMusic } from "./museeka-music.js";
+
+const music = await MuseekaMusic.load("music.json");
+startButton.addEventListener("click", () => music.play());
+music.setIntensity(0.4); // 0 : calme, 1 : toutes les couches
+music.cue("victory"); // par-dessus la musique
+```
+
+La notice jointe explique quoi faire dans Godot et Unity. Les sons sont en WAV, que tous les moteurs lisent. Pour un jeu web, les convertir en FLAC les rend bien plus légers sans toucher à la boucle : il suffit de changer leur nom dans `music.json`.
+
+Un morceau composé devient aussi une île, comme un fichier MIDI.
+
+### Dans le code
+
+`src/compose/` ne dépend pas de l'interface :
+
+- `theory.ts`, `rhythm.ts`, `theme.ts` : gammes, accords, mesures, lignes.
+- `piece.ts` : ce qu'est un morceau, tel qu'il est enregistré. `perform.ts` en fait des notes.
+- `journeys.ts`, `inspire.ts`, `advice.ts` : la tension des accords, les surprises, les conseils.
+- `ear/` : le rythme tapé et l'air fredonné. Le son du micro est analysé sur place et ne quitte pas la page.
+- `sound/` : les mêmes instruments pour l'écoute et pour l'export. `files/` : MIDI, WAV, zip et lecteur web.
+
+Les dessins sont dans `src/studio/compose/`, et les textes de chaque page dans son `words.ts`, en français et en anglais.
 
 La démo utilise du matériel musical traditionnel (domaine public) et des samples d'instruments. Voir `public/audio/ATTRIBUTION.md`.

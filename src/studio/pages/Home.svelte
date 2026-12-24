@@ -1,12 +1,17 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
+  import { startPiece } from "../../compose/scenes";
   import { MuseekaRenderer } from "../../graphics/MuseekaRenderer";
   import { t, type StringKey } from "../../ui/i18n";
   import { trackInfo } from "../../ui/tracks";
-  import "../home.css";
+  import "../compose/compose.css";
+  import { listPieces } from "../compose/pieces";
+  import Rosette from "../compose/Rosette.svelte";
   import { loadCreation } from "../island/files";
   import "../kit.css";
+  import "../home.css";
   import { loadLand, terrainOf, USUAL_LAND } from "../land/land";
+  import Phrase from "../learn/Phrase.svelte";
   import { navigate, type Route } from "../router";
   import { AT_REST, bareIsland } from "../stage";
 
@@ -34,6 +39,9 @@
 
   const mine = loadCreation()?.scene ?? null;
   const songs = mine?.paths.map((path) => trackInfo(path).title).join(", ") ?? "";
+
+  /** What the composer's door shows: the last piece written here, or one to give the idea. */
+  const piece = listPieces()[0] ?? startPiece("stars", "");
 
   let stage: HTMLDivElement;
   let renderer: MuseekaRenderer | null = null;
@@ -73,6 +81,23 @@
       </div>
     </div>
   </header>
+
+  <ul class="doors">
+    <li>
+      <a href="#/learn" data-testid="studio-card-learn">
+        <Phrase />
+        <strong>{t("studio_learn_title")}</strong>
+        <span>{t("studio_learn_desc")}</span>
+      </a>
+    </li>
+    <li>
+      <a href="#/compose" data-testid="studio-card-compose">
+        <Rosette {piece} />
+        <strong>{t("studio_compose_title")}</strong>
+        <span>{t("studio_compose_desc")}</span>
+      </a>
+    </li>
+  </ul>
 
   {#each SHELVES as { title, tools }}
     <section>

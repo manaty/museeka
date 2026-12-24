@@ -3,6 +3,8 @@
   import { t, type StringKey, locale } from "../ui/i18n";
   import { navigate, readRoute, subscribe, type Route } from "./router";
   import Home from "./pages/Home.svelte";
+  import Learn from "./pages/Learn.svelte";
+  import Composer from "./pages/Composer.svelte";
   import MidiEditor from "./pages/MidiEditor.svelte";
   import MelodyLab from "./pages/MelodyLab.svelte";
   import CorpusBrowser from "./pages/CorpusBrowser.svelte";
@@ -41,6 +43,8 @@
 
   const PAGES: Record<Route, typeof Home> = {
     home: Home,
+    learn: Learn,
+    compose: Composer,
     midi: MidiEditor,
     melody: MelodyLab,
     corpus: CorpusBrowser,
@@ -54,6 +58,8 @@
 
   const ROUTE_TITLES: Record<Route, StringKey | null> = {
     home: null,
+    learn: "studio_learn_title",
+    compose: "studio_compose_title",
     midi: "studio_midi_title",
     melody: "studio_melody_title",
     corpus: "studio_corpus_title",
@@ -69,7 +75,7 @@
   $: pageTitleKey = ROUTE_TITLES[route];
 </script>
 
-<main class="studio-shell-v2" class:fullbleed={route === "legacy"} class:open={route === "home"} class:stagewide={route === "music" || route === "scene"}>
+<main class="studio-shell-v2" class:fullbleed={route === "legacy"} class:open={route === "home"} class:stagewide={["music", "scene", "learn", "compose"].includes(route)}>
   <header class="studio-header">
     <a class="brand" href="#/" on:click|preventDefault={goHome}>
       <span class="logo">●</span>

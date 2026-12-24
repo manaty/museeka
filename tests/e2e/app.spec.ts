@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const minimalMidi = Uint8Array.from([
   0x4d, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x01, 0x01, 0xe0,
@@ -49,6 +50,21 @@ async function playToTheEnd(page: Page) {
     element.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await expect(page.getByTestId("finale")).toBeVisible({ timeout: 20_000 });
+}
+
+type Point = [x: number, y: number];
+
+async function middle(locator: Locator): Promise<Point> {
+  const { x, y, width, height } = (await locator.boundingBox())!;
+  return [x + width / 2, y + height / 2];
+}
+
+/** Draws with the mouse from point to point, without letting go. */
+async function draw(page: Page, start: Point, ...points: Point[]) {
+  await page.mouse.move(...start);
+  await page.mouse.down();
+  for (const point of points) await page.mouse.move(...point, { steps: 14 });
+  await page.mouse.up();
 }
 
 test("public demo plays, and stones sing", async ({ page }) => {
@@ -213,6 +229,181 @@ test("a MIDI file added to the Studio becomes an island", async ({ page }) => {
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-state", "good", { timeout: 60_000 });
 });
 
+test("a lesson is taken by ear, then by hand, and keeps its star lit", async ({ page }) => {
+  await page.goto("/studio/#/learn");
+  await expect(page.getByTestId("hear-phrase")).toHaveCount(0);
+  await page.getByTestId("carry-on").click();
+  await page.getByTestId("version-1").click();
+  await page.getByTestId("begin").click();
+  await expect(page.getByTestId("learned")).toHaveCount(0);
+  const [x, y] = await middle(page.locator(".sky .disc"));
+  await draw(page, [x, y], [x - 260, y + 275]);
+  await expect(page.getByTestId("learned")).toBeVisible();
+  await page.getByTestId("next").click();
+  await expect(page).toHaveURL(/#\/learn\/journey$/);
+  await page.goto("/studio/#/learn");
+  await page.reload();
+  await expect(page.getByTestId("to-light")).toHaveClass(/lit/);
+  await expect(page.getByTestId("to-journey")).not.toHaveClass(/lit/);
+  await expect(page.getByTestId("hear-phrase")).toBeVisible();
+});
+
+test("a piece is drawn gesture after gesture, found again later, and leaves as the music of a game", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/studio/#/compose");
+  await page.getByTestId("scene-blank").click();
+  const undo = page.getByTestId("undo");
+  await expect(undo).toBeDisabled();
+
+  await page.getByTestId("gesture-journey").click();
+  await page.getByTestId("stop-2").click();
+  await page.getByTestId("island-5").click();
+  await expect(undo).toBeEnabled();
+
+  await page.getByTestId("gesture-theme").click();
+  const heights = () => page.locator("[data-testid^=note-]").evaluateAll((notes) => notes.map((note) => note.getAttribute("aria-valuenow")));
+  const flat = await heights();
+  const stage = (await page.locator(".stage").boundingBox())!;
+  await draw(page, [stage.x + 60, stage.y + 420], [stage.x + stage.width * 0.6, stage.y + 160], [stage.x + stage.width - 40, stage.y + 330]);
+  const drawn = await heights();
+  expect(new Set(drawn).size).toBeGreaterThan(2);
+  await undo.click();
+  expect(await heights()).toEqual(flat);
+  await page.getByTestId("redo").click();
+  expect(await heights()).toEqual(drawn);
+
+  await page.getByTestId("gesture-wheel").click();
+  await page.getByTestId("ring-low").click();
+  await page.getByTestId("step-9").press("Enter");
+  await expect(page.getByTestId("step-9")).toBeChecked();
+
+  await page.getByTestId("gesture-loop").click();
+  await page.getByTestId("piece-name").fill("Forêt d'été");
+  await page.goto("/studio/#/compose");
+  await page.reload();
+  await page.getByTestId("my-piece").click();
+  await page.getByTestId("gesture-theme").click();
+  expect(await heights()).toEqual(drawn);
+
+  await page.getByTestId("gesture-loop").click();
+  await expect(page.getByTestId("piece-name")).toHaveValue("Forêt d'été");
+  const download = page.waitForEvent("download", { timeout: 90_000 });
+  await page.getByTestId("take-kit").click();
+  const kit = await download;
+  expect(kit.suggestedFilename()).toBe("foret-d-ete-kit.zip");
+  const names = (await readFile(await kit.path())).toString("latin1");
+  for (const file of ["loop.wav", "layers/1-", "cues/victory.wav", "music.json", "music.mid", "museeka-music.js", "CREDITS.txt"]) expect(names).toContain(`foret-d-ete/${file}`);
+});
+
+test("a rhythm tapped with one finger becomes the rhythm of the theme", async ({ page }) => {
+  await page.goto("/studio/#/compose");
+  await page.getByTestId("scene-blank").click();
+  await page.getByTestId("gesture-theme").click();
+  await page.getByTestId("tap").click();
+  const pad = page.getByTestId("tap-pad");
+  await expect(pad).toBeVisible();
+  // The page is told when each tap came, whatever the speed of the machine.
+  await pad.locator("button").first().evaluate((button) => {
+    const start = performance.now();
+    for (const beat of [0, 2, 3, 4, 6]) {
+      const tap = new PointerEvent("pointerdown", { bubbles: true, cancelable: true, isPrimary: true });
+      Object.defineProperty(tap, "timeStamp", { value: start + beat * 600 });
+      button.dispatchEvent(tap);
+    }
+  });
+  await page.getByTestId("ear-done").click();
+  await expect(pad).toHaveCount(0);
+  const landings = page.locator("[data-testid^=landing-]");
+  expect(await landings.evaluateAll((all) => all.map((landing) => Number(landing.getAttribute("aria-valuenow"))))).toEqual([8, 12, 16, 24]);
+});
+
+for (const [width, height] of [[320, 568], [667, 375]]) {
+  test(`on a screen of ${width} by ${height}, every hop of a theme stays within reach of a finger`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/studio/#/learn/rhythm");
+    await page.getByTestId("begin").click();
+    const hops = page.locator("[data-testid^=hop-]");
+    const before = await hops.count();
+    await hops.first().click();
+    await expect(hops).toHaveCount(before + 1);
+    await hops.last().click();
+    await expect(hops).toHaveCount(before + 2);
+  });
+}
+
+test("a second finger on a drawing does not take over from the first", async ({ page }) => {
+  await page.goto("/studio/#/compose");
+  await page.getByTestId("scene-blank").click();
+  const session = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...fingers: Point[]) =>
+    session.send("Input.dispatchTouchEvent", { type, touchPoints: fingers.map(([x, y], id) => ({ x, y, id })) });
+  const light = () => page.getByTestId("sun").getAttribute("aria-valuetext");
+  const [x, y] = await middle(page.locator(".sky .disc"));
+  await page.waitForTimeout(400); // the end of a double click would not count
+  const before = await light();
+  await touch("touchStart", [x, y]);
+  await touch("touchMove", [x, y + 160]);
+  await expect.poll(light).not.toBe(before);
+  const drawn = await light();
+  await touch("touchStart", [x, y + 160], [x + 200, y]);
+  await touch("touchMove", [x, y + 160], [x + 260, y - 20]);
+  await touch("touchEnd");
+  expect(await light()).toBe(drawn);
+  await page.getByTestId("undo").click();
+  expect(await light()).toBe(before);
+});
+
+test("with a keyboard alone, each gesture starts from its title, and a note that goes leaves its place to another", async ({ page }) => {
+  await page.goto("/studio/#/compose");
+  await page.getByTestId("scene-forest").press("Enter");
+  const title = page.getByRole("heading", { level: 1 });
+  await expect(title).toBeFocused();
+  await page.getByTestId("next").press("Enter");
+  await expect(page.getByTestId("stop-1")).toBeVisible();
+  await expect(title).toBeFocused();
+  await page.getByTestId("gesture-theme").press("Enter");
+  const notes = page.locator("[data-testid^=note-]");
+  const before = await notes.count();
+  await notes.last().press("Delete");
+  await expect(notes).toHaveCount(before - 1);
+  await expect(notes.last()).toBeFocused();
+});
+
+test("a piece opened from a file shows up at once, and never takes the place of newer work", async ({ page }) => {
+  await page.goto("/studio/#/compose");
+  await page.getByTestId("scene-cave").click();
+  await page.getByTestId("gesture-loop").click();
+  const download = page.waitForEvent("download");
+  await page.getByTestId("take-file").click();
+  const file = await (await download).path();
+  await page.getByTestId("piece-name").fill("Plus tard");
+  await page.goto("/studio/#/compose");
+  await page.getByTestId("open-piece").setInputFiles(file);
+  await expect(page.getByTestId("composer")).toBeVisible();
+  await page.goto("/studio/#/compose");
+  await expect(page.getByTestId("my-piece")).toHaveCount(2);
+  await expect(page.getByTestId("my-piece").filter({ hasText: "Plus tard" })).toBeVisible();
+
+  // An address whose piece is gone waits for its file.
+  const { id } = JSON.parse(await readFile(file, "utf8")) as { id: string };
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("about:blank");
+  await page.goto(`/studio/#/compose/${id}`);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.getByTestId("open-piece").setInputFiles(file);
+  await expect(page.getByTestId("composer")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a piece composed in the Studio grows into an island that sings every note", async ({ page }) => {
+  await page.goto("/studio/#/compose");
+  await page.getByTestId("scene-cave").click();
+  await page.getByTestId("gesture-loop").click();
+  await page.getByTestId("to-island").click();
+  await page.getByTestId("grow").click();
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-state", "good", { timeout: 60_000 });
+});
+
 test("land sculpted in the Studio carries the next island", async ({ page }) => {
   await page.goto("/studio/#/scene");
   const stage = page.getByTestId("land-stage");
@@ -254,7 +445,7 @@ test("on a phone, every Studio page opens at its top, fits the screen and leads 
   await page.goto("/studio/");
   const scrolled = () => page.evaluate(() => window.scrollY);
   const cards = page.locator("[data-testid^=studio-card-]");
-  await expect(cards).toHaveCount(7);
+  await expect(cards).toHaveCount(9);
   for (const id of await cards.evaluateAll((all) => all.map((card) => card.getAttribute("data-testid")!))) {
     const card = page.getByTestId(id);
     await card.scrollIntoViewIfNeeded();
