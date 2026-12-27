@@ -2,8 +2,11 @@ import { Midi } from "@tonejs/midi";
 import { describe, expect, it } from "vitest";
 import { parseIslandScene } from "../../src/data/schema";
 import { computeEncounters } from "../../src/core/encounter";
-import { samplePathState } from "../../src/core/path";
+import { samplePathAtTime, samplePathState } from "../../src/core/path";
+import type { Path3D, Terrain } from "../../src/core/types";
 import { demoScores } from "../../src/generation/demoScores";
+import { fly, FLIGHT_LIMITS, type Course, type Leg } from "../../src/generation/flight";
+import { Ground, STONE_HEIGHT, type Landmark, type Spot } from "../../src/generation/landscape";
 import { generateSceneFromScores } from "../../src/generation/sceneGenerator";
 import { clusterSpatialEvents, toSpatialScore } from "../../src/generation/clustering";
 import { parseMidiArrayBuffer } from "../../src/music/midi";
@@ -58,5 +61,60 @@ describe("generation pipeline", () => {
     expect(velocityToGain(0.1)).toBeGreaterThan(0.3);
     expect(velocityToGain(0.5)).toBeGreaterThan(0.65);
     expect(velocityToGain(1)).toBe(1);
+  });
+});
+
+describe("a flight between two stones", () => {
+  const terrain: Terrain = { type: "simple_island", radius: 96, heightScale: 14, seed: 7 };
+  const ground = new Ground(terrain);
+  const stoneAt = (x: number, z: number): Spot => ({ x, y: ground.at(x, z) + STONE_HEIGHT, z, across: 0.9, up: 1.1 });
+  const [from, between, to] = [stoneAt(10, 40), stoneAt(16, 43), stoneAt(22, 46)];
+  const course: Course = { from, to, start: 2, duration: 0.7, leaving: [17, 8], arriving: [17, 9] };
+  const flight = ({ land = ground, stones = [], landmarks = [] }: { land?: Ground; stones?: Spot[]; landmarks?: Landmark[] } = {}) =>
+    fly(course, { ground: land, landmarks, reach: 1, stonesWithin: () => [from, ...stones, to] })!;
+  const momentsOf = ({ samples }: Leg) => Array.from({ length: samples.length / 3 }, (_, i) => samples.slice(i * 3, i * 3 + 3));
+
+  it("is checked along the very curve the player follows", () => {
+    const leg = flight({ stones: [between] });
+    const { start, duration } = course;
+    const path: Path3D = {
+      id: "path",
+      name: "Path",
+      duration: start + duration,
+      mode: "flying",
+      speedScale: 1,
+      constraints: { ...FLIGHT_LIMITS, maxCurvature: 1 },
+      interpolation: "hermite",
+      points: [
+        { t: start, p: [from.x, from.y, from.z], v: leg.velocityFrom },
+        { t: start + duration / 2, ...leg.middle },
+        { t: start + duration, p: [to.x, to.y, to.z], v: leg.velocityTo }
+      ]
+    };
+    momentsOf(leg).forEach((checked, i, { length }) => {
+      const followed = samplePathAtTime(path, start + (duration * i) / (length - 1));
+      followed.forEach((value, axis) => expect(checked[axis], `axis ${axis} at moment ${i}`).toBeCloseTo(value, 3));
+    });
+  });
+
+  it("hops over a stone, a building or a mound in its way", () => {
+    const depth = ([x, y, z]: Float32Array) => Math.hypot((x - between.x) / between.across, (y - between.y) / between.up, (z - between.z) / between.across);
+    const nearest = (leg: Leg) => Math.min(...momentsOf(leg).map(depth));
+    expect(nearest(flight())).toBeLessThan(1);
+    expect(nearest(flight({ stones: [between] }))).toBeGreaterThan(0.999);
+
+    // The way crosses the edge of this one, not its middle.
+    const tower: Landmark = { x: 16.8, z: 41.4, radius: 2.2, height: 2.4 };
+    const top = ground.at(tower.x, tower.z) + tower.height;
+    const lowest = (leg: Leg) => Math.min(...momentsOf(leg).flatMap(([x, y, z]) => (Math.hypot(x - tower.x, z - tower.z) < tower.radius ? y : [])));
+    expect(lowest(flight())).toBeLessThan(top);
+    expect(lowest(flight({ landmarks: [tower] }))).toBeGreaterThan(top - 0.001);
+
+    const size = 97; // a point every 2 metres, the middle of the way at 56, 69.5
+    const heights = Array.from({ length: size * size }, (_, i) => 2.5 * Math.exp(-(((i % size) - 56) ** 2 + (Math.floor(i / size) - 69.5) ** 2) / 4));
+    const land = new Ground({ ...terrain, relief: { size, heights } });
+    const clearance = (leg: Leg) => Math.min(...momentsOf(leg).map(([x, y, z]) => y - land.at(x, z)));
+    expect(clearance(flight())).toBeLessThan(FLIGHT_LIMITS.minGroundClearance);
+    expect(clearance(flight({ land }))).toBeGreaterThan(FLIGHT_LIMITS.minGroundClearance);
   });
 });

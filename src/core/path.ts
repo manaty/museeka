@@ -15,17 +15,18 @@ function catmullRom(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: number): Vec3 {
   ];
 }
 
-/** Weights of a cubic Hermite segment, `u` running 0..1 across it. */
-export function hermiteWeights(u: number): [number, number, number, number] {
+/**
+ * Cubic Hermite curve along one axis: from `a` at speed `va` to `b` at speed `vb` in `span` seconds,
+ * `u` running 0..1 across it. The search for flights calls it by the million, hence plain numbers.
+ */
+export function hermite(a: number, va: number, b: number, vb: number, span: number, u: number): number {
   const u2 = u * u;
   const u3 = u2 * u;
-  return [2 * u3 - 3 * u2 + 1, u3 - 2 * u2 + u, 3 * u2 - 2 * u3, u3 - u2];
+  return (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * span * va + (3 * u2 - 2 * u3) * b + (u3 - u2) * span * vb;
 }
 
-function hermite(a: PathPoint, b: PathPoint, u: number): Vec3 {
-  const span = b.t - a.t;
-  const [pa, va, pb, vb] = hermiteWeights(u);
-  const along = (axis: 0 | 1 | 2) => pa * a.p[axis] + va * span * (a.v?.[axis] ?? 0) + pb * b.p[axis] + vb * span * (b.v?.[axis] ?? 0);
+function hermiteBetween(a: PathPoint, b: PathPoint, u: number): Vec3 {
+  const along = (axis: 0 | 1 | 2) => hermite(a.p[axis], a.v?.[axis] ?? 0, b.p[axis], b.v?.[axis] ?? 0, b.t - a.t, u);
   return [along(0), along(1), along(2)];
 }
 
@@ -67,7 +68,7 @@ export function samplePathAtTime(path: Path3D, time: number): Vec3 {
   const b = points[low];
   const localT = clamp((time - a.t) / Math.max(0.0001, b.t - a.t), 0, 1);
 
-  if (path.interpolation === "hermite") return hermite(a, b, localT);
+  if (path.interpolation === "hermite") return hermiteBetween(a, b, localT);
   if (points.length < 4) return lerp(a.p, b.p, localT);
 
   const p0 = points[Math.max(0, i - 1)].p;
