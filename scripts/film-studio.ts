@@ -63,11 +63,13 @@ class Shoot {
     await this.showHand();
   }
 
-  async glide([x, y]: Place, seconds: number) {
+  /** Leads the hand to a place, or to something that may move on the way. */
+  async glide(to: Place | (() => Promise<Place>), seconds: number) {
     const from = { ...this.hand };
-    await this.roll(seconds, (share) => {
+    await this.roll(seconds, async (share) => {
+      const [x, y] = typeof to === "function" ? await to() : to;
       const eased = share * share * (3 - 2 * share);
-      return this.point(from.x + (x - from.x) * eased, from.y + (y - from.y) * eased);
+      await this.point(from.x + (x - from.x) * eased, from.y + (y - from.y) * eased);
     });
   }
 
@@ -235,9 +237,16 @@ const ratings = (locale: string): Film => ({
 const DRAWING = `.studio-header, .panel, .transport, .rail, .stage text { display: none !important }
   .composer { display: block !important } .composer .stage { position: fixed; inset: -74px 0 -62px; width: auto; height: auto; border-radius: 0 }`;
 
-/** The music follows the clock of the film, not the one of the sound card. */
+/** The music follows the clock of the film, not the one of the sound card. An arrow function would not do: tsx names it with a helper the page does not have. */
 const keepTime = (page: Page) =>
-  page.addInitScript(() => void Object.defineProperty(BaseAudioContext.prototype, "currentTime", { get: () => performance.now() / 1000 }));
+  page.addInitScript(
+    () =>
+      void Object.defineProperty(BaseAudioContext.prototype, "currentTime", {
+        get() {
+          return performance.now() / 1000;
+        }
+      })
+  );
 
 const click = (page: Page, id: string) => page.evaluate((id) => document.querySelector<HTMLElement>(`[data-testid=${id}]`)!.click(), id);
 
@@ -275,18 +284,23 @@ const FILMS: Record<string, Film> = {
       await click(page, "scene-ocean");
       await shoot.until(() => document.querySelector("[data-testid=hill-1]"));
       await shoot.roll(1.9);
-      const pull = async ([x, y]: Place, [across, up]: Place, seconds: number) => {
-        await shoot.glide([x, y], 0.35);
+      const pull = async (find: () => Promise<Place>, [across, up]: Place, seconds: number) => {
+        await shoot.glide(find, 0.35);
+        const [x, y] = await find();
         await shoot.press();
         await shoot.glide([x + across, y + up], seconds);
         await shoot.roll(0.2);
         await shoot.lift();
       };
       await shoot.point(560, 330);
-      await pull(await middle(page, "[data-testid=land-sun]"), [-120, 42], 0.8);
-      const hills = await page.evaluate(() => [...document.querySelectorAll("[data-testid^=hill-]")].map((hill) => hill.getBoundingClientRect()).map(({ x, y, width, height }): Place => [x + width / 2, y + height / 2]));
-      await pull(hills.reduce((best, hill) => (Math.abs(hill[0] - 420) < Math.abs(best[0] - 420) ? hill : best)), [0, -90], 0.8);
-      await pull([520, 520], [0, -60], 0.7);
+      await pull(() => middle(page, "[data-testid=land-sun]"), [-120, 42], 0.8);
+      // The land catches up with the music: the hill to pull is the one about to be there.
+      const hills = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("[data-testid^=hill-]")].map((hill) => ({ id: hill.dataset.testid, away: Math.abs(hill.getBoundingClientRect().x - 600) }))
+      );
+      const { id } = hills.reduce((best, hill) => (hill.away < best.away ? hill : best));
+      await pull(() => middle(page, `[data-testid=${id}]`), [0, -90], 0.8);
+      await pull(async () => [520, 520], [0, -60], 0.7);
       await shoot.hideHand();
       for (const world of ["village", "stars"]) {
         await shoot.roll(0.2);
@@ -384,7 +398,7 @@ const FILMS: Record<string, Film> = {
       await shoot.roll(0.3);
       await click(page, "hear-phrase");
       await shoot.until(() => document.querySelector(".trail .firefly"));
-      await shoot.roll(3.9);
+      await shoot.roll(5.1); // as long as the phrase
     }
   },
 
