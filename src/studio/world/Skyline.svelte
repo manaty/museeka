@@ -16,6 +16,13 @@
   export let at: number;
   export let onPassage: (index: number) => void;
 
+  let map: HTMLElement;
+  /** A long piece does not fit: the passage the eye is on stays in the middle. */
+  $: center(map?.children[passage]);
+  function center(button: Element | undefined) {
+    if (button instanceof HTMLElement) map.scrollLeft = button.offsetLeft - (map.clientWidth - button.offsetWidth) / 2;
+  }
+
   $: starts = passages(piece);
   $: layers = layersOf(piece).length;
   $: views = piece.tide.map(({ section, level }, index) => {
@@ -31,7 +38,7 @@
   });
 </script>
 
-<nav class="skyline" aria-label={words.land.passages}>
+<nav class="skyline" aria-label={words.land.passages} bind:this={map}>
   {#each views as { mode, wide, water, hills }, index}
     <button
       style={`flex-grow: ${wide}; background: linear-gradient(${SKIES[mode].top}, ${SKIES[mode].low})`}

@@ -32,10 +32,13 @@ export type Frame = { width: number; height: number };
 /** The two ends of the sun's course, and its highest and lowest seats. */
 export type Course = { west: number; east: number; high: number; low: number };
 
+/** Seen closer, the sun leaves some room for the names of the lights; over the whole land, for that of the piece. */
 export function courseIn({ width, height }: Frame, near: boolean): Course {
   const { top, bottom, small } = roomIn(width, height);
-  const margin = small ? 40 : 90;
-  return { west: margin + (near ? margin : 0), east: width - margin, high: top + (small ? 22 : 40), low: mix(top, bottom, near ? 0.62 : 0.45) };
+  const east = width - (small ? 40 : 90);
+  if (near) return { west: small ? 160 : 180, east, high: top + (small ? 22 : 40), low: mix(top, bottom, small ? 0.85 : 0.62) };
+  if (small) return { west: 40, east, high: top + 120, low: Math.max(top + 160, mix(top, bottom, 0.5)) };
+  return { west: Math.min(400, width * 0.55), east, high: height < 420 ? 84 : top + 56, low: mix(top, bottom, 0.45) };
 }
 
 export const seatOf = ({ west, east, high, low }: Course, mode: Mode, tempo: number): Point => ({
@@ -56,9 +59,9 @@ type Framing = {
 const FAR: Framing = { bar: 340, most: 5.2, steep: 0.95, ground: 0.74 };
 const FRAMINGS: Record<Exclude<Gesture, "loop">, Framing> = {
   light: { bar: 210, most: 8.4, steep: 1.1, ground: 0.84 },
-  journey: { bar: 124, most: 8.4, steep: 1.7, ground: 0.83 },
-  theme: { bar: 180, most: 2.4, steep: 2, ground: 0.9 },
-  stars: { bar: 124, most: 8.4, steep: 1.5, ground: 0.82 },
+  journey: { bar: 106, most: 8.4, steep: 1.7, ground: 0.83 },
+  theme: { bar: 180, most: 2.7, steep: 2, ground: 0.9 },
+  stars: { bar: 106, most: 8.4, steep: 1.5, ground: 0.82 },
   wheel: FAR,
   tide: { bar: 104, most: 14, steep: 2.2, ground: 0.8 }
 };
@@ -85,15 +88,22 @@ export function aim(score: Score, { mode, tempo }: Pick<Piece, "mode" | "tempo">
   const roams = gesture === null || gesture === "wheel" || gesture === "tide";
   const [from, to] = gesture === "theme" ? cell : [starts[passage], starts[passage + 1]];
   const long = (to - from) / bar;
-  const seen = Math.min(between(width / (framing.bar * (small ? 0.52 : 1)), 1.6, framing.most), roams ? Infinity : Math.max(1.3, long + 0.45));
-  const across = seen * bar;
+  // On a tall page the wheel sails below the land, on a wide one beside it.
+  let ground = height * (gesture === null && small ? 0.68 : framing.ground);
+  const tallest = Math.min((ground - top) / 1.62, gesture ? Infinity : height * 0.32);
+  // A low page shows more of the land, rather than flatter hills.
+  const fitting = Math.max(between(width / (framing.bar * (small ? 0.44 : 1)), 1.6, framing.most), (width * framing.steep * 0.5) / tallest);
+  const across = Math.min(fitting, roams ? Infinity : long + (gesture === "theme" ? 0.7 : 0.4)) * bar;
   const scale = width / across;
   const ahead = step + across * 0.1;
   const center = roams ? ahead : to - from <= across ? (from + to) / 2 : between(ahead, from + across / 2 - bar * 0.25, to - across / 2 + bar * 0.25);
-  // On a tall page the wheel sails below the land, on a wide one beside it.
-  const ground = height * (gesture === null && small ? 0.68 : framing.ground);
-  const rise = Math.min(scale * bar * framing.steep, (ground - top) / 1.62, gesture ? Infinity : height * 0.32);
-  const radius = small ? 42 : between(Math.min(width, height) * 0.075, 52, 84);
+  let rise = Math.min(scale * bar * framing.steep, tallest);
+  if (gesture === "theme") {
+    // Notes far enough from one another for a finger, even if the ground has to leave the picture.
+    rise = Math.max(rise, Math.min(220, (bottom - top) / 0.8));
+    ground = Math.max(ground, top + rise * 1.62);
+  }
+  const radius = small ? 42 : between(Math.min(width, height) * 0.075, 34, 84);
   return {
     lens: { step: center, x: width / 2, y: ground, scale, rise, curve: 0 },
     bend: 0,

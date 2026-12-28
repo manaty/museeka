@@ -110,7 +110,7 @@
 .composer .rail :is(a, button) {
   position: relative;
   display: grid;
-  flex: 1;
+  flex: 1 0 auto;
   justify-items: center;
   align-content: center;
   gap: 2px;

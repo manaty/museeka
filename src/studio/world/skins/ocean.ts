@@ -1,9 +1,9 @@
 import { mix } from "../../compose/drawing";
 import { blend, css, hex, type Rgb } from "../color";
 import { body, carved, HALF, halo, once, pour, stand, trace, type Easel } from "../easel";
-import { seen } from "../lens";
 import { lit } from "../lights";
 import { clouds } from "./air";
+import { below, bump, detail, details, edge, glitter, glowUnder, hop, horizonOf, ridges, shaded, slopeOf, smoke } from "./nature";
 import type { Skin } from "./skin";
 
 const GRASS = hex("#7fae6b");
@@ -12,48 +12,20 @@ const WALL = hex("#fff8ea");
 const PINE = hex("#2f5d4a");
 const WOOD = hex("#7a4a35");
 
-const hill = (x: number, middle: number, width: number) => Math.exp(-(((x - middle) / width) ** 2));
-
 /** Islands seen from afar: some rise out of the sea, the others stay under it. */
-const farAway = (x: number, seed: number) =>
-  Math.max(0, Math.sin(x * 1.7 + seed) * 0.5 + Math.sin(x * 0.73 + seed * 2.3) * 0.6 + Math.sin(x * 4.1 + seed) * 0.12 + Math.sin(x * 9.7) * 0.03 + 0.05);
-
-/** The path the sun lays on the water, between two heights of the screen. */
-function glitter({ ctx, light, sun, time, unit }: Easel, top: number, bottom: number, strength: number) {
-  ctx.fillStyle = css(blend(light.sun, [1, 1, 1], 0.35));
-  const rows = Math.max(1, Math.round((bottom - top) / (unit * 2.6)));
-  for (let row = 0; row < rows; row++) {
-    const down = row / rows;
-    const y = top + down ** 1.25 * (bottom - top);
-    const wide = unit * (6 + down * 26);
-    ctx.globalAlpha = strength * (1 - down) ** 1.3 * (0.3 + light.day * 0.7);
-    for (let dash = 0; dash < 3; dash++) {
-      const drift = Math.sin(row * 12.9 + dash * 4.1 + time * (0.5 + dash * 0.23));
-      const long = wide * (0.2 + 0.5 * Math.abs(Math.sin(row * 7.7 + dash * 2.9 + time * 0.8)));
-      ctx.fillRect(sun.x + drift * wide * 0.6 - long / 2, y, long, Math.max(1, unit * (0.25 + down * 0.6)));
-    }
-  }
-  ctx.globalAlpha = 1;
-}
+const farAway = (x: number, layer: number) => {
+  const seed = layer * 5 + 1;
+  return (Math.sin(x * 1.7 + seed) * 0.5 + Math.sin(x * 0.73 + seed * 2.3) * 0.6 + Math.sin(x * 4.1 + seed) * 0.12 + Math.sin(x * 9.7) * 0.03 + 0.05) * (24 + layer * 9);
+};
 
 function backdrop(easel: Easel) {
   const { ctx, width, height, lens, light, unit, round, time } = easel;
   const near = 1 - round;
-  const horizon = lens.y - unit * 10;
+  const horizon = horizonOf(easel);
   clouds(easel, 9, height * mix(0.16, 0.1, round), mix(horizon - unit * 30, height * 0.9, round));
   if (near <= 0) return;
+  ridges(easel, horizon, PINE, farAway);
   ctx.globalAlpha = near;
-  for (const [depth, away] of [[0.05, 0.86], [0.11, 0.7], [0.2, 0.5]].entries()) {
-    const [parallax, haze] = away;
-    const shift = lens.step * lens.scale * parallax;
-    const length = unit * (130 - depth * 20);
-    ctx.beginPath();
-    ctx.moveTo(0, horizon + 2);
-    for (let x = 0; x <= width + 12; x += 12) ctx.lineTo(x, horizon - farAway((x + shift) / length, depth * 5 + 1) * unit * (24 + depth * 9));
-    ctx.lineTo(width + 12, horizon + 2);
-    ctx.fillStyle = css(blend(lit(PINE, light, 0.9), light.low, haze));
-    ctx.fill();
-  }
   const water = ctx.createLinearGradient(0, horizon, 0, height);
   water.addColorStop(0, css(blend(light.sea, light.low, 0.55)));
   water.addColorStop(0.16, css(blend(light.sea, light.middle, 0.25)));
@@ -109,11 +81,12 @@ function plant({ ctx }: Easel, kind: number, color: string, trunk: string, sway:
 }
 
 /** A few white houses around a chapel, for those who come home. */
-function village(easel: Easel, step: number, height: (place: number) => number, roof: Rgb, shown: number) {
+function village(easel: Easel, step: number, height: (place: number) => number, water: number, roof: Rgb, shown: number) {
   const { ctx, light, bar } = easel;
   const night = 1 - light.day;
   const [wall, shade, dome] = [css(lit(WALL, light, 0.95)), css(lit(WALL, light, 0.25)), css(lit(roof, light, 0.9))];
   for (const [place, down, size, chapel] of [[0.2, 0.84, 0.8, 0], [-0.21, 0.86, 0.75, 0], [0.09, 0.95, 0.95, 0], [-0.1, 0.94, 0.9, 0], [0, 1, 1.05, 1], [0.15, 0.68, 1, 0], [-0.06, 0.74, 1.1, 0]]) {
+    if (height(place / HALF) * down < water + 0.02) continue;
     stand(easel, step + place * bar, height(place / HALF) * down, size * shown, () => {
       ctx.fillStyle = wall;
       ctx.fillRect(-4.5, -7, 6, 7.6);
@@ -145,17 +118,18 @@ export const ocean: Skin = {
     const [left, right] = [middle - 0.36 - random() * 0.1, middle + 0.36 + random() * 0.1];
     const [low, lower] = [0.35 + random() * 0.4, 0.3 + random() * 0.35];
     const width = 0.27 + random() * 0.08;
-    return carved((x) => (hill(x, middle, width) + low * hill(x, left, 0.2) + lower * hill(x, right, 0.22)) * Math.min(1, (1 - x * x) * 2.4));
+    return carved((x) => (bump(x, middle, width) + low * bump(x, left, 0.2) + lower * bump(x, right, 0.22)) * Math.min(1, (1 - x * x) * 2.4));
   },
 
   backdrop,
 
-  hill(easel, { name, step, height, relief, color, home, tension }) {
-    const { ctx, light, bar, lens, unit, tide, sun, time } = easel;
+  hill(easel, mound) {
+    const { ctx, light, bar, unit, tide, time, hair } = easel;
+    const { name, step, height, relief, color, home, tension } = mound;
     const [from, to] = [step - HALF * bar, step + HALF * bar];
-    const heightAt = (at: number) => height * relief((at - step) / (HALF * bar));
+    const heightAt = slopeOf(mound, bar);
     const water = tide(step);
-    const count = Math.max(10, Math.min(44, Math.round((lens.scale * bar) / 9)));
+    const count = detail(easel);
     const land = blend(color, GRASS, 0.5);
     const shore = (at: number) => Math.min(heightAt(at), water + 0.045 + 0.014 * Math.sin(at * 1.3 + step) + 0.008 * Math.sin(at * 3.1));
     body(easel, from, to, count, heightAt, water - 0.12);
@@ -165,22 +139,12 @@ export const ocean: Skin = {
       [water, css(lit(land, light, 0.45))],
       [water - 0.12, css(light.sea, 0)]
     ]);
-    // One side looks at the sun, the other is in the shade.
-    const center = seen(lens, step, 0);
-    const away = Math.sign(center.x - sun.x) || 1;
-    const shade = ctx.createLinearGradient(center.x - away * lens.scale * bar * 0.35, 0, center.x + away * lens.scale * bar * 0.7, 0);
-    const dark = blend(light.top, [0, 0, 0.1], 0.5);
-    shade.addColorStop(0, css(light.sun, 0.12 * light.day));
-    shade.addColorStop(0.35, css(dark, 0));
-    shade.addColorStop(1, css(dark, 0.42));
-    body(easel, from, to, count, heightAt, water - 0.01);
-    ctx.fillStyle = shade;
-    ctx.fill();
+    shaded(easel, step, heightAt, water - 0.01);
     body(easel, from, to, count, shore, water - 0.1);
     pour(easel, step, [[water + 0.06, css(lit(SAND, light, 0.95))], [water, css(lit(SAND, light, 0.55))], [water - 0.1, css(light.sea, 0)]]);
 
     // Paths around the hill, one below the other.
-    ctx.lineWidth = Math.max(1, unit * 0.5);
+    ctx.lineWidth = Math.max(hair, unit * 0.5);
     ctx.strokeStyle = css(lit(blend(color, [1, 1, 1], 0.5), light, 1), 0.28);
     for (const down of [0.86, 0.7, 0.52]) {
       if (height * down < water + 0.08) continue;
@@ -198,7 +162,7 @@ export const ocean: Skin = {
       const green = css(lit(blend(leaf, tone > 0.5 ? color : PINE, 0.25), light, 0.45 + 0.35 * down));
       stand(easel, step + place * HALF * bar, stands - 0.004, size, () => plant(easel, kind, green, trunk, Math.sin(time * 0.9 + place * 9) * 0.02));
     }
-    if (home > 0.02) village(easel, step, (place) => height * relief(place), color, home);
+    if (home > 0.02) village(easel, step, (place) => height * relief(place), water, color, home);
     else if (tension > 0.62) lighthouse(easel, step, height, color);
   },
 
@@ -231,72 +195,27 @@ export const ocean: Skin = {
   },
 
   tide(easel) {
-    const { ctx, light, tide, land, time, from, to, lens, unit, round, height } = easel;
-    const count = Math.max(24, Math.round(((to - from) * lens.scale) / 14));
-    const wave = (at: number) => tide(at) + 0.006 * Math.sin(at * 0.9 + time * 1.3) + 0.004 * Math.sin(at * 2.1 - time * 1.9);
-    const bottom = round > 0 ? -1 / lens.curve / lens.rise : (lens.y - height) / lens.rise - 0.1;
-    body(easel, from, to, count, wave, bottom);
-    if (round > 0) {
-      // Around a planet, the sea gets darker towards the heart.
-      const radius = 1 / lens.curve;
-      const deep = ctx.createRadialGradient(lens.x, lens.y + radius, radius * 0.2, lens.x, lens.y + radius, radius * 1.1);
-      deep.addColorStop(0, css(blend(light.top, [0.02, 0.04, 0.12], 0.6)));
-      deep.addColorStop(0.75, css(blend(light.sea, light.top, 0.4), 0.97));
-      deep.addColorStop(1, css(blend(light.sea, light.middle, 0.25), 0.8));
-      ctx.fillStyle = deep;
-      ctx.fill();
-    } else {
-      pour(easel, lens.step, [
-        [0.34, css(blend(light.sea, light.middle, 0.35), 0.66)],
-        [0, css(light.sea, 0.84)],
-        [-0.25, css(blend(light.sea, light.top, 0.45), 0.97)],
-        [-0.75, css(blend(light.top, [0.02, 0.04, 0.12], 0.45))]
-      ]);
-    }
-    // The hills look at themselves in the water.
-    ctx.beginPath();
-    trace(easel, from, to, count, (at) => wave(at) - 0.006);
-    trace(easel, to, from, count, (at) => wave(at) - Math.max(0, land(at) - tide(at)) * 0.5 + 0.012 * Math.sin(at * 2.3 + time * 1.7), true);
-    ctx.closePath();
-    pour(easel, lens.step, [[0.3, css(blend(light.top, light.sea, 0.3), 0.42)], [-0.3, css(blend(light.top, light.sea, 0.3), 0)]]);
-    if (round < 1) glitter(easel, lens.y - tide(lens.step) * lens.rise + unit * 2, lens.y + unit * 48, (1 - round) * 0.55);
-    // Foam, then slower waves further down.
-    for (const [row, [down, alpha]] of [[0, 0.75], [0.05, 0.2], [0.12, 0.14], [0.21, 0.1], [0.33, 0.07]].entries()) {
-      ctx.beginPath();
-      trace(easel, from, to, count, (at) => (row === 0 ? wave(at) : tide(at) * (1 - down) - down + 0.007 * Math.sin(at * (0.5 - row * 0.06) + row * 2 - time * (1 - row * 0.2))));
-      ctx.strokeStyle = css(blend(light.low, [1, 1, 1], 0.5), alpha * (0.45 + 0.55 * light.day));
-      ctx.lineWidth = Math.max(1, unit * (row === 0 ? 0.6 : 0.4));
-      ctx.stroke();
+    const { light, time, lens, unit, round } = easel;
+    water(easel, light.sea);
+    if (round < 1) glitter(easel, lens.y - easel.tide(lens.step) * lens.rise + unit * 2, lens.y + unit * 48, (1 - round) * 0.55);
+    // Slower waves further down.
+    for (const [row, [down, alpha]] of [[0.05, 0.2], [0.12, 0.14], [0.21, 0.1], [0.33, 0.07]].entries()) {
+      const slow = (at: number) => easel.tide(at) * (1 - down) - down + 0.007 * Math.sin(at * (0.44 - row * 0.06) + row * 2 - time * (0.8 - row * 0.2));
+      edge(easel, slow, css(blend(light.low, [1, 1, 1], 0.5), alpha * (0.45 + 0.55 * light.day)), unit * 0.4);
     }
   },
 
-  deep(easel, { step, length, pitch, color, glow, awake }) {
-    const { ctx, tide, lens, unit } = easel;
-    const middle = seen(lens, step + length / 2, tide(step) - mix(0.36, 0.14, pitch));
-    ctx.save();
-    ctx.translate(middle.x, middle.y);
-    ctx.scale(Math.max(1, (length * lens.scale) / (unit * 14)), 1);
-    halo(easel, { x: 0, y: 0 }, unit * (9 + glow * 5), color, awake * (0.4 + glow * 0.6));
-    ctx.restore();
+  deep(easel, spark) {
+    glowUnder(easel, spark, easel.tide(spark.step) - mix(0.36, 0.14, spark.pitch));
   },
 
-  drop(easel, { step, pitch, color, glow, awake }) {
-    const { ctx, tide, light, time } = easel;
-    stand(easel, step, tide(step), 1, () => {
-      const size = mix(2.6, 1, pitch);
-      if (glow > 0.02) {
-        // Rings that widen from where it was struck.
-        ctx.strokeStyle = css(blend(color, [1, 1, 1], 0.5), glow * 0.85);
-        ctx.lineWidth = 0.6;
-        for (const wide of [1, 1.8]) {
-          ctx.beginPath();
-          ctx.ellipse(0, 1, size * (1.4 + (1 - glow) * 5) * wide, size * 0.34 * (1 + (1 - glow) * 4) * wide, 0, 0, 7);
-          ctx.stroke();
-        }
-        halo(easel, { x: 0, y: -1 }, size * (3 + glow * 4), color, glow * awake);
-      }
-      // A float that bobs on the waves.
-      ctx.translate(0, -glow * 3 + Math.sin(time * 1.6 + step) * 0.4);
+  drop(easel, spark) {
+    const { ctx, light, time } = easel;
+    const { step, pitch, color, glow, awake } = spark;
+    const size = mix(2.6, 1, pitch);
+    // A float that bobs on the waves.
+    hop(easel, spark, size, 3, () => {
+      ctx.translate(0, Math.sin(time * 1.6 + step) * 0.4);
       ctx.rotate(Math.sin(time * 1.3 + step * 2) * 0.12);
       ctx.fillStyle = css(blend(lit(color, light, 0.9), [1, 1, 1], glow * 0.7), mix(0.3, 1, awake));
       ctx.beginPath();
@@ -326,18 +245,12 @@ export const ocean: Skin = {
   },
 
   /** A little steamer, whose paddle wheel is the rhythm. */
-  carrier({ ctx, light, time }, radius, now) {
+  carrier(easel, { now }) {
+    const { ctx, light, time } = easel;
     const [hull, line, deck, shade] = [css(lit(hex("#34406b"), light, 0.6)), css(lit(hex("#e2574a"), light, 0.8)), css(lit(WALL, light, 0.9)), css(lit(WALL, light, 0.35))];
     const lamp = css(blend(hex("#54718c"), hex("#ffd98a"), Math.min(1, (1 - light.day) * 1.6)));
-    ctx.scale(radius, radius);
     ctx.rotate(Math.sin(time * 0.8) * 0.012);
-    for (let puff = 0; puff < 5; puff++) {
-      const age = (time * 0.22 + puff / 5) % 1;
-      ctx.fillStyle = css(blend(light.low, [1, 1, 1], 0.4), 0.34 * (1 - age));
-      ctx.beginPath();
-      ctx.arc(-0.78 - age * 1.7, -1.95 - age * 0.55 - Math.sin(age * 5 + puff) * 0.06, 0.1 + age * 0.26, 0, 7);
-      ctx.fill();
-    }
+    smoke(easel, -0.78, -1.95, 0.19);
     // Garlands from the bow to the stern, whose lamps follow the beat.
     ctx.strokeStyle = shade;
     ctx.lineWidth = 0.022;
@@ -391,9 +304,8 @@ export const ocean: Skin = {
     ctx.stroke();
   },
 
-  wake({ ctx, light, time }, radius) {
+  wake({ ctx, light, time }) {
     // The sea comes up to its axle.
-    ctx.scale(radius, radius);
     const wave = (x: number) => 0.58 + 0.035 * Math.sin(x * 4 + time * 2.2) - 0.05 * Math.exp(-(x * x));
     const sea = blend(light.top, [0.02, 0.04, 0.12], 0.4);
     const water = ctx.createRadialGradient(0, 0.7, 0.4, 0, 0.7, 2.6);
@@ -434,4 +346,23 @@ function lighthouse(easel: Easel, step: number, height: number, color: Rgb) {
     ctx.fillStyle = css(blend(light.sun, [1, 1, 1], 0.6));
     ctx.fillRect(-1, -21.4, 2, 3.6);
   });
+}
+
+/** Water that rises over the land, and lets what it covers show. The hills look at themselves in it. */
+export function water(easel: Easel, sea: Rgb) {
+  const { ctx, light, tide, land, time, from, to, lens, unit } = easel;
+  const count = details(easel);
+  const wave = (at: number) => tide(at) + 0.006 * Math.sin(at * 0.9 + time * 1.3) + 0.004 * Math.sin(at * 2.1 - time * 1.9);
+  below(easel, wave, [
+    [0.34, blend(sea, light.middle, 0.35), 0.66],
+    [0, sea, 0.84],
+    [-0.25, blend(sea, light.top, 0.45), 0.97],
+    [-0.75, blend(light.top, [0.02, 0.04, 0.12], 0.45)]
+  ]);
+  ctx.beginPath();
+  trace(easel, from, to, count, (at) => wave(at) - 0.006);
+  trace(easel, to, from, count, (at) => wave(at) - Math.max(0, land(at) - tide(at)) * 0.5 + 0.012 * Math.sin(at * 2.3 + time * 1.7), true);
+  ctx.closePath();
+  pour(easel, lens.step, [[0.3, css(blend(light.top, sea, 0.3), 0.42)], [-0.3, css(blend(light.top, sea, 0.3), 0)]]);
+  edge(easel, wave, css(blend(light.low, [1, 1, 1], 0.5), 0.75 * (0.45 + 0.55 * light.day)), unit * 0.6);
 }

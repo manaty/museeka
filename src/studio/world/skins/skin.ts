@@ -1,6 +1,7 @@
 import type { Random } from "../../../generation/random";
 import type { Rgb } from "../color";
 import type { Easel, Relief } from "../easel";
+import type { Light } from "../lights";
 
 /** A hill as it stands now, while everything about it may still be moving. */
 export type Mound = {
@@ -30,6 +31,12 @@ export type Spark = {
 
 /** How a world shows what a piece is made of. */
 export type Skin = {
+  /** Pixels of the page in a dot, for a world that shows its dots. */
+  dot?: number;
+  /** What the light becomes in its air. */
+  air?: (light: Light) => Light;
+  /** Its sun, when it is not a plain disc. `pulse` goes from 1 to 0 at each beat. */
+  sun?: (easel: Easel, size: number, pulse: number) => void;
   relief: (random: Random) => Relief;
   /** What lies behind the hills. */
   backdrop: (easel: Easel) => void;
@@ -44,8 +51,15 @@ export type Skin = {
   drop: (easel: Easel, spark: Spark) => void;
   /** One note of a melody: `span` is half its breadth in pixels, `flap` goes from 0 to 1 as its wings beat. */
   flyer: (easel: Easel, color: Rgb, span: number, flap: number) => void;
-  /** What carries the wheel, whose radius is given in pixels, at a step of the music. */
-  carrier: (easel: Easel, radius: number, now: number) => void;
-  /** What hides the foot of the wheel. */
-  wake: (easel: Easel, radius: number) => void;
+  /** What carries the wheel, then what stands before it. */
+  carrier: (easel: Easel, roll: Roll) => void;
+  wake: (easel: Easel, roll: Roll) => void;
+};
+
+/** The wheel of the rhythm: everything around it is drawn in radii of it, from its middle. */
+export type Roll = {
+  /** How far it has turned, in turns. */
+  turn: number;
+  /** The step of the music, 0 in silence. */
+  now: number;
 };

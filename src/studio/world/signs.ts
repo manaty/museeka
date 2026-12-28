@@ -39,14 +39,19 @@ export type Scene = {
   held: boolean;
 };
 
-type Hand = { size?: number; color?: Rgb; alpha?: number; align?: CanvasTextAlign; weight?: number };
+/** `within` is the width of the page a centered text must not leave. */
+type Hand = { size?: number; color?: Rgb; alpha?: number; align?: CanvasTextAlign; weight?: number; within?: number };
 
 let family = "";
 /** Letters that stay readable whatever lies behind them. */
-function write({ ctx }: Easel, text: string, { x, y }: Point, { size = 14, color = INK, alpha = 1, align = "center", weight = 500 }: Hand = {}) {
+function write({ ctx }: Easel, text: string, { x, y }: Point, { size = 14, color = INK, alpha = 1, align = "center", weight = 500, within }: Hand = {}) {
   family ||= getComputedStyle(document.body).fontFamily || "sans-serif";
   ctx.save();
   ctx.font = `${weight} ${size}px ${family}`;
+  if (within) {
+    const half = ctx.measureText(text).width / 2 + 10;
+    x = Math.max(half, Math.min(within - half, x));
+  }
   ctx.textAlign = align;
   ctx.textBaseline = "middle";
   ctx.lineJoin = "round";
@@ -148,13 +153,14 @@ export class Signs {
 
   /** The chords over their hills, and beside the chosen one all those it may stand for. */
   private chords(scene: Scene) {
-    const { easel, piece, score, gesture, passage, chosen, grip, held } = scene;
+    const { easel, frame, piece, score, gesture, passage, chosen, grip, held } = scene;
     const near = gesture === "journey";
     const naming = this.shade("chords", near);
     const pointed = grip?.kind === "hill" ? hillOf(scene, grip.passage, grip.bar) : -1;
     const picked = pointed >= 0 && (held || near) ? pointed : near ? hillOf(scene, passage, chosen) : -1;
     if (picked >= 0) this.climbed = picked;
-    const climbing = score.hills[this.climbed] ? this.shade("ladder", picked >= 0) : 0;
+    const summit = score.hills[this.climbed] ? summitOf(scene, this.climbed).x : -1;
+    const climbing = this.shade("ladder", picked >= 0 && summit > 0 && summit < frame.width);
     if (naming) {
       const lit = during(piece, passage);
       score.hills.forEach((hill, index) => {
@@ -207,6 +213,7 @@ export class Signs {
     const section = piece.sections[piece.tide[passage].section];
     const size = cellSize(piece, section);
     const first = (cell ?? 0) * size;
+    const spacing = shot.lens.rise * (lift(1) - lift(0));
     for (let bar = 0; bar < size / score.bar; bar++) {
       const chord = section.chords[first / score.bar + bar];
       const scale = scaleUnder(lit.mode, chord);
@@ -217,7 +224,9 @@ export class Signs {
         const [start, end] = [seen(shot.lens, from, lift(step)), seen(shot.lens, from + score.bar, lift(step))];
         const color = hue(mod(lit.tonic + climb(scale, step), 12), 0.88, holds ? 0.12 : 0.04);
         line(easel, { x: start.x + 6, y: start.y }, { x: end.x - 6, y: end.y }, home ? 2.5 : holds ? 1.6 : 1, css(color, alpha * (holds ? 0.6 : 0.22)));
-        if (bar === 0) write(easel, stepName(lit, step, locale), { x: start.x - 4, y: start.y }, { size: 12, align: "right", color: home ? EMBER : INK, weight: home ? 700 : 500, alpha: alpha * (home || holds ? 1 : 0.65) });
+        // Halfway between the edge and the first note, as many names as fit above one another.
+        if (bar > 0 || !(home || spacing > 9 || (holds && spacing > 6))) continue;
+        write(easel, stepName(lit, step, locale), { x: Math.max(24, start.x / 2), y: start.y }, { size: 12, color: home ? EMBER : INK, weight: home ? 700 : 500, alpha: alpha * (home || holds ? 1 : 0.65) });
       }
     }
   }
@@ -245,9 +254,10 @@ export class Signs {
       const steps = score.melody.filter((bird) => bird.passage === passage && bird.cell === index).map(({ step }) => step);
       const middle = beside(shot, score.starts[passage] + (index + 0.5) * size, score.total);
       const { x, y } = seen(shot.lens, middle, lift(Math.min(3, ...steps)));
+      if (x < 0 || x > frame.width) return;
       const here = index === chosen;
       const name = frame.width < 600 && !here ? `${index + 1}` : `${index + 1}. ${describe(each)}`;
-      write(easel, name, { x, y: y + 26 }, { size: here ? 17 : 14, weight: here ? 700 : 500, color: here ? EMBER : INK, alpha });
+      write(easel, name, { x, y: y + 26 }, { size: here ? 17 : 14, weight: here ? 700 : 500, color: here ? EMBER : INK, alpha, within: frame.width });
     });
   }
 

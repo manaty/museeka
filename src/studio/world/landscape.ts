@@ -7,14 +7,20 @@ import { between, mix, RING_HUES, type Point } from "../compose/drawing";
 import { flight } from "../compose/flight";
 import type { Shot } from "./camera";
 import { blend, css, hex, hue, oklch, type Rgb } from "./color";
-import { chance, HALF, halo, trace, type Easel, type Relief } from "./easel";
+import { chance, HALF, halo, snap, trace, type Easel, type Relief } from "./easel";
 import { placeAt, reach, seen } from "./lens";
 import { lightBetween } from "./lights";
 import type { Flyer, Score } from "./score";
+import { arcade } from "./skins/arcade";
+import { deep } from "./skins/deep";
+import { forest } from "./skins/forest";
 import { ocean } from "./skins/ocean";
-import type { Mound, Skin, Spark } from "./skins/skin";
+import { peaks } from "./skins/peaks";
+import type { Mound, Roll, Skin, Spark } from "./skins/skin";
+import { stars as sky } from "./skins/stars";
+import { village } from "./skins/village";
 
-const SKINS: Partial<Record<WorldId, Skin>> = { ocean };
+const SKINS: Record<WorldId, Skin> = { forest, village, stars: sky, ocean, peaks, deep, arcade };
 export const EMBER = hex("#ffd98a");
 const WHITE: Rgb = [1, 1, 1];
 const RING_COLORS = RINGS.map((ring) => oklch(0.78, 0.13, RING_HUES[ring]));
@@ -65,6 +71,8 @@ const stars = (() => {
 /** Paints a piece as a land. */
 export class Landscape {
   private readonly ctx: CanvasRenderingContext2D;
+  /** A small sheet, for the worlds that show their dots. */
+  private coarse: CanvasRenderingContext2D | null = null;
   private hills: Moving[] = [];
   private levels: number[] = [];
   private woken = new Map<string, number>();
@@ -81,6 +89,15 @@ export class Landscape {
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext("2d", { alpha: false })!;
+  }
+
+  /** The small sheet, where a dot is so many pixels of the page. */
+  private sheet(dot: number): CanvasRenderingContext2D {
+    const [wide, high] = [Math.ceil(this.width / dot), Math.ceil(this.height / dot)];
+    this.coarse ??= document.createElement("canvas").getContext("2d", { alpha: false })!;
+    if (this.coarse.canvas.width !== wide || this.coarse.canvas.height !== high) [this.coarse.canvas.width, this.coarse.canvas.height] = [wide, high];
+    this.coarse.setTransform(1 / dot, 0, 0, 1 / dot, 0, 0);
+    return this.coarse;
   }
 
   resize(width: number, height: number, density: number) {
@@ -158,8 +175,9 @@ export class Landscape {
   }
 
   draw(piece: Piece, score: Score, { world, shot, passage, heard, spin, rolling, place: resting }: View, now: number | null, clock: number, seconds: number) {
-    const { ctx, width, height } = this;
-    const skin = SKINS[world] ?? ocean;
+    const { width, height } = this;
+    const skin = SKINS[world];
+    const ctx = skin.dot ? this.sheet(skin.dot) : this.ctx;
     const { lens, sun, swell } = shot;
     const { bar, total, hills } = score;
     [this.score, this.shot] = [score, shot];
@@ -180,16 +198,18 @@ export class Landscape {
       return flood(this.levels[passage] + around(1, at - end + front) + around(-1, start + front - at), swell);
     };
     const half = reach(lens, width);
+    const light = lightBetween(this.lights);
     const easel: Easel = {
-      ctx, width, height, lens, light: lightBetween(this.lights), sun, bar, land, tide,
-      round: between(lens.curve * width * 0.35, 0, 1),
+      ctx, width, height, lens, light: skin.air?.(light) ?? light, sun, bar, land, tide,
+      round: between(lens.curve * width * 0.35, 0, 1), hair: skin.dot ?? 1,
       time: clock, unit: lens.rise / 100, from: lens.step - half, to: lens.step + half
     };
-    this.easel = easel;
+    // Whoever writes on the picture does it with fine letters, whatever its dots.
+    this.easel = { ...easel, ctx: this.ctx };
 
-    ctx.setTransform(this.density, 0, 0, this.density, 0, 0);
+    this.ctx.setTransform(this.density, 0, 0, this.density, 0, 0);
     ctx.globalAlpha = 1;
-    this.sky(easel, now === null ? 0 : (1 - mod(now, score.beat) / score.beat) ** 2);
+    this.sky(easel, skin, now === null ? 0 : (1 - mod(now, score.beat) / score.beat) ** 2);
     skin.backdrop(easel);
 
     const [first, last] = [Math.floor(easel.from / bar) - 1, Math.ceil(easel.to / bar) + 1];
@@ -243,10 +263,11 @@ export class Landscape {
     this.flock(easel, skin, score.counter, 0.62, ({ passage }) => presence("counter", passage), ringing, total);
     this.flock(easel, skin, score.melody, 1, ({ passage }) => presence("melody", passage), ringing, total);
     this.firefly(easel, score, now, resting, presence, seconds);
-    if (rolling > 0.01) this.wheel(easel, skin, piece, score, shot.wheel, now, spin, rolling);
+    this.wheel(easel, skin, piece, score, shot.wheel, now, spin, rolling);
   }
 
-  private sky({ ctx, width, height, light, sun, lens, time, round }: Easel, pulse: number) {
+  private sky(easel: Easel, skin: Skin, pulse: number) {
+    const { ctx, width, height, light, sun, lens, time, round, hair } = easel;
     const horizon = mix(Math.min(height, lens.y), height * 1.7, round);
     const air = ctx.createLinearGradient(0, 0, 0, horizon);
     air.addColorStop(0, css(light.top));
@@ -259,11 +280,12 @@ export class Landscape {
       ctx.fillStyle = "#fff";
       for (const { x, y, size, pace } of stars) {
         ctx.globalAlpha = light.stars * (0.55 + 0.45 * Math.sin(time * pace + x * 90));
-        ctx.fillRect(x * width, y * Math.min(height, horizon) * mix(0.85, 1, round), size * 1.4, size * 1.4);
+        ctx.fillRect(x * width, y * Math.min(height, horizon) * mix(0.85, 1, round), Math.max(hair, size * 1.4), Math.max(hair, size * 1.4));
       }
       ctx.globalAlpha = 1;
     }
     const size = sunSize({ width, height });
+    if (skin.sun) return skin.sun(easel, size, pulse);
     halo({ ctx }, sun, size * (6 + pulse * 0.8), light.sun, 0.85);
     ctx.fillStyle = css(blend(light.sun, WHITE, 0.35 * light.day));
     ctx.beginPath();
@@ -276,12 +298,12 @@ export class Landscape {
     easel: Easel, skin: Skin, line: Flyer[], share: number, awake: (note: Flyer) => number,
     ringing: (at: number, length: number, fade: number) => number, total: number
   ) {
-    const { ctx, lens, light, unit, from, to } = easel;
+    const { ctx, lens, light, unit, from, to, hair } = easel;
     const night = 1 - light.day;
     for (let lap = Math.floor(from / total); lap <= Math.floor(to / total); lap++) {
       const near = line.filter(({ at, length }) => at + lap * total < to && at + length + lap * total > from);
       // The wind that carries each group.
-      ctx.lineWidth = Math.max(1, unit * 0.5 * share);
+      ctx.lineWidth = Math.max(hair, unit * 0.5 * share);
       for (let index = 1; index < near.length; index++) {
         const [a, b] = [near[index - 1], near[index]];
         if (a.cell !== b.cell || a.passage !== b.passage) continue;
@@ -311,7 +333,7 @@ export class Landscape {
         ctx.fill();
         halo(easel, point, span * (1.7 + glow * 1.6), blend(color, WHITE, 0.3), 0.3 + glow * 0.7);
         ctx.save();
-        ctx.translate(point.x, point.y);
+        ctx.translate(snap(point.x, hair), snap(point.y, hair));
         skin.flyer(easel, color, span * (1 + glow * 0.25), glow > 0.02 ? 0.5 + 0.5 * Math.sin(easel.time * 14) : 0.4 + 0.25 * Math.sin(easel.time * 1.7 + note.at));
         ctx.restore();
         ctx.globalAlpha = 1;
@@ -343,23 +365,37 @@ export class Landscape {
     halo(easel, head, unit * 17, EMBER, 0.85);
     ctx.fillStyle = "#fffaf0";
     ctx.beginPath();
-    ctx.arc(head.x, head.y, Math.max(3, unit * 1.7), 0, 7);
+    ctx.arc(head.x, head.y, Math.max(3, unit * 1.7, easel.hair), 0, 7);
     ctx.fill();
   }
 
   /** The rhythm turns once a bar. What sounds is always at the top. */
   private wheel(easel: Easel, skin: Skin, piece: Piece, { bar }: Score, { x, y, radius }: Shot["wheel"], now: number | null, spin: number, rolling: number) {
-    const { ctx, light, width, height } = easel;
-    if (y - radius * 3 > height || x - radius * 4 > width) return;
+    const { light, width, height, round } = easel;
+    const roll: Roll = { turn: spin - (now ?? 0) / bar, now: now ?? 0 };
+    const hidden = rolling < 0.01 || y - radius * 3 > height || x - radius * 4 > width;
+    const around = (paint: Skin["carrier"]) => {
+      if (hidden || round >= 1) return;
+      easel.ctx.save();
+      easel.ctx.translate(x, y);
+      easel.ctx.scale(radius, radius);
+      easel.ctx.globalAlpha = (1 - round) * rolling;
+      paint(easel, roll);
+      easel.ctx.restore();
+    };
+    around(skin.carrier);
+    if (skin.dot) {
+      const sheet = easel.ctx.canvas;
+      this.ctx.imageSmoothingEnabled = false;
+      this.ctx.drawImage(sheet, 0, 0, sheet.width * skin.dot, sheet.height * skin.dot);
+      easel = { ...easel, ctx: this.ctx };
+    }
+    if (hidden) return;
+    const { ctx } = easel;
     ctx.save();
     ctx.translate(x, y);
-    ctx.globalAlpha = (1 - easel.round) * rolling;
-    ctx.save();
-    if (easel.round < 1) skin.carrier(easel, radius, now ?? 0);
-    ctx.restore();
     ctx.globalAlpha = rolling;
-    ctx.save();
-    ctx.rotate((spin - (now ?? 0) / bar) * 2 * Math.PI);
+    ctx.rotate(roll.turn * 2 * Math.PI);
     ctx.fillStyle = css(blend(light.top, [0.03, 0.05, 0.14], 0.6), 0.92);
     ctx.strokeStyle = css(blend(EMBER, light.low, 0.4), 0.9);
     ctx.lineWidth = Math.max(1.5, radius * 0.035);
@@ -392,8 +428,6 @@ export class Landscape {
       });
     });
     ctx.restore();
-    ctx.globalAlpha = (1 - easel.round) * rolling;
-    if (easel.round < 1) skin.wake(easel, radius);
-    ctx.restore();
+    around(skin.wake);
   }
 }

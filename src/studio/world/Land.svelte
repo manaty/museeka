@@ -394,6 +394,15 @@
     event.preventDefault();
   }
 
+  /** What is chosen beside the land comes into sight. */
+  $: show(gesture, passage, chosen);
+  function show(gesture: Gesture | null, passage: number, chosen: number) {
+    if (drag) return;
+    if (gesture === "journey") lead(score.starts[passage] + chosen * score.bar);
+    else if (gesture === "stars") lead(score.starts[passage] + chosen * size);
+    else if (gesture === "tide") lead(score.starts[passage]);
+  }
+
   /** From one hill, bird or passage to the next, all around the land. */
   async function neighbour(id: string, by: number) {
     const kin = () => handles.filter((each) => kindOf(each.id) === kindOf(id)).map((each) => each.id);

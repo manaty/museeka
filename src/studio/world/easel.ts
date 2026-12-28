@@ -15,6 +15,8 @@ export type Easel = {
   time: number;
   /** Pixels in a hundredth of the tallest hill. */
   unit: number;
+  /** The thinnest line that shows, in pixels: one dot. */
+  hair: number;
   /** 0 over a flat land, 1 around a little planet. */
   round: number;
   sun: Point;
@@ -28,11 +30,14 @@ export type Easel = {
   tide: (step: number) => number;
 };
 
+/** Where dots show, things stand on one. */
+export const snap = (place: number, dot: number) => (dot > 1 ? Math.round(place / dot) * dot : place);
+
 /** Draws something that stands on the land, up being towards negative numbers, in hundredths of a hill. */
-export function stand({ ctx, lens, unit }: Easel, step: number, height: number, size: number, draw: () => void) {
+export function stand({ ctx, lens, unit, hair }: Easel, step: number, height: number, size: number, draw: () => void) {
   const { x, y } = seen(lens, step, height);
   ctx.save();
-  ctx.translate(x, y);
+  ctx.translate(snap(x, hair), snap(y, hair));
   ctx.rotate(leanAt(lens, step));
   ctx.scale(unit * size, unit * size);
   draw();

@@ -3,7 +3,7 @@
   import type { Gesture } from "../../compose/advice";
   import { cueOf, type CueId } from "../../compose/game";
   import { passages, type Sound } from "../../compose/perform";
-  import type { Piece } from "../../compose/piece";
+  import { cellSize, type Piece } from "../../compose/piece";
   import { barOf } from "../../compose/rhythm";
   import { Player, playOnce } from "../../compose/sound/player";
   import { mod } from "../../compose/theory";
@@ -119,7 +119,7 @@
       player.carry((step) => (land ? sameMoment(piece, step, piece.tide[there].section, [shown, next], there) : sameMoment(piece, step, section, [shown, next])));
     }
     gesture = shown = next;
-    chosen = to.chosen ?? (next === "tide" ? passage : 0);
+    chosen = to.chosen ?? (next === "tide" ? passage : land ? around(next) : 0);
     intensity = null;
     hand = undefined;
     cell = next === "theme" ? (to.cell ?? cell) : null;
@@ -134,6 +134,12 @@
   }
 
   // ─── In a land ─────────────────────────────────────────────────────────
+
+  /** The chord or the star where the music is. */
+  function around(next: Gesture | null): number {
+    const size = next === "journey" ? barOf(piece.meter) : next === "stars" ? cellSize(piece, piece.sections[piece.tide[passage].section]) : Infinity;
+    return passageAt(piece, place) === passage ? Math.floor((place - starts[passage]) / size) : 0;
+  }
 
   /** In silence, the music waits in the passage being worked on. */
   function wait() {
