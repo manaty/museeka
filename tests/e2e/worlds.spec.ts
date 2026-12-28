@@ -30,14 +30,15 @@ async function drag(page: Page, id: string, by: Point) {
   await page.mouse.up();
 }
 
-/** The two presses of a double click: when the second comes, the page has already answered the first. */
+/** The two presses of a double click. A hand does not wait for a page that is slow to answer the first. */
 async function twice(page: Page, at: Point) {
   await page.mouse.move(...at);
+  const presses: Array<Promise<void>> = [];
   for (const clickCount of [1, 2]) {
-    await page.mouse.down({ clickCount });
-    await page.mouse.up({ clickCount });
+    presses.push(page.mouse.down({ clickCount }), page.mouse.up({ clickCount }));
     await page.waitForTimeout(150);
   }
+  await Promise.all(presses);
 }
 
 const value = (page: Page, id: string) => page.getByTestId(id).getAttribute("aria-valuenow");
