@@ -3,6 +3,7 @@ import { excerpt, passages, perform, rehearse, type Sound } from "../../compose/
 import { layersOf, type Piece } from "../../compose/piece";
 import type { Programme } from "../../compose/sound/player";
 import { mod } from "../../compose/theory";
+import { during } from "../../compose/tide";
 import { PARTS, type PartId } from "../../compose/voices";
 
 /** What each gesture shapes. The last two shape the whole piece. */
@@ -15,18 +16,20 @@ const SHAPED: Partial<Record<Gesture, PartId[]>> = {
 };
 const BEHIND = 0.4;
 
-/** The first gestures turn around one section, the last ones go through the whole piece. */
-export const isWhole = (gesture: Gesture) => !SHAPED[gesture];
+/** The first gestures turn around one section, the last ones go through the whole piece, and so does who makes none. */
+export const isWhole = (gesture: Gesture | null) => gesture === null || !SHAPED[gesture];
 
 /** Some parts are always heard while they are being shaped, even those the piece leaves out. */
-const withParts = (piece: Piece, shaped: readonly PartId[]): Piece => ({
+const withParts = (piece: Piece, shaped: readonly PartId[], others = layersOf(piece).map(({ id }) => id)): Piece => ({
   ...piece,
-  parts: piece.parts.map((part) => ({ ...part, on: part.on || shaped.includes(part.id) }))
+  parts: piece.parts.map((part) => ({ ...part, on: others.includes(part.id) || shaped.includes(part.id) }))
 });
 
+const inFront = (shaped: readonly PartId[]) => Object.fromEntries(PARTS.map((id) => [id, shaped.includes(id) ? 1 : BEHIND]));
+
 /** What to play during a gesture: what it shapes comes forward, the rest stays behind. A game may choose the layers instead of the tide. */
-export function programmeFor(piece: Piece, gesture: Gesture, section: number, intensity: number | null = null): Programme {
-  const shaped = SHAPED[gesture];
+export function programmeFor(piece: Piece, gesture: Gesture | null, section: number, intensity: number | null = null): Programme {
+  const shaped = gesture && SHAPED[gesture];
   if (!shaped && intensity !== null) {
     const layers = layersOf(piece);
     return {
@@ -39,7 +42,33 @@ export function programmeFor(piece: Piece, gesture: Gesture, section: number, in
   return {
     piece,
     performance: rehearse(withParts(piece, shaped), section),
-    focus: Object.fromEntries(PARTS.map((id) => [id, shaped.includes(id) ? 1 : BEHIND]))
+    focus: inFront(shaped)
+  };
+}
+
+/** The parts the tide wakes during a passage, unless a game chooses how many. */
+const wakenIn = (piece: Piece, passage: number, intensity: number | null = null) =>
+  layersOf(piece)
+    .slice(0, intensity ?? piece.tide[passage].level)
+    .map(({ id }) => id);
+
+/** The same in a land, where each passage keeps its light and its tide. Only what the hand shapes joins in. */
+export function programmeIn(piece: Piece, gesture: Gesture | null, passage: number, intensity: number | null = null): Programme {
+  const shaped = gesture && SHAPED[gesture];
+  if (!shaped) return programmeFor(piece, gesture, 0, intensity);
+  const near = during(piece, passage);
+  return { piece: near, performance: rehearse(withParts(near, shaped, wakenIn(piece, passage)), piece.tide[passage].section), focus: inFront(shaped) };
+}
+
+/** How present each part looks in a land: as much as it is heard, and less around the passage a hand works on. */
+export function presenceIn(piece: Piece, gesture: Gesture | null, passage: number, intensity: number | null = null): (part: PartId, at: number) => number {
+  const shaped = gesture && SHAPED[gesture];
+  const awake = piece.tide.map((_, at) => wakenIn(piece, at, intensity));
+  return (part, at) => {
+    const heard = awake[at].includes(part);
+    if (!shaped) return heard ? 1 : 0;
+    if (at !== passage) return heard ? 0.35 : 0;
+    return shaped.includes(part) ? 1 : heard ? 0.5 : 0;
   };
 }
 
@@ -50,14 +79,11 @@ export const sample = (piece: Piece, section: number, from: number, to: number, 
 /** The passage of the tide that sounds at a step of the piece. */
 export const passageAt = (piece: Piece, step: number) => Math.max(0, passages(piece).filter((start) => start <= step).length - 1);
 
-/** Where the music goes on when another gesture listens to something else: on the same beat. */
-export function sameMoment(piece: Piece, step: number, section: number, [from, to]: [Gesture, Gesture]): number {
+/** Where the music goes on when another gesture listens to something else: on the same beat, in the passage that was worked on when it is known. */
+export function sameMoment(piece: Piece, step: number, section: number, [from, to]: Array<Gesture | null>, passage = piece.tide.findIndex((each) => each.section === section)): number {
   if (isWhole(from) === isWhole(to)) return step;
   const starts = passages(piece);
-  if (isWhole(to)) {
-    const passage = piece.tide.findIndex((each) => each.section === section);
-    return passage < 0 ? 0 : starts[passage] + step;
-  }
+  if (isWhole(to)) return passage < 0 ? 0 : starts[passage] + step;
   const { length } = rehearse(piece, section);
   return mod(step - starts[passageAt(piece, step)], length);
 }

@@ -3,12 +3,13 @@
   import { GESTURES, remarksOn, type Gesture } from "../../compose/advice";
   import { canSurprise, surprise } from "../../compose/inspire";
   import type { Piece } from "../../compose/piece";
-  import { startPiece, type SceneId } from "../../compose/scenes";
+  import { setPassage } from "../../compose/tide";
   import { STAR } from "../compose/drawing";
   import { findPiece, keepPiece } from "../compose/pieces";
   import Start from "../compose/Start.svelte";
   import { words } from "../compose/words";
   import Workshop from "../compose/Workshop.svelte";
+  import Overhead from "../world/Overhead.svelte";
   import { navigate, readRoute, readSubject } from "../router";
 
   /** One small drawing for each gesture. */
@@ -22,15 +23,20 @@
     loop: "M12 12C7.5 9 8 3 12 3s4.5 6 0 9c5.2-1.8 9 3.2 6.4 6.2S10 17 12 12c-.5 5.4-6.2 7.6-8.2 4.3S6.8 10.3 12 12"
   };
 
+  const WHOLE = "M2 18.5c2-7 5.5-7 8 0M8 14.5c2-6 6.5-9 9.5-1s3 5 4.5 5M2 18.5h20M6.5 5.5a2 2 0 1 0 .01 0";
+
+  /** The same piece is a land at one address, and seven drawings at the other. */
+  let land = false;
   let piece: Piece | null = null;
   /** The piece as this browser holds it. */
   let kept: Piece | null = null;
-  let gesture: Gesture = "light";
+  /** A land may be seen whole, when no gesture is being made. */
+  let gesture: Gesture | null = null;
   let workshop: Workshop;
   let notice = "";
   let keepTimer: ReturnType<typeof setTimeout> | undefined;
 
-  $: next = GESTURES[GESTURES.indexOf(gesture) + 1];
+  $: next = gesture && GESTURES[GESTURES.indexOf(gesture) + 1];
   $: if (piece) keepSoon(piece);
 
   onMount(openAddress);
@@ -38,15 +44,21 @@
 
   /** The address names the piece on the table, so that the browser's arrows go from one to the other. */
   function openAddress() {
+    const route = readRoute();
+    if (route !== "compose" && route !== "world") return;
     const id = readSubject();
-    if (readRoute() !== "compose" || (piece && id === piece.id)) return;
+    if (land !== (route === "world")) {
+      land = !land;
+      gesture = land ? null : gesture ?? "light";
+    }
+    if (piece && id === piece.id) return;
     put(id ? findPiece(id) : null);
     kept = piece;
     if (id && !piece) notice = words.notices.gone;
   }
 
   function open(id: string) {
-    navigate("compose", id);
+    navigate(land ? "world" : "compose", id);
     openAddress(); // it may already have been the address, of a piece that was gone
   }
 
@@ -54,13 +66,13 @@
     notice = "";
     keepNow();
     piece = next;
-    gesture = "light";
+    gesture = land ? null : "light";
   }
 
-  async function begin(scene: SceneId) {
-    put(startPiece(scene, scene === "blank" ? "" : words.scenes[scene][0]));
+  async function begin(start: Piece) {
+    put(start);
     keepNow();
-    navigate("compose", piece!.id);
+    navigate(land ? "world" : "compose", start.id);
     await tick();
     void workshop.play();
   }
@@ -88,24 +100,32 @@
 <svelte:window on:hashchange={openAddress} on:pagehide={keepNow} on:storage={catchUp} />
 
 {#if !piece}
-  <Start {notice} onScene={begin} onPiece={open} />
+  <Start {notice} {land} onStart={begin} onPiece={open} />
 {:else}
-  <Workshop bind:this={workshop} bind:piece bind:gesture bind:notice>
-    <svelte:fragment slot="top" let:section let:cell>
-      <header>
-        <h1 tabindex="-1">{words.gestures[gesture].title}</h1>
-        <p class="aside">{words.gestures[gesture].secret}</p>
-      </header>
-      {#if canSurprise(gesture) && cell === null}
-        <button class="surprise" on:click={() => piece && workshop.edit(surprise(gesture, piece, section, Math.random))} data-testid="surprise">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 6.1L20 11l-6.1 1.9L12 19l-1.9-6.1L4 11l6.1-1.9ZM19 16.5v4M17 18.5h4" /></svg>
-          {words.surprise}
-        </button>
+  <Workshop bind:this={workshop} bind:piece bind:gesture bind:notice {land}>
+    <svelte:fragment slot="top" let:lit let:section let:passage let:cell>
+      {#if gesture && piece}
+        <header>
+          <h1 tabindex="-1">{words.gestures[gesture].title}</h1>
+          <p class="aside">{land ? words.land.secrets[gesture] : words.gestures[gesture].secret}</p>
+        </header>
+        {#if canSurprise(gesture) && cell === null}
+          <button class="surprise" on:click={() => gesture && workshop.editLit(surprise(gesture, lit, section, Math.random))} data-testid="surprise">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 6.1L20 11l-6.1 1.9L12 19l-1.9-6.1L4 11l6.1-1.9ZM19 16.5v4M17 18.5h4" /></svg>
+            {words.surprise}
+          </button>
+        {/if}
+        {#if land && gesture === "light" && piece.tide.length > 1}
+          <label class="tick">
+            <input type="checkbox" checked={Boolean(piece.tide[passage].mode)} on:change={(event) => piece && workshop.edit(setPassage(piece, passage, { mode: event.currentTarget.checked ? lit.mode : undefined }))} data-testid="own-light" />
+            {words.land.own}
+          </label>
+        {/if}
       {/if}
     </svelte:fragment>
 
-    <svelte:fragment slot="bottom" let:section>
-      {@const remarks = piece ? remarksOn(gesture, piece, section) : []}
+    <svelte:fragment slot="bottom" let:lit let:section>
+      {@const remarks = gesture ? remarksOn(gesture, lit, section) : []}
       {#if remarks.length > 0}
         <section class="remarks">
           <h2>{words.remarks.title}</h2>
@@ -126,9 +146,17 @@
       {/if}
     </svelte:fragment>
 
-    <nav class="rail" slot="rail" let:section aria-label={words.gesturesLabel}>
+    <svelte:fragment slot="sky" let:approach>
+      {#if piece}<Overhead {piece} edit={(changed) => workshop.edit(changed)} {approach} />{/if}
+    </svelte:fragment>
+
+    <nav class="rail" slot="rail" let:lit let:section aria-label={words.gesturesLabel}>
+      <button aria-current={gesture === null ? "step" : undefined} on:click={() => (land ? (gesture = null) : piece && navigate("world", piece.id))} data-testid="gesture-land">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={WHOLE} /></svg>
+        <span>{words.land.name}</span>
+      </button>
       {#each GESTURES as id}
-        {@const done = piece ? remarksOn(id, piece, section) : []}
+        {@const done = remarksOn(id, lit, section)}
         <button aria-current={id === gesture ? "step" : undefined} on:click={() => (gesture = id)} data-testid={`gesture-${id}`}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={GLYPHS[id]} /></svg>
           <span>{words.gestures[id].name}</span>

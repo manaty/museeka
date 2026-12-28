@@ -7,6 +7,7 @@
   import { locale } from "../../ui/i18n";
   import { between, mayDraw, mix, pointerIn, roomIn, tint, type Point } from "./drawing";
   import { sample } from "./listening";
+  import { SKIES } from "../world/lights";
   import type { Edit, Taste } from "./tool";
   import { words } from "./words";
 
@@ -17,16 +18,10 @@
   export let taste: Taste;
   /** Only the drawing, without the controls that repeat it. */
   export let bare = false;
+  /** The land is the drawing: only the controls show. */
+  export let landed = false;
 
   const texts = words.light;
-  const SKIES: Record<Mode, { top: string; middle: string; low: string; sun: string; sea: string; stars: number }> = {
-    lydian: { top: "#4f74dd", middle: "#a9b4f6", low: "#ffe6d6", sun: "#fffbe6", sea: "#5d8fd8", stars: 0 },
-    major: { top: "#2a7fd0", middle: "#7cc4ec", low: "#fff0b8", sun: "#ffe98a", sea: "#2f8fc4", stars: 0 },
-    mixolydian: { top: "#3b649f", middle: "#d9a06a", low: "#ffd27e", sun: "#ffc650", sea: "#3f6f97", stars: 0 },
-    dorian: { top: "#353a80", middle: "#96609b", low: "#f8a07c", sun: "#ff9d6c", sea: "#43427f", stars: 0.35 },
-    minor: { top: "#141b4a", middle: "#393672", low: "#b05f7c", sun: "#ff8468", sea: "#22265c", stars: 0.75 },
-    phrygian: { top: "#05061a", middle: "#1a1034", low: "#4d1733", sun: "#a3263f", sea: "#0e0c26", stars: 1 }
-  };
   /** Tonics in the order of the circle of fifths, so that neighbours share their light and their hue. */
   const TONICS = Array.from({ length: 12 }, (_, fifths) => (fifths * 7) % 12);
 
@@ -135,6 +130,7 @@
   };
 </script>
 
+{#if !landed}
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="stage sky"
@@ -211,6 +207,7 @@
     </g>
   </svg>
 </div>
+{/if}
 
 <aside class="panel">
   <slot name="top" />

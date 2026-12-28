@@ -34,6 +34,26 @@ export function heightAt(theme: ThemeNote[], at: number): number {
   return from.step + ((to.step - from.step) * (at - from.at)) / (to.at - from.at);
 }
 
+/** Where a hand is in the sky a theme is drawn in: a moment, and a height that may lie between two steps. */
+export type Place = { at: number; step: number };
+
+/** Every note a stroke crosses takes the height of the stroke there. `under` is the note the hand ends on, `touched` the last one it moved. */
+export function trace(theme: ThemeNote[], from: Place, to: Place): { theme: ThemeNote[]; under: number; touched: number } {
+  let [under, touched] = [-1, -1];
+  const drawn = theme.map((note, index) => {
+    const [start, end] = [note.at, note.at + note.length];
+    const middle = Math.max(Math.min(from.at, to.at), Math.min((start + end) / 2, Math.max(from.at, to.at)));
+    if (middle < start || middle >= end) return note;
+    if (to.at >= start && to.at < end) under = index;
+    const share = from.at === to.at ? 1 : (middle - from.at) / (to.at - from.at);
+    const step = within(from.step + (to.step - from.step) * share);
+    if (step === note.step) return note;
+    touched = index;
+    return { ...note, step };
+  });
+  return { theme: drawn, under, touched };
+}
+
 const replace = (hops: Hop[], index: number, count: number, ...next: Hop[]) => [
   ...hops.slice(0, index),
   ...next,

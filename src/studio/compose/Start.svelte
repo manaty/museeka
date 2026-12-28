@@ -1,18 +1,25 @@
 <script lang="ts">
-  import { readPiece } from "../../compose/piece";
-  import { SCENES, startPiece, type SceneId } from "../../compose/scenes";
+  import { readPiece, WORLDS, type Piece } from "../../compose/piece";
+  import { SCENES, startPiece } from "../../compose/scenes";
+  import { HOMES, moveTo } from "../../compose/worlds";
   import { formatTime } from "../../ui/tracks";
   import { secondsOf } from "../../compose/perform";
+  import Postcard from "../world/Postcard.svelte";
   import { forgetPiece, listPieces, welcome } from "./pieces";
   import Rosette from "./Rosette.svelte";
   import { words } from "./words";
 
   export let notice = "";
-  export let onScene: (scene: SceneId) => void;
+  /** Pieces are landscapes rather than flowers. */
+  export let land = false;
+  export let onStart: (piece: Piece) => void;
   export let onPiece: (id: string) => void;
 
   const texts = words.start;
-  const scenes = SCENES.map((id) => ({ id, name: words.scenes[id][0], about: words.scenes[id][1], piece: startPiece(id, "") }));
+  $: portrait = land ? Postcard : Rosette;
+  $: places = land
+    ? WORLDS.map((id) => ({ id, name: words.land.worlds[id][0], about: words.land.worlds[id][1], piece: startPiece(HOMES[id], words.land.worlds[id][0]) }))
+    : SCENES.map((id) => ({ id, name: words.scenes[id][0], about: words.scenes[id][1], piece: startPiece(id, id === "blank" ? "" : words.scenes[id][0]) }));
 
   let mine = listPieces();
   /** The piece about to go, until its owner confirms. */
@@ -40,18 +47,18 @@
   }
 </script>
 
-<div class="kit beginnings" data-testid="composer-start">
+<div class="kit beginnings" class:lands={land} data-testid="composer-start">
   {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
 
   {#if mine.length > 0}
     <section>
-      <h2>{texts.mine}</h2>
+      <h2>{land ? words.land.mine : texts.mine}</h2>
       <ul class="mine">
         {#each mine as piece (piece.id)}
           {@const name = piece.name || texts.untitled}
           <li>
             <button class="piece" on:click={() => onPiece(piece.id)} data-testid="my-piece">
-              <Rosette {piece} />
+              <svelte:component this={portrait} {piece} />
               <strong>{name}</strong>
               <time>{formatTime(secondsOf(piece))}</time>
             </button>
@@ -73,16 +80,20 @@
   {/if}
 
   <section>
-    <h1>{texts.title}</h1>
-    <p class="aside">{texts.hint}</p>
+    <h1>{land ? words.land.gallery : texts.title}</h1>
+    <p class="aside">{land ? words.land.galleryHint : texts.hint}</p>
     <ul class="places">
-      {#each scenes as { id, name, about, piece } (id)}
+      {#each places as { id, name, about, piece } (id)}
         <li>
-          <button class="place" on:click={() => onScene(id)} data-testid={`scene-${id}`}>
-            <Rosette {piece} />
+          <button class="place" on:click={() => onStart(piece)} data-testid={`scene-${id}`}>
+            <svelte:component this={portrait} {piece} />
             <strong>{name}</strong>
             <small>{about}</small>
           </button>
+          {#if land && piece.world}
+            {@const { world } = piece}
+            <button class="link" on:click={() => onStart(moveTo(startPiece("blank", ""), world))} data-testid={`blank-${id}`}>{words.land.blank}</button>
+          {/if}
         </li>
       {/each}
     </ul>

@@ -10,6 +10,7 @@
   import Firefly from "./Firefly.svelte";
   import { flight, noteAt } from "./flight";
   import { sample } from "./listening";
+  import { describe } from "./telling";
   import type { Edit, Hand, Taste } from "./tool";
   import { words } from "./words";
 
@@ -21,6 +22,9 @@
   export let onCell: (cell: number | null) => void = () => {};
   export let bare = false;
   export let locked = false;
+  /** The land is the drawing: only the controls show. */
+  export let landed = false;
+  export let chosen = 0;
 
   const texts = words.stars;
   const random = createSeededRandom(21);
@@ -29,7 +33,6 @@
   let width = 0;
   let height = 0;
   let stage: HTMLDivElement;
-  let chosen = 0;
   let drag: { finger: number; index: number; y: number; from: Piece } | null = null;
 
   $: ({ meter, tonic } = piece);
@@ -135,18 +138,6 @@
     own: "M4 20l1-4L16 5l3 3L8 19ZM14 7l3 3"
   };
 
-  function describe({ shift, mirror, backward, ending, rest, own }: Cell): string {
-    if (rest) return texts.turns.rest;
-    const parts = [
-      own && texts.apart,
-      mirror && texts.turns.mirror,
-      backward && texts.turns.backward,
-      shift && texts.raised(shift),
-      ending && texts.turns[ending]
-    ].filter(Boolean);
-    return parts.length ? parts.join(", ").toLowerCase() : texts.plain;
-  }
-
   /** A story in miniature: the same little hill, moved as each star moves the theme. */
   function miniature(cells: Cell[]): string {
     return cells
@@ -161,6 +152,7 @@
   }
 </script>
 
+{#if !landed}
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="stage stars" bind:this={stage} bind:clientWidth={width} bind:clientHeight={height} on:pointermove={pull} on:pointerup={release} on:pointercancel={release}>
   {#if width && height}
@@ -221,6 +213,7 @@
     </svg>
   {/if}
 </div>
+{/if}
 
 <aside class="panel">
   <slot name="top" />

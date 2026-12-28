@@ -150,6 +150,16 @@ export const editSection = (piece: Piece, index: number, change: (section: Secti
     sections: piece.sections.map((each, at) => (at === index ? { ...each, ...change(each) } : each))
   });
 
+/** Writes the notes of the theme, or those of one appearance written apart from it. */
+export const writeNotes = (piece: Piece, section: number, apart: number | null, notes: ThemeNote[]): Piece =>
+  editSection(piece, section, ({ path }) => (apart === null ? { theme: notes } : { path: path.map((cell, index) => (index === apart ? { ...cell, own: notes } : cell)) }));
+
+/** The same piece, where what is being written is heard as it is, whatever its place in the story does to it. */
+export const layBare = (piece: Piece, section: number, apart: number | null): Piece =>
+  editSection(piece, section, ({ path }) => ({
+    path: path.map((cell, index) => (index !== (apart ?? 0) ? cell : apart === null ? { shift: 0 } : { shift: 0, own: cell.own }))
+  }));
+
 /** Bathes a piece in another light. A chord that came from another key may find itself at home. */
 export function setMode(piece: Piece, mode: Mode): Piece {
   if (mode === piece.mode) return piece;

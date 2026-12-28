@@ -7,7 +7,7 @@
   import { mod } from "../../compose/theory";
   import { togglePart } from "../../compose/tide";
   import type { PartId } from "../../compose/voices";
-  import { at as point, between, mayDraw, mix, pointerIn, polar, roomIn, smooth, wedge, type Point } from "./drawing";
+  import { at as point, between, mayDraw, mix, pointerIn, polar, rimIn, RING_HUES, roomIn, smooth, wedge, type Point } from "./drawing";
   import Firefly from "./Firefly.svelte";
   import { sample } from "./listening";
   import type { Edit, Hand, Taste } from "./tool";
@@ -21,8 +21,7 @@
   export let bare = false;
 
   const texts = words.wheel;
-  const HUES: Record<RingId, number> = { cascade: 185, chords: 235, bass: 290, low: 350, bright: 30, grain: 70, wood: 115 };
-  const colorOf = (ring: RingId, lightness = 0.78) => `oklch(${lightness} 0.13 ${HUES[ring]})`;
+  const colorOf = (ring: RingId, lightness = 0.78) => `oklch(${lightness} 0.13 ${RING_HUES[ring]})`;
   const partOf = (ring: RingId): PartId => (ring === "bass" || ring === "cascade" ? ring : ring === "chords" ? "pad" : "drums");
 
   let width = 0;
@@ -41,7 +40,7 @@
   $: bar = barOf(meter);
   $: room = roomIn(width, height);
   $: center = { x: (room.left + room.right) / 2, y: (room.top + room.bottom) / 2 };
-  $: rim = Math.min(room.right - room.left, room.bottom - room.top) / 2 - (room.small ? 2 : 12);
+  $: rim = rimIn(room);
   $: heart = rim * 0.07;
   $: unit = (rim - heart) / $shares.reduce((sum, each) => sum + each, 0);
   $: bands = $shares.map((each, index) => {

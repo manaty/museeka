@@ -9,6 +9,7 @@
   import { mix, polar, roomIn, smooth, tint } from "./drawing";
   import Firefly from "./Firefly.svelte";
   import { sample } from "./listening";
+  import { pullOf } from "./telling";
   import type { Edit, Taste } from "./tool";
   import { words } from "./words";
 
@@ -18,13 +19,15 @@
   export let edit: Edit;
   export let taste: Taste;
   export let bare = false;
+  /** The land is the drawing: only the controls show. */
+  export let landed = false;
+  /** The stop the next island will take. */
+  export let stop = 0;
 
   const texts = words.journey;
 
   let width = 0;
   let height = 0;
-  /** The stop the next island will take. */
-  let stop = 0;
 
   $: ({ mode, meter } = piece);
   $: ({ chords } = piece.sections[section]);
@@ -51,7 +54,6 @@
   $: currents = currentsFrom(mode, origin.chord, spots).map(({ spot, pull }) => ({ pull, id: spot.id, ...wayBetween(origin, spot, size * 1.25) }));
 
   $: label = (chord: Chord) => chordName(piece, chord, locale);
-  const pullOf = (tension: number) => texts.pulls[tension < 0.12 ? 0 : tension < 0.35 ? 1 : tension < 0.55 ? 2 : 3];
 
   /** Waves rise with the tension: a calm sea near home, a storm far from it. */
   $: rows = Array.from({ length: 11 }, (_, index) => {
@@ -104,6 +106,7 @@
   };
 </script>
 
+{#if !landed}
 <div class="stage chart" bind:clientWidth={width} bind:clientHeight={height}>
   <svg class="drawing" viewBox={`0 0 ${width} ${height}`}>
     <defs>
@@ -157,6 +160,7 @@
     {#if firefly}<Firefly x={firefly.x} y={firefly.y - size * 1.15} />{/if}
   </svg>
 </div>
+{/if}
 
 <aside class="panel">
   <slot name="top" />
@@ -183,7 +187,7 @@
         </div>
       {/each}
     </div>
-    <p class="aside">{texts.current}</p>
+    <p class="aside">{landed ? texts.sparks : texts.current}</p>
   </section>
 
   {#if !bare}

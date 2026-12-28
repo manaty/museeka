@@ -15,8 +15,11 @@ export const css = (color: Rgb, alpha = 1): string => {
 
 const curve = (part: number) => (part <= 0.0031308 ? part * 12.92 : 1.055 * part ** (1 / 2.4) - 0.055);
 
-/** Colour of a pitch class, as `tint` gives it to a drawing. */
-export function hue(pitchClass: number, lightness: number, chroma: number): Rgb {
-  const [red, green, blue] = oklchToLinear(lightness, chroma, pitchClassHue(pitchClass));
+/** A colour given by its angle on the wheel of hues. */
+export function oklch(lightness: number, chroma: number, angle: number): Rgb {
+  const [red, green, blue] = oklchToLinear(lightness, chroma, angle);
   return [curve(red), curve(green), curve(blue)];
 }
+
+/** Colour of a pitch class, as `tint` gives it to a drawing. */
+export const hue = (pitchClass: number, lightness: number, chroma: number): Rgb => oklch(lightness, chroma, pitchClassHue(pitchClass));

@@ -24,6 +24,8 @@
   export let cue: CueId | null;
   export let onCue: (id: CueId) => void;
   export let bare = false;
+  /** The land is the drawing: only the controls show. */
+  export let landed = false;
 
   const texts = words.takeaway;
   const LETTERS = "ABC";
@@ -89,6 +91,7 @@
   const FILES: Takeaway[] = ["song", "loop", "midi", "file"];
 </script>
 
+{#if !landed}
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="stage round-trip" bind:this={stage} bind:clientWidth={width} bind:clientHeight={height} on:pointerdown={press}>
   {#if width && height}
@@ -121,6 +124,7 @@
     </div>
   {/if}
 </div>
+{/if}
 
 <aside class="panel">
   <slot name="top" />

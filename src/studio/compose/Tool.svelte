@@ -37,20 +37,24 @@
   export let bare = false;
   /** The music is there to be heard, not changed. */
   export let locked = false;
+  /** The land is the drawing: only the controls show. */
+  export let landed = false;
+  /** What was last touched: a chord, a note, a star or a passage. */
+  export let chosen = 0;
 </script>
 
 {#if gesture === "light"}
-  <Sky {piece} {section} {at} {edit} {taste} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Sky>
+  <Sky {piece} {section} {at} {edit} {taste} {bare} {landed}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Sky>
 {:else if gesture === "journey"}
-  <SeaChart {piece} {section} {at} {edit} {taste} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></SeaChart>
+  <SeaChart {piece} {section} {at} {edit} {taste} {bare} {landed} bind:stop={chosen}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></SeaChart>
 {:else if gesture === "theme"}
-  <Comets {piece} {section} {at} {edit} {taste} {cell} {onCell} {quiet} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Comets>
+  <Comets {piece} {section} {at} {edit} {taste} {cell} {onCell} {quiet} {bare} {landed} bind:chosen><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Comets>
 {:else if gesture === "stars"}
-  <Stars {piece} {section} {at} {edit} {taste} {onCell} {bare} {locked}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Stars>
+  <Stars {piece} {section} {at} {edit} {taste} {onCell} {bare} {locked} {landed} bind:chosen><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Stars>
 {:else if gesture === "wheel"}
   <Wheel {piece} {section} {at} {edit} {taste} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Wheel>
 {:else if gesture === "tide"}
-  <Tide {piece} {at} {edit} {taste} {seek} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Tide>
+  <Tide {piece} {at} {edit} {taste} {seek} {bare} {landed} bind:chosen><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Tide>
 {:else}
-  <Round {piece} {at} {edit} {seek} {intensity} {onIntensity} {cue} {onCue} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Round>
+  <Round {piece} {at} {edit} {seek} {intensity} {onIntensity} {cue} {onCue} {bare} {landed}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Round>
 {/if}

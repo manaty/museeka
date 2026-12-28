@@ -1,6 +1,6 @@
 import { mix } from "../../compose/drawing";
 import { blend, css, hex, type Rgb } from "../color";
-import { body, carved, chance, HALF, halo, pour, stand, trace, type Easel } from "../easel";
+import { body, carved, HALF, halo, once, pour, stand, trace, type Easel } from "../easel";
 import { seen } from "../lens";
 import { lit } from "../lights";
 import { clouds } from "./air";
@@ -179,7 +179,6 @@ export const ocean: Skin = {
     body(easel, from, to, count, shore, water - 0.1);
     pour(easel, step, [[water + 0.06, css(lit(SAND, light, 0.95))], [water, css(lit(SAND, light, 0.55))], [water - 0.1, css(light.sea, 0)]]);
 
-    const random = chance(name);
     // Paths around the hill, one below the other.
     ctx.lineWidth = Math.max(1, unit * 0.5);
     ctx.strokeStyle = css(lit(blend(color, [1, 1, 1], 0.5), light, 1), 0.28);
@@ -189,9 +188,11 @@ export const ocean: Skin = {
       trace(easel, step - 0.42 * bar, step + 0.42 * bar, count, (at) => heightAt(at) * down - 0.01);
       ctx.stroke();
     }
-    const trees = Array.from({ length: 15 }, () => ({ place: (random() - 0.5) * 1.5, down: 1 - random() ** 1.6 * 0.6, kind: random(), size: 0.75 + random() * 0.55, tone: random() }));
+    const trees = once(name, (random) =>
+      Array.from({ length: 15 }, () => ({ place: (random() - 0.5) * 1.5, down: 1 - random() ** 1.6 * 0.6, kind: random(), size: 0.75 + random() * 0.55, tone: random() })).sort((a, b) => b.down - a.down)
+    );
     const [leaf, trunk] = [blend(color, PINE, 0.62), css(lit(WOOD, light, 0.4))];
-    for (const { place, down, kind, size, tone } of trees.sort((a, b) => b.down - a.down)) {
+    for (const { place, down, kind, size, tone } of trees) {
       const stands = height * relief(place) * down;
       if (stands < water + 0.05 || (home > 0.5 && Math.abs(place) < 0.4)) continue;
       const green = css(lit(blend(leaf, tone > 0.5 ? color : PINE, 0.25), light, 0.45 + 0.35 * down));

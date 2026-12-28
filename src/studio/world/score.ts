@@ -25,7 +25,7 @@ export type Hill = {
   tension: number;
 };
 
-/** A note that flies over the land. */
+/** A note that flies over the land. `note` is its place in its group. */
 export type Flyer = { at: number; length: number; step: number; pitch: number; passage: number; section: number; cell: number; note: number };
 
 /** Everything a piece puts in its land. */
@@ -79,11 +79,13 @@ export function scoreOf(piece: Piece): Score {
       };
     });
   });
-  const melody = piece.tide.flatMap(({ section }, passage) =>
-    melodyOf(during(piece, passage), piece.sections[section]).map(({ at, length, step, cell, semitones }, note): Flyer => ({
-      at: starts[passage] + at, length, step, cell, note, passage, section, pitch: mod(piece.tonic + semitones, 12)
-    }))
-  );
+  const melody = piece.tide.flatMap(({ section }, passage) => {
+    const line = melodyOf(during(piece, passage), piece.sections[section]);
+    return line.map(({ at, length, step, cell, semitones }, index): Flyer => {
+      const note = index - line.findIndex((first) => first.cell === cell);
+      return { at: starts[passage] + at, length, step, cell, note, passage, section, pitch: mod(piece.tonic + semitones, 12) };
+    });
+  });
   const bars: Score["bars"] = hills.map(() => ({}));
   for (const sound of everyone.sounds) {
     const parts = bars[Math.min(bars.length - 1, Math.floor(sound.at / bar))];
@@ -93,9 +95,9 @@ export function scoreOf(piece: Piece): Score {
   const home = homeOf(voice) + shiftOf("counter", voice) + mod(piece.tonic - homeOf(voice), 12);
   const counter = everyone.sounds
     .filter(({ part }) => part === "counter")
-    .map(({ at, length, midi }, note): Flyer => {
+    .map(({ at, length, midi }): Flyer => {
       const { passage, section } = hills[Math.min(hills.length - 1, Math.floor(at / bar))];
-      return { at, length, step: stepOf(midi - home), cell: 0, note, passage, section, pitch: mod(midi, 12) };
+      return { at, length, step: stepOf(midi - home), cell: 0, note: 0, passage, section, pitch: mod(midi, 12) };
     });
   return {
     bar,
@@ -111,9 +113,3 @@ export function scoreOf(piece: Piece): Score {
     bars
   };
 }
-
-/** Whether the tide wakes a part during a passage. */
-export const awake = ({ layers, levels }: Score, part: PartId, passage: number) => {
-  const place = layers.indexOf(part);
-  return place >= 0 && place < levels[passage];
-};

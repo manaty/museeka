@@ -1,38 +1,61 @@
-import { mod, MODES } from "../../compose/theory";
-import { RINGS, type Piece, type WorldId } from "../../compose/piece";
 import { DRUMS } from "../../compose/perform";
+import { RINGS, type Piece, type WorldId } from "../../compose/piece";
+import { mod, MODES } from "../../compose/theory";
+import type { PartId } from "../../compose/voices";
 import { createSeededRandom } from "../../generation/random";
-import { between, mix, type Point } from "../compose/drawing";
+import { between, mix, RING_HUES, type Point } from "../compose/drawing";
 import { flight } from "../compose/flight";
-import { blend, css, hex, hue, type Rgb } from "./color";
+import type { Shot } from "./camera";
+import { blend, css, hex, hue, oklch, type Rgb } from "./color";
 import { chance, HALF, halo, trace, type Easel, type Relief } from "./easel";
-import { reach, seen, type Lens } from "./lens";
-import { lightBetween, type Light } from "./lights";
-import { awake, type Flyer, type Score } from "./score";
+import { placeAt, reach, seen } from "./lens";
+import { lightBetween } from "./lights";
+import type { Flyer, Score } from "./score";
 import { ocean } from "./skins/ocean";
 import type { Mound, Skin, Spark } from "./skins/skin";
 
 const SKINS: Partial<Record<WorldId, Skin>> = { ocean };
-const EMBER = hex("#ffd98a");
+export const EMBER = hex("#ffd98a");
 const WHITE: Rgb = [1, 1, 1];
+const RING_COLORS = RINGS.map((ring) => oklch(0.78, 0.13, RING_HUES[ring]));
 
-/** Height of a note over the land, and of the tide when it wakes so many parts. */
+/** Height of a note over the land. */
 export const lift = (step: number) => 1.12 + between(step, -9, 19) * 0.05;
-export const flood = (level: number) => 0.01 + level * 0.05;
-const lowest = 0.4;
+/** Height of a hill, from the most restful chord to the one that wants the most to move on. */
+export const tallness = (tension: number) => mix(0.4, 1, tension);
+/** Height of the water when it covers so many parts. */
+export const flood = (level: number, swell: number) => 0.01 + level * swell;
+/** Radius of the sun in a picture. */
+export const sunSize = ({ width, height }: { width: number; height: number }) => Math.max(18, Math.min(width, height) * 0.045);
 
-/** How much is left of a change after some time: everything in the land moves at its own pace, none jumps. */
-const settle = (seconds: number, pace: number) => (pace <= 0 ? 1 : 1 - Math.exp(-seconds / pace));
+/** How much of a change is done after some time: everything in the land moves at its own pace, nothing jumps. */
+export const settle = (seconds: number, pace: number) => 1 - Math.exp(-seconds / pace);
 
 type Moving = { height: number; color: Rgb; home: number };
 
 export type View = {
   world: WorldId;
-  lens: Lens;
-  /** Where the sun sits. */
-  sun: Point;
-  wheel: { x: number; y: number; radius: number };
+  shot: Shot;
+  /** The passage whose light fills the sky. */
+  passage: number;
+  /** How present a part is during a passage, from 0 when it is left out to 1. */
+  heard: (part: PartId, passage: number) => number;
+  /** How far a hand has turned the wheel, in turns, and how much of it is left to paint while its own drawing covers it. */
+  spin: number;
+  rolling: number;
+  /** Where the firefly sleeps while nothing is heard. */
+  place: number;
 };
+
+/** Something of the land a finger can point at. */
+export type Target =
+  | { kind: "sun" | "wheel" | "sky" }
+  | { kind: "bird"; bird: Flyer }
+  | { kind: "hill"; hill: number }
+  | { kind: "water"; passage: number };
+
+/** The distance between two steps of a loop, the shorter way round. */
+const apart = (from: number, to: number, total: number) => mod(from - to + total / 2, total) - total / 2;
 
 const stars = (() => {
   const random = createSeededRandom(7);
@@ -44,12 +67,17 @@ export class Landscape {
   private readonly ctx: CanvasRenderingContext2D;
   private hills: Moving[] = [];
   private levels: number[] = [];
-  private woken: Record<string, number> = {};
+  private woken = new Map<string, number>();
   private lights: number[] = [];
   private reliefs = new Map<string, Relief>();
+  private guide = 1;
   private width = 0;
   private height = 0;
   private density = 1;
+  /** The last picture: whoever writes or points on it needs to know what is where. */
+  easel: Easel | null = null;
+  private score: Score | null = null;
+  private shot: Shot | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext("2d", { alpha: false })!;
@@ -61,12 +89,58 @@ export class Landscape {
     this.canvas.height = Math.round(height * density);
   }
 
+  /** What was painted at a point, the nearest to the eye first. */
+  under(point: Point): Target {
+    const { easel, score, shot } = this;
+    if (!easel || !score || !shot) return { kind: "sky" };
+    const { lens, unit, bar } = easel;
+    const { sun, wheel } = shot;
+    const to = ({ x, y }: Point) => Math.hypot(point.x - x, point.y - y);
+    if (to(wheel) < wheel.radius * 1.2) return { kind: "wheel" };
+
+    const { step, height } = placeAt(lens, point);
+    const near = score.melody.map((bird) => {
+      const along = between(apart(step, bird.at, score.total), 0, bird.length * 0.9);
+      const start = step - apart(step, bird.at, score.total);
+      return { bird, away: to(seen(lens, start + along, lift(bird.step))) + along * 0.01 };
+    });
+    const closest = near.reduce((best, each) => (each.away < best.away ? each : best), { bird: score.melody[0], away: Infinity });
+    if (closest.away < Math.max(24, unit * 6)) return { kind: "bird", bird: closest.bird };
+
+    const water = easel.tide(step);
+    const place = Math.floor(step / bar);
+    // Hills on the right are painted over those on the left.
+    const hill = [place + 1, place, place - 1].find((each) => height < this.reliefAt(each, step, bar));
+    if (hill !== undefined && height > water - 0.02) return { kind: "hill", hill: mod(hill, score.hills.length) };
+    if (height > water) return to(sun) < sunSize(easel) + 20 ? { kind: "sun" } : { kind: "sky" };
+    return { kind: "water", passage: this.passageAt(step) };
+  }
+
+  private passageAt(step: number): number {
+    const { starts, total } = this.score!;
+    const at = mod(step, total);
+    return Math.max(0, starts.findIndex((start) => start > at) - 1);
+  }
+
+  /** Height of one hill at a step. */
+  private reliefAt(place: number, step: number, bar: number): number {
+    const index = mod(place, this.hills.length);
+    return this.hills[index].height * this.shapes[index]((step - (place + 0.5) * bar) / (HALF * bar));
+  }
+  private shapes: Relief[] = [];
+
   /** Brings what is seen closer to what the piece says. */
-  private follow(score: Score, passage: number, seconds: number) {
+  private follow(skin: Skin, world: WorldId, score: Score, passage: number, seconds: number) {
     const [quick, slow] = [settle(seconds, 0.14), settle(seconds, 0.7)];
     if (this.hills.length !== score.hills.length) this.hills = [];
+    this.shapes = score.hills.map(({ name }) => {
+      const key = `${world} ${name}`;
+      let relief = this.reliefs.get(key);
+      if (!relief) this.reliefs.set(key, (relief = skin.relief(chance(key))));
+      return relief;
+    });
     score.hills.forEach(({ tension, root, chord }, index) => {
-      const goal = { height: mix(lowest, 1, tension), color: hue(root, 0.66, 0.13), home: chord.degree === 0 && !chord.borrowed ? 1 : 0 };
+      const goal = { height: tallness(tension), color: hue(root, 0.66, 0.13), home: chord.degree === 0 && !chord.borrowed ? 1 : 0 };
       const hill = this.hills[index];
       if (!hill) this.hills[index] = goal;
       else {
@@ -77,60 +151,41 @@ export class Landscape {
     });
     if (this.levels.length !== score.levels.length) this.levels = score.levels.slice();
     score.levels.forEach((level, index) => (this.levels[index] = mix(this.levels[index], level, quick)));
-    const share = MODES.map((mode) => (mode === score.modes[passage] ? 1 : 0));
-    this.lights = share.map((goal, index) => mix(this.lights[index] ?? goal, goal, slow));
+    MODES.forEach((mode, index) => {
+      const goal = mode === score.modes[passage] ? 1 : 0;
+      this.lights[index] = mix(this.lights[index] ?? goal, goal, slow);
+    });
   }
 
-  private reliefOf(skin: Skin, world: WorldId, name: string): Relief {
-    const key = `${world} ${name}`;
-    let relief = this.reliefs.get(key);
-    if (!relief) this.reliefs.set(key, (relief = skin.relief(chance(key))));
-    return relief;
-  }
-
-  draw(piece: Piece, score: Score, { world, lens, sun, wheel }: View, now: number | null, clock: number, seconds: number) {
+  draw(piece: Piece, score: Score, { world, shot, passage, heard, spin, rolling, place: resting }: View, now: number | null, clock: number, seconds: number) {
     const { ctx, width, height } = this;
     const skin = SKINS[world] ?? ocean;
+    const { lens, sun, swell } = shot;
     const { bar, total, hills } = score;
-    const where = now ?? lens.step;
-    const passageAt = (step: number) => {
-      const at = mod(step, total);
-      return Math.max(0, score.starts.findIndex((start) => start > at) - 1);
-    };
-    this.follow(score, passageAt(where), seconds);
-    const light = lightBetween(this.lights);
-    const half = reach(lens, width);
+    [this.score, this.shot] = [score, shot];
+    this.follow(skin, world, score, passage, seconds);
+
     const count = hills.length;
-    const moundAt = (place: number) => {
-      const index = mod(place, count);
-      return { hill: hills[index], moving: this.hills[index], relief: this.reliefOf(skin, world, hills[index].name), step: (place + 0.5) * bar };
-    };
     const land = (step: number) => {
       const place = Math.floor(step / bar);
-      let top = 0.03;
-      for (const each of [place - 1, place, place + 1]) {
-        const { moving, relief, step: middle } = moundAt(each);
-        top = Math.max(top, moving.height * relief((step - middle) / (HALF * bar)));
-      }
-      return top;
+      return Math.max(0.03, this.reliefAt(place - 1, step, bar), this.reliefAt(place, step, bar), this.reliefAt(place + 1, step, bar));
     };
     const tide = (step: number) => {
       const at = mod(step, total);
-      const passage = passageAt(at);
+      const passage = this.passageAt(at);
       const [start, end] = [score.starts[passage], score.starts[passage + 1]];
       const front = bar * 0.5;
-      const here = this.levels[passage];
-      const toNext = between((at - end + front) / (2 * front), 0, 0.5);
-      const toLast = between((start + front - at) / (2 * front), 0, 0.5);
-      const [next, last] = [this.levels[mod(passage + 1, this.levels.length)], this.levels[mod(passage - 1, this.levels.length)]];
       const soft = (share: number) => share * share * (3 - 2 * share);
-      return flood(here + (next - here) * soft(toNext) + (last - here) * soft(toLast));
+      const around = (by: number, near: number) => (this.levels[mod(passage + by, this.levels.length)] - this.levels[passage]) * soft(between(near / (2 * front), 0, 0.5));
+      return flood(this.levels[passage] + around(1, at - end + front) + around(-1, start + front - at), swell);
     };
-    const round = between(lens.curve * width * 0.35, 0, 1);
+    const half = reach(lens, width);
     const easel: Easel = {
-      ctx, width, height, lens, light, sun, bar, land, tide, round,
+      ctx, width, height, lens, light: lightBetween(this.lights), sun, bar, land, tide,
+      round: between(lens.curve * width * 0.35, 0, 1),
       time: clock, unit: lens.rise / 100, from: lens.step - half, to: lens.step + half
     };
+    this.easel = easel;
 
     ctx.setTransform(this.density, 0, 0, this.density, 0, 0);
     ctx.globalAlpha = 1;
@@ -140,55 +195,55 @@ export class Landscape {
     const [first, last] = [Math.floor(easel.from / bar) - 1, Math.ceil(easel.to / bar) + 1];
     /** How strongly something struck at a step still sounds. */
     const ringing = (at: number, length: number, fade: number) => {
-      if (now === null) return 0;
-      const since = mod(now - at + total / 2, total) - total / 2;
+      const since = now === null ? -1 : apart(now, at, total);
       if (since < 0) return 0;
       return since < length ? 1 - (since / length) * 0.35 : 0.65 * Math.exp(-(since - length) / fade);
     };
-    const wokenIn = (part: Parameters<typeof awake>[1], passage: number) => {
-      const key = `${part} ${passage}`;
-      const goal = awake(score, part, passage) ? 1 : 0;
-      return (this.woken[key] = mix(this.woken[key] ?? goal, goal, settle(seconds, 0.2)));
-    };
+    const pace = settle(seconds, 0.2);
+    const presence = (part: PartId, passage: number) => this.woken.get(`${part} ${passage}`) ?? 0;
+    for (let passage = 0; passage < score.levels.length; passage++) {
+      for (const part of ["pad", "bass", "cascade", "melody", "counter", "drums"] as const) {
+        const [key, goal] = [`${part} ${passage}`, heard(part, passage)];
+        this.woken.set(key, mix(this.woken.get(key) ?? goal, goal, pace));
+      }
+    }
 
-    // Halos of the chords, then the hills, the furthest first.
+    // Halos of the chords, then the hills, from left to right.
     for (let place = first; place <= last; place++) {
-      const { hill, moving, step } = moundAt(place);
-      const chords = score.bars[mod(place, count)].pad ?? [];
-      const glow = Math.max(0, ...chords.map(({ at, length }) => ringing(at, length, 3)));
-      const woke = wokenIn("pad", hill.passage);
-      const top = seen(lens, step, moving.height * 0.9);
-      halo(easel, top, easel.unit * (75 + glow * 45), blend(moving.color, WHITE, 0.35), woke * (0.16 + glow * 0.5));
+      const index = mod(place, count);
+      const { height: top, color } = this.hills[index];
+      const glow = Math.max(0, ...(score.bars[index].pad ?? []).map(({ at, length }) => ringing(at, length, 3)));
+      halo(easel, seen(lens, (place + 0.5) * bar, top * 0.9), easel.unit * (75 + glow * 45), blend(color, WHITE, 0.35), presence("pad", hills[index].passage) * (0.16 + glow * 0.5));
     }
     for (let place = first; place <= last; place++) {
-      const { hill, moving, relief, step } = moundAt(place);
-      const mound: Mound = { name: `${world} ${hill.name} ${mod(place, count)}`, step, height: moving.height, relief, color: moving.color, home: moving.home, tension: hill.tension, glow: 0 };
+      const index = mod(place, count);
+      const mound: Mound = { ...this.hills[index], name: `${world} ${hills[index].name} ${index}`, step: (place + 0.5) * bar, relief: this.shapes[index], tension: hills[index].tension };
       skin.hill(easel, mound);
     }
 
-    const sparksOf = (part: "cascade" | "bass" | "drums", paint: (easel: Easel, spark: Spark) => void, fade: number) => {
+    const sparks = (part: "cascade" | "bass" | "drums", paint: Skin["bloom"], fade: number) => {
       for (let place = first; place <= last; place++) {
         const index = mod(place, count);
-        const sounds = score.bars[index][part] ?? [];
-        const woke = wokenIn(part, hills[index].passage);
+        const awake = presence(part, hills[index].passage);
         const lap = Math.floor(place / count) * total;
-        for (const { at, length, midi } of sounds) {
+        for (const { at, length, midi } of score.bars[index][part] ?? []) {
           const drum = part === "drums";
-          const pitch = drum ? { [DRUMS.low]: 0, [DRUMS.bright]: 0.45, [DRUMS.wood]: 0.7 }[midi] ?? 1 : between(part === "bass" ? (midi - 28) / 30 : (midi - 45) / 50, 0, 1);
+          const pitch = drum ? ({ [DRUMS.low]: 0, [DRUMS.bright]: 0.45, [DRUMS.wood]: 0.7 }[midi] ?? 1) : between(part === "bass" ? (midi - 28) / 30 : (midi - 45) / 50, 0, 1);
           const color = drum ? blend(EMBER, WHITE, pitch * 0.5) : hue(mod(midi, 12), 0.8, 0.14);
-          paint(easel, { step: at + lap, length, pitch, color, glow: ringing(at, drum ? 0.4 : length, fade) * woke, awake: woke });
+          const spark: Spark = { step: at + lap, length, pitch, color, glow: ringing(at, drum ? 0.4 : length, fade) * awake, awake };
+          paint(easel, spark);
         }
       }
     };
-    sparksOf("cascade", skin.bloom, 3);
+    sparks("cascade", skin.bloom, 3);
     skin.tide(easel);
-    sparksOf("bass", skin.deep, 4);
-    sparksOf("drums", skin.drop, 2.5);
+    sparks("bass", skin.deep, 4);
+    sparks("drums", skin.drop, 2.5);
 
-    this.flight(easel, skin, score.counter, 0.62, (note) => wokenIn("counter", note.passage), ringing, total);
-    this.flight(easel, skin, score.melody, 1, (note) => wokenIn("melody", note.passage), ringing, total);
-    if (now !== null) this.firefly(easel, score, now, passageAt);
-    this.wheel(easel, skin, piece, score, wheel, now ?? 0);
+    this.flock(easel, skin, score.counter, 0.62, ({ passage }) => presence("counter", passage), ringing, total);
+    this.flock(easel, skin, score.melody, 1, ({ passage }) => presence("melody", passage), ringing, total);
+    this.firefly(easel, score, now, resting, presence, seconds);
+    if (rolling > 0.01) this.wheel(easel, skin, piece, score, shot.wheel, now, spin, rolling);
   }
 
   private sky({ ctx, width, height, light, sun, lens, time, round }: Easel, pulse: number) {
@@ -208,7 +263,7 @@ export class Landscape {
       }
       ctx.globalAlpha = 1;
     }
-    const size = Math.max(18, Math.min(width, height) * 0.045);
+    const size = sunSize({ width, height });
     halo({ ctx }, sun, size * (6 + pulse * 0.8), light.sun, 0.85);
     ctx.fillStyle = css(blend(light.sun, WHITE, 0.35 * light.day));
     ctx.beginPath();
@@ -216,8 +271,9 @@ export class Landscape {
     ctx.fill();
   }
 
-  private flight(
-    easel: Easel, skin: Skin, line: Flyer[], share: number, wokenAt: (note: Flyer) => number,
+  /** The notes of a melody, that fly in groups. */
+  private flock(
+    easel: Easel, skin: Skin, line: Flyer[], share: number, awake: (note: Flyer) => number,
     ringing: (at: number, length: number, fade: number) => number, total: number
   ) {
     const { ctx, lens, light, unit, from, to } = easel;
@@ -229,7 +285,7 @@ export class Landscape {
       for (let index = 1; index < near.length; index++) {
         const [a, b] = [near[index - 1], near[index]];
         if (a.cell !== b.cell || a.passage !== b.passage) continue;
-        ctx.strokeStyle = css(blend(light.low, WHITE, 0.6), 0.34 * share * mix(0.25, 1, wokenAt(a)));
+        ctx.strokeStyle = css(blend(light.low, WHITE, 0.6), 0.34 * share * mix(0.25, 1, awake(a)));
         ctx.beginPath();
         const soft = (step: number) => {
           const at = (step - a.at) / (b.at - a.at);
@@ -239,7 +295,7 @@ export class Landscape {
         ctx.stroke();
       }
       for (const note of near) {
-        const woke = wokenAt(note);
+        const woke = awake(note);
         const glow = ringing(note.at, note.length, 2) * woke;
         const start = note.at + lap * total;
         const point = seen(lens, start, lift(note.step));
@@ -263,24 +319,26 @@ export class Landscape {
     }
   }
 
-  private guide = 1;
-  private firefly(easel: Easel, score: Score, now: number, passageAt: (step: number) => number) {
+  /** What sounds is where the firefly flies: with the melody, or close to the ground when nobody sings. */
+  private firefly(easel: Easel, score: Score, now: number | null, resting: number, presence: (part: PartId, passage: number) => number, seconds: number) {
     const { ctx, lens, unit, land, tide } = easel;
-    const goal = awake(score, "melody", passageAt(now)) ? 1 : 0;
-    this.guide = mix(this.guide, goal, 0.08);
+    const step = now ?? resting;
+    this.guide = mix(this.guide, now === null || presence("melody", this.passageAt(step)) < 0.02 ? 0 : 1, settle(seconds, 0.25));
     const heightAt = (step: number) => {
       const at = mod(step, score.total);
-      const passage = passageAt(at);
+      const passage = this.passageAt(at);
       const near = score.melody.filter((note) => note.passage === passage);
-      const sung = near.length ? lift(flight(near, at)) : 1;
-      return mix(Math.max(land(step), tide(step)) + 0.12, sung, this.guide);
+      const low = Math.max(land(step), tide(step)) + 0.09;
+      return mix(low, near.length ? lift(flight(near, at)) : low, this.guide);
     };
-    const head = seen(lens, now, heightAt(now));
+    const around = lens.step + apart(step, lens.step, score.total);
+    const head = seen(lens, around, heightAt(around));
+    if (now === null) return halo(easel, head, unit * (9 + 1.5 * Math.sin(easel.time * 2)), EMBER, 0.7);
     const length = Math.min(6, (unit * 55) / lens.scale);
     for (let index = 22; index > 0; index--) {
       const share = 1 - index / 22;
-      const step = now - (1 - share) * length;
-      halo(easel, seen(lens, step, heightAt(step)), unit * (1.2 + share * 4), EMBER, 0.05 + share * 0.4);
+      const behind = around - (1 - share) * length;
+      halo(easel, seen(lens, behind, heightAt(behind)), unit * (1.2 + share * 4), EMBER, 0.05 + share * 0.4);
     }
     halo(easel, head, unit * 17, EMBER, 0.85);
     ctx.fillStyle = "#fffaf0";
@@ -289,17 +347,19 @@ export class Landscape {
     ctx.fill();
   }
 
-  private wheel(easel: Easel, skin: Skin, piece: Piece, score: Score, { x, y, radius }: View["wheel"], now: number) {
-    const { ctx, light } = easel;
+  /** The rhythm turns once a bar. What sounds is always at the top. */
+  private wheel(easel: Easel, skin: Skin, piece: Piece, { bar }: Score, { x, y, radius }: Shot["wheel"], now: number | null, spin: number, rolling: number) {
+    const { ctx, light, width, height } = easel;
+    if (y - radius * 3 > height || x - radius * 4 > width) return;
     ctx.save();
     ctx.translate(x, y);
-    ctx.globalAlpha = 1 - easel.round;
+    ctx.globalAlpha = (1 - easel.round) * rolling;
     ctx.save();
-    if (easel.round < 1) skin.carrier(easel, radius, now);
+    if (easel.round < 1) skin.carrier(easel, radius, now ?? 0);
     ctx.restore();
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = rolling;
     ctx.save();
-    ctx.rotate((-now / score.bar) * 2 * Math.PI);
+    ctx.rotate((spin - (now ?? 0) / bar) * 2 * Math.PI);
     ctx.fillStyle = css(blend(light.top, [0.03, 0.05, 0.14], 0.6), 0.92);
     ctx.strokeStyle = css(blend(EMBER, light.low, 0.4), 0.9);
     ctx.lineWidth = Math.max(1.5, radius * 0.035);
@@ -323,20 +383,17 @@ export class Landscape {
       ctx.stroke();
       piece.wheel[ring].forEach((lane, step) => {
         if (lane === null) return;
-        const turn = (step / score.bar) * 2 * Math.PI;
-        const since = mod(now - step, score.bar);
-        const glow = Math.max(0, 1 - since / 3);
-        ctx.fillStyle = css(blend(hue((index * 5) % 12, 0.8, 0.13), WHITE, glow));
+        const turn = (step / bar) * 2 * Math.PI;
+        const glow = now === null ? 0 : Math.max(0, 1 - mod(now - step, bar) / 3);
+        ctx.fillStyle = css(blend(RING_COLORS[index], WHITE, glow));
         ctx.beginPath();
         ctx.arc(Math.sin(turn) * at, -Math.cos(turn) * at, radius * (0.036 + glow * 0.03), 0, 7);
         ctx.fill();
       });
     });
     ctx.restore();
-    ctx.globalAlpha = 1 - easel.round;
+    ctx.globalAlpha = (1 - easel.round) * rolling;
     if (easel.round < 1) skin.wake(easel, radius);
     ctx.restore();
   }
 }
-
-export type { Light };

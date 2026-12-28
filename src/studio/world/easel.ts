@@ -100,6 +100,16 @@ const seedOf = (name: string) => [...name].reduce((sum, letter) => (sum * 31 + l
 /** Chance that always falls the same way for the same name. */
 export const chance = (name: string): Random => createSeededRandom(seedOf(name));
 
+const decided = new Map<string, unknown>();
+/** What chance decides once for a name, and never again. */
+export function once<T>(name: string, decide: (random: Random) => T): T {
+  if (!decided.has(name)) {
+    if (decided.size > 1000) decided.clear();
+    decided.set(name, decide(chance(name)));
+  }
+  return decided.get(name) as T;
+}
+
 /** Half the width of a hill, in bars: neighbours overlap a little. */
 export const HALF = 0.78;
 const SAMPLES = 48;

@@ -1,109 +1,131 @@
 import type { Gesture } from "../../compose/advice";
 import { FASTEST, SLOWEST, type Piece } from "../../compose/piece";
-import { MODES } from "../../compose/theory";
-import { between, mix, roomIn, type Point } from "../compose/drawing";
+import { MODES, type Mode } from "../../compose/theory";
+import { between, mix, rimIn, roomIn, type Point } from "../compose/drawing";
 import { closing, type Lens } from "./lens";
 import type { Score } from "./score";
 
-/** The page, and the part of it that nothing covers. */
-export type Frame = { width: number; height: number; left: number; right: number; top: number; bottom: number; small: boolean };
-
 /** What the camera sees: the land, how much it closes on itself, and what keeps its place in the picture. */
-export type Shot = { lens: Lens; bend: number; sun: Point; wheel: Point & { radius: number } };
+export type Shot = {
+  lens: Lens;
+  /** From 0 for a flat land to 1 for a little planet. */
+  bend: number;
+  sun: Point;
+  wheel: Point & { radius: number };
+  /** How much the water rises with each part, in heights of the tallest hill. */
+  swell: number;
+};
 
-/** Where the eye is: over the whole land when no gesture is named. `step` is what it follows. */
-export type Look = { gesture: Gesture | null; passage: number; step: number };
+/** Where the eye goes: over the whole land when no gesture is named. */
+export type Look = {
+  gesture: Gesture | null;
+  passage: number;
+  /** What it follows, in steps. */
+  step: number;
+  /** The first step and the last of the figure being written. */
+  cell: [from: number, to: number];
+};
 
-/** Width of the panel beside the land, and its share of the page when it lies below. */
-export const SIDE = 360;
-export const SHEET = 0.48;
-export const NARROW = 820;
+/** The part of the page where the land is seen whole: the rest of it goes on under the panel. */
+export type Frame = { width: number; height: number };
 
-export function frameOf(width: number, height: number, near: boolean): Frame {
-  const small = width <= NARROW;
-  return {
-    width,
-    height,
-    left: 0,
-    right: width - (near && !small ? SIDE : 0),
-    top: small ? 66 : 92,
-    bottom: near && small ? height * (1 - SHEET) : height,
-    small
-  };
-}
+/** The two ends of the sun's course, and its highest and lowest seats. */
+export type Course = { west: number; east: number; high: number; low: number };
 
-/** Where the sun sits for each light and each tempo: the two ends of its course. */
-export function skyOf({ left, right, top, bottom, small }: Frame, near: boolean): { west: number; east: number; high: number; low: number } {
+export function courseIn({ width, height }: Frame, near: boolean): Course {
+  const { top, bottom, small } = roomIn(width, height);
   const margin = small ? 40 : 90;
-  return { west: left + margin + (near && !small ? 60 : 0), east: right - margin, high: top + (small ? 24 : 44), low: mix(top, bottom, near ? 0.62 : 0.5) };
+  return { west: margin + (near ? margin : 0), east: width - margin, high: top + (small ? 22 : 40), low: mix(top, bottom, near ? 0.62 : 0.45) };
 }
 
-export const seatOf = ({ mode, tempo }: Pick<Piece, "mode" | "tempo">, { west, east, high, low }: ReturnType<typeof skyOf>): Point => ({
+export const seatOf = ({ west, east, high, low }: Course, mode: Mode, tempo: number): Point => ({
   x: mix(west, east, (tempo - SLOWEST) / (FASTEST - SLOWEST)),
   y: mix(high, low, MODES.indexOf(mode) / (MODES.length - 1))
 });
 
+/** How each gesture looks at the land. */
+type Framing = {
+  /** Pixels a bar needs, and bars seen at most. */
+  bar: number;
+  most: number;
+  /** Height of the tallest hill, in bars. */
+  steep: number;
+  /** Where the ground lies in the picture. */
+  ground: number;
+};
+const FAR: Framing = { bar: 340, most: 5.2, steep: 0.95, ground: 0.74 };
+const FRAMINGS: Record<Exclude<Gesture, "loop">, Framing> = {
+  light: { bar: 210, most: 8.4, steep: 1.1, ground: 0.84 },
+  journey: { bar: 124, most: 8.4, steep: 1.7, ground: 0.83 },
+  theme: { bar: 180, most: 2.4, steep: 2, ground: 0.9 },
+  stars: { bar: 124, most: 8.4, steep: 1.5, ground: 0.82 },
+  wheel: FAR,
+  tide: { bar: 104, most: 14, steep: 2.2, ground: 0.8 }
+};
+
 /** Points the camera. */
-export function aim(score: Score, { mode, tempo }: Pick<Piece, "mode" | "tempo">, { gesture, passage, step }: Look, frame: Frame): Shot {
+export function aim(score: Score, { mode, tempo }: Pick<Piece, "mode" | "tempo">, { gesture, passage, step, cell }: Look, frame: Frame): Shot {
   const { bar, total, starts } = score;
-  const { left, right, top, bottom, height, small } = frame;
-  const [wide, tall] = [right - left, bottom - top];
+  const { width, height } = frame;
+  const room = roomIn(width, height);
+  const { left, right, top, bottom, small } = room;
   const middle = { x: (left + right) / 2, y: (top + bottom) / 2 };
-  const near = gesture !== null;
-  const sun = seatOf({ mode, tempo }, skyOf(frame, near));
+  const sun = seatOf(courseIn(frame, gesture !== null), mode, tempo);
 
   if (gesture === "loop") {
-    const radius = Math.min(wide, tall) * 0.285;
+    // The notes that fly over the planet stay in the picture, however short its way round.
+    const half = Math.min(right - left, bottom - top) / 2;
+    const radius = Math.max(half * 0.5, half / (1 + (4.95 * Math.PI * bar) / total));
     const scale = (2 * Math.PI * radius) / total;
-    const lens = { step, x: middle.x, y: middle.y - radius, scale, rise: Math.min(radius * 0.5, scale * bar * 1.5), curve: closing(total, scale) };
-    return { lens, bend: 1, sun, wheel: { ...middle, radius: radius * 0.62 } };
+    const lens = { step, x: middle.x, y: middle.y - radius, scale, rise: (half - radius) / 1.65, curve: closing(total, scale) };
+    return { lens, bend: 1, sun, wheel: { ...middle, radius: radius * 0.6 }, swell: 0.05 };
   }
 
-  const [from, to] = [starts[passage], starts[passage + 1]];
-  const bars = (to - from) / bar;
-  /** How many bars fit, when each has at least so many pixels. */
-  const fit = (least: number, most: number) => between(wide / least, 1.6, most);
-  const shown =
-    gesture === null || gesture === "wheel" ? fit(small ? 175 : 340, 5.2)
-    : gesture === "tide" ? fit(small ? 84 : 110, 15)
-    : Math.min(fit(small ? 175 : 215, 8.4), Math.max(2.2, bars + 0.35));
-  const scale = wide / (shown * bar);
-  const across = shown * bar;
-  const passing = gesture === null || gesture === "wheel" || gesture === "tide";
-  const center = passing
-    ? step + across * 0.12
-    : bars * bar <= across ? (from + to) / 2 : between(step + across * 0.1, from + across / 2 - bar * 0.2, to - across / 2 + bar * 0.2);
+  const framing = gesture ? FRAMINGS[gesture] : FAR;
+  const roams = gesture === null || gesture === "wheel" || gesture === "tide";
+  const [from, to] = gesture === "theme" ? cell : [starts[passage], starts[passage + 1]];
+  const long = (to - from) / bar;
+  const seen = Math.min(between(width / (framing.bar * (small ? 0.52 : 1)), 1.6, framing.most), roams ? Infinity : Math.max(1.3, long + 0.45));
+  const across = seen * bar;
+  const scale = width / across;
+  const ahead = step + across * 0.1;
+  const center = roams ? ahead : to - from <= across ? (from + to) / 2 : between(ahead, from + across / 2 - bar * 0.25, to - across / 2 + bar * 0.25);
   // On a tall page the wheel sails below the land, on a wide one beside it.
-  const ground = near ? (gesture === "light" ? 0.84 : 0.78) : small ? 0.68 : 0.74;
-  const rise = Math.min(height * 0.32, tall * 0.44, scale * bar * (gesture === "tide" ? 2 : 0.95));
-  const radius = small ? 42 : between(Math.min(wide, height) * 0.075, 52, 84);
-  const room = roomIn(wide, height);
-  const wheel =
-    gesture === "wheel"
-      ? { ...middle, radius: Math.min(room.right - room.left, bottom - top - 110) / 2 }
-      : { x: right - radius * (small ? 2.3 : 2.75), y: near ? bottom + radius * 3 : height - (small ? 74 + radius * 0.7 : radius * 1.12), radius };
-  return { lens: { step: center, x: middle.x, y: near ? mix(top, bottom, ground) : height * ground, scale, rise, curve: 0 }, bend: 0, sun, wheel };
+  const ground = height * (gesture === null && small ? 0.68 : framing.ground);
+  const rise = Math.min(scale * bar * framing.steep, (ground - top) / 1.62, gesture ? Infinity : height * 0.32);
+  const radius = small ? 42 : between(Math.min(width, height) * 0.075, 52, 84);
+  return {
+    lens: { step: center, x: width / 2, y: ground, scale, rise, curve: 0 },
+    bend: 0,
+    sun,
+    wheel:
+      gesture === "wheel"
+        ? { ...middle, radius: rimIn(room) }
+        : { x: width - radius * (small ? 2.3 : 2.75), y: gesture ? height + radius * 3 : height - (small ? 74 + radius * 0.7 : radius * 1.12), radius },
+    swell: gesture === "tide" ? 0.11 : 0.05
+  };
 }
 
-/** Pixels do not grow by the same amount but by the same share, or a zoom would seem to brake. */
-const grow = (from: number, to: number, share: number) => from * (to / from) ** share;
+/** What is seen twice as large comes twice as near: sizes change by shares, or a zoom would seem to brake. */
+const zoom = (from: number, to: number, share: number) => from * (to / from) ** share;
+const toward = (from: Point, to: Point, share: number): Point => ({ x: mix(from.x, to.x, share), y: mix(from.y, to.y, share) });
 
 /** Moves the camera part of the way. The land is a loop: it goes the shorter way round. */
 export function glide(from: Shot, to: Shot, share: number, total: number): Shot {
   const laps = Math.round((from.lens.step - to.lens.step) / total) * total;
-  const scale = grow(from.lens.scale, to.lens.scale, share);
-  const bend = mix(from.bend, to.bend, share);
+  const scale = zoom(from.lens.scale, to.lens.scale, share);
+  const bend = Math.abs(to.bend - from.bend) < 0.002 ? to.bend : mix(from.bend, to.bend, share);
   return {
     lens: {
       step: mix(from.lens.step, to.lens.step + laps, share),
-      x: mix(from.lens.x, to.lens.x, share),
-      y: mix(from.lens.y, to.lens.y, share),
+      ...toward(from.lens, to.lens, share),
       scale,
-      rise: grow(from.lens.rise, to.lens.rise, share),
-      curve: bend < 0.002 ? 0 : bend * closing(total, scale)
+      rise: zoom(from.lens.rise, to.lens.rise, share),
+      curve: bend * closing(total, scale)
     },
     bend,
-    sun: { x: mix(from.sun.x, to.sun.x, share), y: mix(from.sun.y, to.sun.y, share) },
-    wheel: { x: mix(from.wheel.x, to.wheel.x, share), y: mix(from.wheel.y, to.wheel.y, share), radius: grow(from.wheel.radius, to.wheel.radius, share) }
+    sun: toward(from.sun, to.sun, share),
+    wheel: { ...toward(from.wheel, to.wheel, share), radius: zoom(from.wheel.radius, to.wheel.radius, share) },
+    swell: mix(from.swell, to.swell, share)
   };
 }

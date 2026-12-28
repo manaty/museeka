@@ -45,6 +45,7 @@
     home: Home,
     learn: Learn,
     compose: Composer,
+    world: Composer,
     midi: MidiEditor,
     melody: MelodyLab,
     corpus: CorpusBrowser,
@@ -60,6 +61,7 @@
     home: null,
     learn: "studio_learn_title",
     compose: "studio_compose_title",
+    world: "studio_world_title",
     midi: "studio_midi_title",
     melody: "studio_melody_title",
     corpus: "studio_corpus_title",
@@ -75,7 +77,7 @@
   $: pageTitleKey = ROUTE_TITLES[route];
 </script>
 
-<main class="studio-shell-v2" class:fullbleed={route === "legacy"} class:open={route === "home"} class:stagewide={["music", "scene", "learn", "compose"].includes(route)}>
+<main class="studio-shell-v2" class:fullbleed={route === "legacy"} class:open={route === "home"} class:stagewide={["music", "scene", "learn", "compose", "world"].includes(route)}>
   <header class="studio-header">
     <a class="brand" href="#/" on:click|preventDefault={goHome}>
       <span class="logo">●</span>

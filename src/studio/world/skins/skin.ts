@@ -15,8 +15,6 @@ export type Mound = {
   /** 1 when its chord is home. */
   home: number;
   tension: number;
-  /** How strongly its chord sounds. */
-  glow: number;
 };
 
 /** A note as it looks now: how strongly it sounds, and whether the tide has woken it. */

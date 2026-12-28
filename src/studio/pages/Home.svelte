@@ -12,6 +12,8 @@
   import "../home.css";
   import { loadLand, terrainOf, USUAL_LAND } from "../land/land";
   import Phrase from "../learn/Phrase.svelte";
+  import Postcard from "../world/Postcard.svelte";
+  import "../world/world.css";
   import { navigate, type Route } from "../router";
   import { AT_REST, bareIsland } from "../stage";
 
@@ -95,6 +97,13 @@
         <Rosette {piece} />
         <strong>{t("studio_compose_title")}</strong>
         <span>{t("studio_compose_desc")}</span>
+      </a>
+    </li>
+    <li>
+      <a href="#/world" data-testid="studio-card-world">
+        <Postcard piece={listPieces()[0] ?? startPiece("ocean", "")} />
+        <strong>{t("studio_world_title")}</strong>
+        <span>{t("studio_world_desc")}</span>
       </a>
     </li>
   </ul>
