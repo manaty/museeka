@@ -106,7 +106,7 @@ export function handlesIn(piece: Piece, score: Score, gesture: Gesture | null, p
       label: words.tide.passage(passage + 1, "ABC"[section]),
       value: level,
       low: 1,
-      high: layers.length,
+      high: Math.max(1, layers.length),
       text: layers.slice(0, level).map(({ id }) => words.tide.parts[id].toLowerCase()).join(", "),
       step: start + score.bar / 2,
       height: 0

@@ -75,8 +75,8 @@ export function echoOf(piece: Piece, grip: Grip): Echo {
     case "group":
       return { passage, from: grip.cell * size, steps: size, parts: ["melody", "pad"] };
     case "water":
-      // The part at the surface.
-      return { passage, from: 0, steps: bar, parts: [layersOf(piece)[level - 1].id] };
+      // The part at the surface, if any is left.
+      return { passage, from: 0, steps: bar, parts: layersOf(piece).slice(level - 1, level).map(({ id }) => id) };
     case "wheel":
       return { passage, from: 0, steps: bar, parts: ["drums", "bass", "cascade"] };
   }

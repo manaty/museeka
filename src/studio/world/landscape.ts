@@ -106,8 +106,12 @@ export class Landscape {
 
   resize(width: number, height: number, density: number) {
     [this.width, this.height, this.density] = [width, height, density];
-    this.canvas.width = Math.round(width * density);
-    this.canvas.height = Math.round(height * density);
+  }
+
+  /** The canvas takes its new size right before it is painted: until then, it keeps its last picture. */
+  private fit() {
+    const [wide, high] = [Math.round(this.width * this.density), Math.round(this.height * this.density)];
+    if (this.canvas.width !== wide || this.canvas.height !== high) [this.canvas.width, this.canvas.height] = [wide, high];
   }
 
   /** What was painted at a point, the nearest to the eye first. */
@@ -186,6 +190,7 @@ export class Landscape {
   }
 
   draw(piece: Piece, score: Score, { world, shot, passage, heard, spin, rolling, place: resting }: View, now: number | null, clock: number, seconds: number) {
+    this.fit();
     const { width, height } = this;
     const skin = SKINS[world];
     const { lens, sun, swell } = shot;

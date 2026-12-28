@@ -163,12 +163,15 @@ export class Signs {
     if (picked >= 0) this.climbed = picked;
     const summit = score.hills[this.climbed] ? summitOf(scene, this.climbed).x : -1;
     const climbing = this.shade("ladder", picked >= 0 && summit > 0 && summit < frame.width);
+    const foot = this.footOf(summit, frame);
     if (naming) {
       const lit = during(piece, passage);
       score.hills.forEach((hill, index) => {
         if (hill.passage !== passage || (index === this.climbed && climbing > 0.5)) return;
         const { x, y } = summitOf(scene, index);
-        write(easel, chordName(lit, hill.chord, locale), { x, y: y - 16 }, { size: 16, weight: 650, alpha: naming });
+        // A name gives way to the ladder that would cover it.
+        const covered = Math.abs(x - foot.x - foot.side * 24) < 46 ? climbing : 0;
+        write(easel, chordName(lit, hill.chord, locale), { x, y: y - 16 }, { size: 16, weight: 650, alpha: naming * (1 - covered) });
       });
     }
     if (pointed >= 0) this.crest(scene, pointed, held ? 0.95 : 0.6);
@@ -188,19 +191,26 @@ export class Signs {
     ctx.stroke();
   }
 
+  /** Where a ladder stands beside its hill, and on which side of it. */
+  private footOf(summit: number, { width }: Frame): { x: number; side: 1 | -1 } {
+    const side = summit > width - 100 ? -1 : 1;
+    return { x: summit + side * 30, side };
+  }
+
   /** From the most restful chord to the one that wants the most to move on. Those the hill before is drawn to have a spark. */
   private ladder(scene: Scene, index: number, alpha: number) {
     const { easel, piece, score, frame } = scene;
     const { passage, bar, chord } = score.hills[index];
     const lit = during(piece, passage);
     const summit = summitOf(scene, index);
-    const side = summit.x > frame.width - 100 ? -1 : 1;
-    const x = summit.x + side * 30;
+    const { x, side } = this.footOf(summit.x, frame);
+    const { top, bottom } = roomIn(frame.width, frame.height);
     const current = rungOf(lit.mode, chord);
     const called = calledTo(piece, passage, bar);
     rungsOf(lit.mode).forEach((each, rung) => {
       const here = rung === current;
       const y = summit.y + (current - rung) * RUNG;
+      if (!here && (y < top || y > bottom)) return;
       const strength = alpha * between(1.2 - Math.abs(rung - current) * 0.12, 0.25, 1);
       if (called[rung] && !here) dot(easel, { x: x - side * 9, y }, 3, EMBER, strength);
       write(easel, chordName(lit, here ? chord : each, locale), { x, y }, { size: here ? 20 : 14, weight: here ? 700 : 500, color: here ? EMBER : INK, align: side > 0 ? "left" : "right", alpha: strength });
@@ -271,6 +281,7 @@ export class Signs {
     const active = grip?.kind === "water" ? grip.passage : near ? chosen : -1;
     const layers = layersOf(piece);
     const size = frame.width < 600 ? 12 : 14;
+    const room = roomIn(frame.width, frame.height);
     piece.tide.forEach(({ level, section }, passage) => {
       const here = passage === active;
       if (!near && !here) return;
@@ -282,17 +293,21 @@ export class Signs {
       const at = (parts: number) => seen(shot.lens, step, flood(parts, shot.swell));
       const [bottom, top] = [at(0), at(layers.length)];
       const strength = alpha * (here ? 1 : 0.75);
+      // Names need more room than the marks of a low tide, and stay clear of the player.
+      const gap = Math.max((bottom.y - top.y) / layers.length, size + 4);
+      const half = (gap * layers.length) / 2;
+      const middle = between((bottom.y + top.y) / 2, room.top + half, room.bottom - half);
       line(easel, bottom, top, 9, css(NIGHT, strength * 0.5));
       layers.forEach(({ id }, index) => {
         const under = index < level;
         const [low, high] = [at(index), at(index + 1)];
         line(easel, { x: low.x, y: low.y - 3 }, { x: high.x, y: high.y + 3 }, 4, css(under ? EMBER : INK, strength * (under ? 1 : 0.5)));
         if (!here) return;
-        // Names need more room than the marks of a low tide.
-        const y = (bottom.y + top.y) / 2 + (layers.length / 2 - index - 0.5) * Math.max(low.y - high.y, size + 4);
-        write(easel, words.tide.parts[id], { x: low.x + 12, y }, { size, align: "left", weight: under ? 650 : 500, alpha: strength * (under ? 1 : 0.6) });
+        write(easel, words.tide.parts[id], { x: low.x + 12, y: middle + half - (index + 0.5) * gap }, { size, align: "left", weight: under ? 650 : 500, alpha: strength * (under ? 1 : 0.6) });
       });
-      if (near) write(easel, "ABC"[section], seen(shot.lens, (start + end) / 2, lift(12)), { size: 20, weight: 650, color: here ? EMBER : INK, alpha: alpha * 0.9 });
+      if (!near) return;
+      const { x, y } = seen(shot.lens, (start + end) / 2, lift(12));
+      write(easel, "ABC"[section], { x, y: Math.max(y, room.top + 12) }, { size: 20, weight: 650, color: here ? EMBER : INK, alpha: alpha * 0.9 });
     });
   }
 

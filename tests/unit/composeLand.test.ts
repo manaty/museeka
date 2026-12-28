@@ -269,6 +269,15 @@ describe("The handles of a land", () => {
       }
     }
   });
+
+  it("can still be touched in a piece whose file leaves every part out", () => {
+    const mute = readPiece({ ...village, parts: village.parts.map((part) => ({ ...part, on: false })) })!;
+    for (const { value, low, high, grip } of handlesIn(mute, scoreOf(mute), null, 0, null)) {
+      expect(value >= low && value <= high).toBe(true);
+      expect(echoOf(mute, grip).passage).toBe(0);
+    }
+    expect(move(mute, { kind: "water", passage: 0 }, 3).tide[0].level).toBe(1);
+  });
 });
 
 describe("A theme drawn in one stroke", () => {
