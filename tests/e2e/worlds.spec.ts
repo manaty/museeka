@@ -297,12 +297,15 @@ test("whatever the page, nothing covers the sun nor the wheel", async ({ page })
   await page.getByTestId("gesture-journey").click();
   await page.getByTestId("gesture-land").click();
   await expect(page.getByTestId("wish")).toBeVisible();
+  /** Whether a hand reaches something, and each side of it. */
+  const free = async (id: string, sides: number[]) => {
+    const [x, y] = await place(page.getByTestId(id));
+    return page.evaluate(([y, ...all]) => all.every((x) => Boolean(document.elementFromPoint(x, y)?.closest("[data-testid=land]"))), [y, ...sides.map((side) => x + side)]);
+  };
   for (const [width, height] of [[320, 568], [390, 780], [568, 320], [667, 375], [768, 1024], [1280, 720]]) {
     await page.setViewportSize({ width, height });
-    const free = ([x, y]: Point) => page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("[data-testid=land]") !== null, [x, y]);
-    const [sun, wheel] = [await place(page.getByTestId("land-sun")), await place(page.getByTestId("land-wheel"))];
-    expect(await free(sun), `sun ${width}×${height}`).toBe(true);
-    for (const side of [-32, 0, 32]) expect(await free([wheel[0] + side, wheel[1]]), `wheel ${width}×${height}`).toBe(true);
+    await expect.poll(() => free("land-sun", [0]), `sun ${width}×${height}`).toBe(true);
+    await expect.poll(() => free("land-wheel", [-32, 0, 32]), `wheel ${width}×${height}`).toBe(true);
   }
 });
 
