@@ -1,13 +1,13 @@
 import { pick, type Random } from "../generation/random";
-import { remarksOn, wishesOf, type Gesture } from "./advice";
+import { hopesOf, remarksOn, type Gesture } from "./advice";
 import { currentTo, islandsOf, tensionOf } from "./journeys";
 import { turned } from "./melody";
 import { FIVE, readWheel } from "./notation";
-import { cellSize, editSection, fit, layersOf, type Block, type Cell, type Piece, type Ring, type RingId, type Section, type Wheel } from "./piece";
+import { cellSize, editSection, fit, layersOf, RINGS, type Block, type Cell, type Piece, type Ring, type RingId, type Section, type Wheel } from "./piece";
 import { barOf, RHYTHMS, spread, weightOf, type Meter } from "./rhythm";
 import { inChord, MODES, sameChord, type Chord, type Mode } from "./theory";
 import { dance, within, type ThemeNote } from "./theme";
-import { litFor, LONGEST, repeatPassage, togglePart } from "./tide";
+import { gather, litFor, LONGEST, repeatPassage, togglePart } from "./tide";
 
 /** Tries a few ideas and keeps the best. */
 function best<T>(count: number, idea: () => T, grade: (idea: T) => number): T {
@@ -308,8 +308,9 @@ const chordsAround = ({ mode, sections, tide }: Piece): Chord[][] => [
 
 /** The same list with another value at one place. */
 const swap = <T>(list: T[], at: number, value: T) => list.map((each, index) => (index === at ? value : each));
+const ringsOf = (wheel: Wheel, rings: readonly RingId[]) => Object.fromEntries(rings.map((ring) => [ring, wheel[ring]]));
 
-/** Every piece one small change away, the most welcome first. */
+/** What a small change may make of a piece, the most welcome first. */
 const TOUCHES: Partial<Record<Gesture, (piece: Piece, section: number) => Piece[]>> = {
   /** Another chord in one bar, where the currents carry it best. */
   journey(piece, section) {
@@ -319,23 +320,25 @@ const TOUCHES: Partial<Record<Gesture, (piece: Piece, section: number) => Piece[
     return chordsAround(lit).flatMap(tries).map((chords) => editSection(piece, section, () => ({ chords })));
   },
 
-  /** Another turn for one star. Notes written apart are the last to go. */
+  /** Another turn for one star, or the theme as it is for as many as it takes. Notes written apart are the last to go. */
   stars(piece, section) {
     const { path } = piece.sections[section];
     const seats = path.map((_, index) => index).sort((a, b) => Number(Boolean(path[a].own)) - Number(Boolean(path[b].own)));
+    const strange = seats.filter((at) => path[at].mirror || path[at].backward || path[at].own || path[at].rest);
     const last = path.length - 1;
     return [
       swap(path, last, { ...path[last], rest: undefined, ending: "answer" }),
       ...seats.filter((at) => !path[at].rest).map((at) => swap(path, at, { ...path[at], shift: 1 })),
-      ...seats.map((at) => swap(path, at, { shift: 0, ending: path[at].ending }))
+      ...strange.map((_, count) => strange.slice(0, count + 1).reduce((plain, at) => swap(plain, at, { shift: 0, ending: path[at].ending }), path))
     ].map((path) => editSection(piece, section, () => ({ path })));
   },
 
-  /** One ring as it turns in a known rhythm: those that only decorate, before those that carry. */
-  wheel: (piece) =>
-    (["grain", "wood", "bright", "cascade", "low", "bass", "chords"] as const).flatMap((ring) =>
-      GROOVES.map((id) => ({ ...piece, wheel: { ...piece.wheel, [ring]: TURNS[piece.meter][id][ring] } }))
-    ),
+  /** One ring as it turns in a known rhythm, or as many as it takes: those that only decorate, before those that carry. */
+  wheel(piece) {
+    const rings = ["grain", "wood", "bright", "cascade", "low", "bass", "chords"] as const;
+    const turning = (some: readonly RingId[]) => GROOVES.map((id) => ({ ...piece, wheel: { ...piece.wheel, ...ringsOf(TURNS[piece.meter][id], some) } }));
+    return [...rings.map((ring) => [ring]), ...rings.map((_, count) => rings.slice(0, count + 1))].flatMap(turning);
+  },
 
   /** A little more water, or less, in one passage; then one more passage before the last; then another section in one of them. */
   tide(piece) {
@@ -359,21 +362,26 @@ const TOUCHES: Partial<Record<Gesture, (piece: Piece, section: number) => Piece[
   }
 };
 
-/** All the ear wants, except of a theme: whoever has drawn one keeps it. */
-const lacks = (piece: Piece) => wishesOf(piece).filter(({ gesture }) => gesture !== "theme");
+/** The ranks of what the ear still wants, except of a theme: whoever has drawn one keeps it. */
+const lacks = (piece: Piece) => hopesOf(piece).flatMap(({ gesture, ok }, rank) => (ok || gesture === "theme" ? [] : [rank]));
 
-/** Goes on from what has been made already, by the smallest change that leaves the ear wanting less, then another. */
+/**
+ * Goes on from what has been made already. Each wish in its turn is granted by the change that leaves the fewest,
+ * and takes nothing back from those before it: a journey first sets out from home, then finds its way back.
+ */
 function mend(piece: Piece): Piece {
-  const wishes = lacks(piece);
-  for (const { gesture, section } of wishes) {
-    let [best, left] = [piece, wishes.length];
-    for (const tried of TOUCHES[gesture]!(piece, section)) {
-      const wanted = lacks(tried).length;
-      if (wanted < left) [best, left] = [tried, wanted];
+  const mended = hopesOf(piece).reduce((mended, { gesture, section }, rank) => {
+    const wanted = lacks(mended);
+    if (!wanted.includes(rank)) return mended;
+    let [best, left] = [mended, Infinity];
+    for (const tried of TOUCHES[gesture]!(mended, section)) {
+      const after = lacks(tried);
+      if (after.length < left && after.every((each) => each > rank || (each < rank && wanted.includes(each)))) [best, left] = [tried, after.length];
     }
-    if (best !== piece) return mend(best);
-  }
-  return piece;
+    return best;
+  }, piece);
+  // What was out of reach may not be any more once the rest is granted.
+  return mended !== piece && lacks(mended).length > 0 ? mend(mended) : mended;
 }
 
 /** Grows all that a piece still lacks around its theme. What nobody has made yet is made whole, the rest only changes where the ear asks for it. */
@@ -381,7 +389,9 @@ export function grow(piece: Piece, random: Random): Piece {
   /** In the light where the section is first heard. */
   const dream = (gesture: Gesture, section: number) => (from: Piece) => ({ ...surprise(gesture, litFor(from, section), section, random), mode: from.mode });
   const flat = new Set(piece.sections[0].theme.map(({ step }) => step)).size < 2;
-  let grown = flat ? please("theme", dream("theme", 0)(piece), 0, dream("theme", 0)) : piece;
+  const calm = new Set(piece.tide.map(({ section, level, mode }) => `${section} ${level} ${mode}`)).size < 2;
+  let grown = calm ? gather(piece) : piece;
+  if (flat) grown = please("theme", dream("theme", 0)(grown), 0, dream("theme", 0));
   for (const { id, on } of piece.parts) {
     if (!on && layersOf(grown).length < 4) grown = togglePart(grown, id);
   }
@@ -398,10 +408,10 @@ export function grow(piece: Piece, random: Random): Piece {
     }
     if (path.every((cell) => Object.values(cell).every((turn) => !turn))) grown = please("stars", grown, section, dream("stars", section));
   }
-  if (Object.values(grown.wheel).every((ring) => ring.every((lane) => lane === null))) grown = please("wheel", grown, 0, dream("wheel", 0));
-  if (new Set(grown.tide.map(({ section, level, mode }) => `${section} ${level} ${mode}`)).size < 2) {
-    grown = please("tide", grown, 0, (from) => shade({ ...from, tide: dreamTide(from, random) }));
-  }
+  // The rings that carry no pebble yet turn around the others.
+  const bare = RINGS.filter((ring) => piece.wheel[ring].every((lane) => lane === null));
+  grown = please("wheel", grown, 0, (from) => ({ ...from, wheel: { ...from.wheel, ...ringsOf(dreamWheel(from.meter, random), bare) } }));
+  if (calm) grown = please("tide", grown, 0, (from) => shade({ ...from, tide: dreamTide(from, random) }));
   const short = (tried: Piece) => remarksOn("loop", tried, 0).some(({ id, ok }) => id === "length" && !ok);
   for (let passage = 0; short(grown) && grown.tide.length < LONGEST; passage = (passage + 2) % grown.tide.length) grown = repeatPassage(grown, passage);
   return mend(grown);

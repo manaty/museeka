@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { GESTURES, remarksOn, wishesOf } from "../../src/compose/advice";
 import { layered, withEnd } from "../../src/compose/game";
-import { grow } from "../../src/compose/inspire";
+import { grow, scatter } from "../../src/compose/inspire";
 import { perform, rehearse, secondsOf, type Sound } from "../../src/compose/perform";
-import { editSection, fit, layersOf, readPiece, setMeter, WORLDS, type Piece } from "../../src/compose/piece";
+import { editSection, fit, layersOf, readPiece, RINGS, setMeter, WORLDS, type Piece } from "../../src/compose/piece";
 import { SCENES, startPiece } from "../../src/compose/scenes";
 import { climb, mod, MODES, scaleOf } from "../../src/compose/theory";
 import { bringBack, during, removePassage } from "../../src/compose/tide";
@@ -263,5 +263,54 @@ describe("Growing the rest of a piece", () => {
       tide: [{ section: 1, level: 2 }, { section: 0, level: 4 }, { section: 1, level: 5 }, { section: 0, level: 3 }]
     });
     for (let seed = 0; seed < 12; seed++) expect(wishesOf(grow(upside, createSeededRandom(seed))), `${seed}`).toEqual([]);
+  });
+
+  const wanted = (piece: Piece) => wishesOf(piece).filter(({ gesture }) => gesture !== "theme").map(({ gesture, section, id }) => `${gesture} ${section} ${id}`);
+
+  it("finds the way home again, wherever the first and the last hill have been taken", () => {
+    pieces.forEach((piece, index) => {
+      for (let first = 1; first < 7; first++) {
+        const last = (first * 3 + index) % 7;
+        const lost = piece.sections.reduce((piece, _, section) => editSection(piece, section, ({ chords }) => ({ chords: [{ degree: first }, ...chords.slice(1, -1), { degree: last }] })), piece);
+        expect(wanted(grow(lost, createSeededRandom(first))), `${piece.name} from ${first} to ${last}`).toEqual([]);
+      }
+    });
+  });
+
+  it("turns the other rings around the one a hand has laid", () => {
+    const blank = startPiece("blank", "");
+    for (const ring of RINGS) {
+      for (let count = 1; count <= 16; count += 3) {
+        const laid = scatter(ring, count, blank.meter);
+        const grown = grow({ ...blank, wheel: { ...blank.wheel, [ring]: laid } }, createSeededRandom(count));
+        expect(wanted(grown), `${ring} ${count}`).toEqual([]);
+        if (count < 8) expect(grown.wheel[ring], `${ring} ${count}`).toEqual(laid);
+      }
+    }
+  });
+
+  it("changes as many stars or rings as it takes, and no more", () => {
+    const village = startPiece("village", "");
+    const own = village.sections[0].theme.map((note) => ({ ...note, step: note.step + 1 }));
+    const strange = editSection(village, 0, () => ({ path: [{ shift: 0, own }, { shift: 1, mirror: true }, { shift: 0, own }, { shift: 0, backward: true, ending: "answer" }] }));
+    expect(wanted(strange)).toEqual(["stars 0 known"]);
+    expect(grow(strange, createSeededRandom(1)).sections[0].path).toEqual([{ shift: 0, own }, { shift: 0 }, { shift: 0, own }, { shift: 0, ending: "answer" }]);
+
+    const full = village.wheel.low.map(() => 0);
+    const crowded: Piece = { ...village, wheel: { ...village.wheel, bass: full, low: full, bright: full, wood: full, grain: full } };
+    expect(wanted(crowded)).toContain("wheel 0 air");
+    const airy = grow(crowded, createSeededRandom(1));
+    expect(wanted(airy)).toEqual([]);
+    expect(airy.wheel.bass).toEqual(full);
+  });
+
+  it("keeps the light of the only passage that is left", () => {
+    const [first] = startPiece("blank", "").tide;
+    const night = removePassage({ ...startPiece("blank", ""), mode: "major", tide: [first, { ...first, mode: "phrygian" }] }, 0);
+    expect(night).toMatchObject({ mode: "phrygian", tide: [{ mode: undefined }] });
+    const grown = grow({ ...night, mode: "major", tide: [{ ...first, mode: "phrygian" }] }, createSeededRandom(1));
+    expect(grown.mode).toBe("phrygian");
+    expect(during(grown, 0).mode).toBe("phrygian");
+    expect(wanted(grown)).toEqual([]);
   });
 });

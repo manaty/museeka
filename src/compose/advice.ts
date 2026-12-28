@@ -94,13 +94,14 @@ export const remarksOn = (gesture: Gesture, piece: Piece, section: number): Rema
 
 /** The gestures each section is written with. The others are made once for the whole piece. */
 const BY_SECTION = new Set<Gesture>(["journey", "theme", "stars"]);
-/** What the ear still wants, and the first passage where it does, or -1 for a section nobody hears. */
+/** What the ear looks for, and the first passage where it does, or -1 for a section nobody hears. */
 export type Wish = { gesture: Gesture; section: number; passage: number; id: string };
-/** All that is wanted of a piece, in the order of the gestures. Each section is judged in the light where it is first heard. */
-export const wishesOf = (piece: Piece): Wish[] =>
+/** All that is looked for in a piece, granted or not, in the order of the gestures. Each section is judged in the light where it is first heard. */
+export const hopesOf = (piece: Piece): Array<Wish & Remark> =>
   GESTURES.flatMap((gesture) => {
-    const missing = (lit: Piece, section: number, passage: number) =>
-      remarksOn(gesture, lit, section).flatMap(({ id, ok }) => (ok ? [] : [{ gesture, section, passage, id }]));
-    if (!BY_SECTION.has(gesture)) return missing(piece, 0, 0);
-    return piece.sections.flatMap((_, section) => missing(litFor(piece, section), section, firstOf(piece, section)));
+    const hopes = (lit: Piece, section: number, passage: number) => remarksOn(gesture, lit, section).map((remark) => ({ gesture, section, passage, ...remark }));
+    if (!BY_SECTION.has(gesture)) return hopes(piece, 0, 0);
+    return piece.sections.flatMap((_, section) => hopes(litFor(piece, section), section, firstOf(piece, section)));
   });
+/** What the ear still wants of a piece. */
+export const wishesOf = (piece: Piece): Wish[] => hopesOf(piece).flatMap(({ ok, ...wish }) => (ok ? [] : [wish]));
