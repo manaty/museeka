@@ -36,9 +36,9 @@ export function placeAt({ step: middle, x, y, scale, rise, curve }: Lens, point:
   return { step: middle + Math.atan2(dx, dy) / curve / scale, height: (Math.hypot(dx, dy) - radius) / rise };
 }
 
-/** How many steps can be seen on each side of the middle. A whole turn of a little planet is seen once. */
-export function reach({ x, scale, curve }: Lens, width: number): number {
-  const wide = Math.max(x, width - x) + 40;
+/** How many steps can be seen on each side of the middle, with what leans in from outside. A whole turn of a little planet is seen once. */
+export function reach({ x, scale, rise, curve }: Lens, width: number): number {
+  const wide = Math.max(x, width - x) + Math.min(40, rise * 0.25);
   if (curve < FLAT) return wide / scale;
   const radius = 1 / curve;
   return (wide < radius ? Math.asin(wide / radius) : Math.PI) / curve / scale;

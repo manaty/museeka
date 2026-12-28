@@ -284,21 +284,22 @@ export class Landscape {
     const { bar, from, to } = easel;
     const { hills, total } = score;
     const count = hills.length;
-    const [first, last] = [Math.floor(from / bar) - 1, Math.ceil(to / bar) + 1];
     if (share !== "sounding") {
-      // From left to right.
-      for (let place = first; place <= last; place++) {
+      // From left to right, those that can be seen.
+      for (let place = Math.ceil(from / bar - 0.5 - HALF); place < to / bar - 0.5 + HALF; place++) {
         const index = mod(place, count);
         const mound: Mound = { ...this.hills[index], name: `${world} ${hills[index].name} ${index}`, step: (place + 0.5) * bar, relief: this.shapes[index], tension: hills[index].tension };
         skin.hill(easel, mound);
       }
     }
     const sparks = (part: "cascade" | "bass" | "drums", paint: Skin["bloom"], fade: number) => {
-      for (let place = first; place <= last; place++) {
+      // What began a bar before may still last.
+      for (let place = Math.floor(from / bar) - 1; place < to / bar; place++) {
         const index = mod(place, count);
         const awake = presence(part, hills[index].passage);
         const lap = Math.floor(place / count) * total;
         for (const { at, length, midi } of score.bars[index][part] ?? []) {
+          if (at + lap + length < from || at + lap > to) continue;
           const drum = part === "drums";
           const glow = share === "asleep" ? 0 : ringing(at, drum ? 0.4 : length, fade) * awake;
           if (share === "sounding" && glow < 0.01) continue;

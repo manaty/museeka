@@ -16,6 +16,7 @@ import { passageAt, presenceIn, programmeIn, sameMoment, sample } from "../../sr
 import { pullOf } from "../../src/studio/compose/telling";
 import { words } from "../../src/studio/compose/words";
 import { aim, courseIn, glide, seatOf, type Look } from "../../src/studio/world/camera";
+import { HALF } from "../../src/studio/world/easel";
 import { handlesIn } from "../../src/studio/world/handles";
 import { calls, echoOf, move, nudge, rhythmsOf, sameMusic, shine, sourceOf, type Hold, type Nudge } from "../../src/studio/world/hands";
 import { Landscape, lift } from "../../src/studio/world/landscape";
@@ -23,6 +24,7 @@ import { closing, placeAt, reach, seen, type Lens } from "../../src/studio/world
 import { Pace } from "../../src/studio/world/pace";
 import { ladderOf, scoreOf } from "../../src/studio/world/score";
 import { Signs } from "../../src/studio/world/signs";
+import { ocean as sea } from "../../src/studio/world/skins/ocean";
 
 const pieces = SCENES.map((id) => startPiece(id, id));
 const village = startPiece("village", "Village");
@@ -655,6 +657,30 @@ describe("The painters of the seven worlds", () => {
       // A change is seen at once, and so is the other side of the hills.
       expect(turn(move(village, { kind: "hill", passage: 0, bar: 1 }, -2), 21), world).toBeGreaterThan(first / 2);
       expect(turn(village, 60), world).toBeGreaterThan(first / 2);
+    }
+  });
+
+  it("show every hill and every note in sight, once, and leave the others", () => {
+    for (const [gesture, frame] of [[null, PAGES.computer], ["journey", PAGES.phone], ["tide", PAGES.lying], ["loop", PAGES.phone]] as const) {
+      const [hill, bloom] = [vi.spyOn(sea, "hill"), vi.spyOn(sea, "bloom")];
+      const { score, shot } = paint(ocean, "ocean", gesture, frame, null);
+      // On the last image. A planet has been painted once, on the first.
+      const last = <T extends { step: number }>(calls: Array<[{ lens: Lens }, T]>) =>
+        calls.filter(([{ lens }]) => gesture === "loop" || lens === shot.lens).map(([, { step }]) => step);
+      const [hills, notes] = [last(hill.mock.calls), last(bloom.mock.calls)];
+      for (const spy of [hill, bloom]) spy.mockRestore();
+      expect(new Set(notes).size, `${gesture}`).toBe(notes.length);
+      expect(new Set(hills).size, `${gesture}`).toBe(hills.length);
+      if (gesture === "loop") {
+        expect(new Set(hills.map((step) => mod(step, score.total))).size).toBe(score.hills.length);
+        expect(notes).toHaveLength(score.bars.flatMap(({ cascade = [] }) => cascade).length);
+        continue;
+      }
+      const [from, to] = [0, frame.width].map((x) => placeAt(shot.lens, { x, y: 0 }).step / score.bar);
+      const seen = Array.from({ length: 80 }, (_, index) => index - 20 + 0.5).filter((middle) => middle + HALF > from && middle - HALF < to);
+      expect(hills.map((step) => step / score.bar)).toEqual(expect.arrayContaining(seen));
+      expect(hills.length, `${gesture}`).toBeLessThanOrEqual(seen.length + 2);
+      for (const step of notes) expect(step / score.bar > from - 1 && step / score.bar < to + 0.5, `${gesture} ${step}`).toBe(true);
     }
   });
 
