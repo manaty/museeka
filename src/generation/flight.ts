@@ -1,5 +1,5 @@
 import { ENCOUNTER_STEP } from "../core/encounter";
-import { hermiteWeights } from "../core/path";
+import { hermite } from "../core/path";
 import type { Vec3 } from "../core/types";
 import type { Box, Ground, Landmark, Spot } from "./landscape";
 
@@ -62,15 +62,11 @@ const hopShare = (i: number, steps: number) => smooth(1 - Math.abs((2 * i) / ste
 export function fly({ from, to, start, duration, leaving, arriving }: Course, { ground, landmarks, reach, stonesWithin }: Airspace, force = false, wildHop = 0): Leg | null {
   const steps = Math.max(2, Math.round(duration / ENCOUNTER_STEP));
   const samples = new Float32Array((steps + 1) * 3);
-  const along = (axis: "x" | "y" | "z", v0: number, v1: number, u: number) => {
-    const [fromShare, leaveShare, toShare, arriveShare] = hermiteWeights(u);
-    return fromShare * from[axis] + leaveShare * duration * v0 + toShare * to[axis] + arriveShare * duration * v1;
-  };
 
   const box: Box = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
   for (let i = 0; i <= steps; i += 1) {
-    const x = along("x", leaving[0], arriving[0], i / steps);
-    const z = along("z", leaving[1], arriving[1], i / steps);
+    const x = hermite(from.x, leaving[0], to.x, arriving[0], duration, i / steps);
+    const z = hermite(from.z, leaving[1], to.z, arriving[1], duration, i / steps);
     samples[i * 3] = x;
     samples[i * 3 + 2] = z;
     box.x0 = Math.min(box.x0, x);
@@ -80,14 +76,13 @@ export function fly({ from, to, start, duration, leaving, arriving }: Course, { 
   }
   if (!force && Math.max(-box.x0, box.x1, -box.z0, box.z1) > HORIZON) return null;
 
-  // Lowest height allowed at each step.
-  const floor = new Float32Array(steps + 1);
+  // Until the flight is lifted, y holds the lowest height allowed at each step.
   for (let i = 0; i <= steps; i += 1) {
     const x = samples[i * 3];
     const z = samples[i * 3 + 2];
-    floor[i] = ground.at(x, z) + FLIGHT_LIMITS.minGroundClearance + 0.05;
+    samples[i * 3 + 1] = ground.at(x, z) + FLIGHT_LIMITS.minGroundClearance + 0.05;
     for (const landmark of landmarks) {
-      if (Math.hypot(landmark.x - x, landmark.z - z) < landmark.radius) floor[i] = Math.max(floor[i], ground.at(landmark.x, landmark.z) + landmark.height);
+      if ((landmark.x - x) ** 2 + (landmark.z - z) ** 2 < landmark.radius ** 2) samples[i * 3 + 1] = Math.max(samples[i * 3 + 1], ground.at(landmark.x, landmark.z) + landmark.height);
     }
   }
   for (const stone of stonesWithin({ x0: box.x0 - reach, x1: box.x1 + reach, z0: box.z0 - reach, z1: box.z1 + reach })) {
@@ -100,7 +95,7 @@ export function fly({ from, to, start, duration, leaving, arriving }: Course, { 
     if (stone === to) while (last >= 0 && distance(last) < 1) last -= 1;
     for (let i = first; i <= last; i += 1) {
       const away = distance(i);
-      if (away < 1) floor[i] = Math.max(floor[i], stone.y + stone.up * Math.sqrt(1 - away));
+      if (away < 1) samples[i * 3 + 1] = Math.max(samples[i * 3 + 1], stone.y + stone.up * Math.sqrt(1 - away));
     }
   }
 
@@ -113,7 +108,7 @@ export function fly({ from, to, start, duration, leaving, arriving }: Course, { 
   const leap = Math.min(5, 0.9 * duration * duration);
   let hop = leap;
   for (let i = 1; i < steps; i += 1) {
-    const lack = floor[i] - along("y", rising, landing, i / steps);
+    const lack = samples[i * 3 + 1] - hermite(from.y, rising, to.y, landing, duration, i / steps);
     if (lack <= 0) continue;
     const share = hopShare(i, steps);
     if (share >= 0.02) hop = Math.max(hop, lack / share);
@@ -124,7 +119,7 @@ export function fly({ from, to, start, duration, leaving, arriving }: Course, { 
     if (!force) return null;
     hop = Math.min(hop, Math.max(highest, wildHop));
   }
-  for (let i = 0; i <= steps; i += 1) samples[i * 3 + 1] = along("y", rising, landing, i / steps) + hop * hopShare(i, steps);
+  for (let i = 0; i <= steps; i += 1) samples[i * 3 + 1] = hermite(from.y, rising, to.y, landing, duration, i / steps) + hop * hopShare(i, steps);
 
   // A stone sings at the first closest pass, so come straight in without overshooting.
   for (let i = steps - 1, nearer = 0; i > 0 && !force; i -= 1) {
@@ -160,7 +155,11 @@ export function fly({ from, to, start, duration, leaving, arriving }: Course, { 
     velocityFrom: [leaving[0], rising, leaving[1]],
     velocityTo: [arriving[0], landing, arriving[1]],
     middle: {
-      p: [along("x", leaving[0], arriving[0], 0.5), along("y", rising, landing, 0.5) + hop, along("z", leaving[1], arriving[1], 0.5)],
+      p: [
+        hermite(from.x, leaving[0], to.x, arriving[0], duration, 0.5),
+        hermite(from.y, rising, to.y, landing, duration, 0.5) + hop,
+        hermite(from.z, leaving[1], to.z, arriving[1], duration, 0.5)
+      ],
       v: [speedHalfway("x", leaving[0], arriving[0]), speedHalfway("y", rising, landing), speedHalfway("z", leaving[1], arriving[1])]
     },
     samples,
