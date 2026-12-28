@@ -5,7 +5,7 @@ import { DRUM_RINGS, layersOf, RINGS, type Piece } from "./piece";
 import { barOf } from "./rhythm";
 import { natural, sameChord, type Chord, type Mode } from "./theory";
 import { hopsOf } from "./theme";
-import { during } from "./tide";
+import { during, firstOf, litFor } from "./tide";
 
 /** The seven gestures that make a piece, in order. */
 export const GESTURES = ["light", "journey", "theme", "stars", "wheel", "tide", "loop"] as const;
@@ -94,11 +94,13 @@ export const remarksOn = (gesture: Gesture, piece: Piece, section: number): Rema
 
 /** The gestures each section is written with. The others are made once for the whole piece. */
 const BY_SECTION = new Set<Gesture>(["journey", "theme", "stars"]);
-export type Wish = { gesture: Gesture; section: number; id: string };
-/** All that the ear still wants of a piece, in the order of the gestures. */
+/** What the ear still wants, and the first passage where it does, or -1 for a section nobody hears. */
+export type Wish = { gesture: Gesture; section: number; passage: number; id: string };
+/** All that is wanted of a piece, in the order of the gestures. Each section is judged in the light where it is first heard. */
 export const wishesOf = (piece: Piece): Wish[] =>
-  GESTURES.flatMap((gesture) =>
-    piece.sections
-      .slice(0, BY_SECTION.has(gesture) ? undefined : 1)
-      .flatMap((_, section) => remarksOn(gesture, piece, section).flatMap(({ id, ok }) => (ok ? [] : [{ gesture, section, id }])))
-  );
+  GESTURES.flatMap((gesture) => {
+    const missing = (lit: Piece, section: number, passage: number) =>
+      remarksOn(gesture, lit, section).flatMap(({ id, ok }) => (ok ? [] : [{ gesture, section, passage, id }]));
+    if (!BY_SECTION.has(gesture)) return missing(piece, 0, 0);
+    return piece.sections.flatMap((_, section) => missing(litFor(piece, section), section, firstOf(piece, section)));
+  });

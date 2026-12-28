@@ -7,7 +7,7 @@ import { cellSize, editSection, fit, layersOf, type Block, type Cell, type Piece
 import { barOf, RHYTHMS, spread, weightOf, type Meter } from "./rhythm";
 import { inChord, MODES, sameChord, type Chord, type Mode } from "./theory";
 import { dance, within, type ThemeNote } from "./theme";
-import { LONGEST, repeatPassage, togglePart } from "./tide";
+import { litFor, LONGEST, repeatPassage, togglePart } from "./tide";
 
 /** Tries a few ideas and keeps the best. */
 function best<T>(count: number, idea: () => T, grade: (idea: T) => number): T {
@@ -289,7 +289,7 @@ function shade(piece: Piece): Piece {
 
 /** Tries ideas until the ear has nothing left to ask of a gesture, or keeps the one that leaves it wanting the least. */
 function please(gesture: Gesture, piece: Piece, section: number, idea: (piece: Piece) => Piece): Piece {
-  const wants = (tried: Piece) => remarksOn(gesture, tried, section).filter(({ ok }) => !ok).length;
+  const wants = (tried: Piece) => remarksOn(gesture, litFor(tried, section), section).filter(({ ok }) => !ok).length;
   let kept = piece;
   let left = wants(piece);
   for (let tries = 0; left > 0 && tries < 60; tries++) {
@@ -300,6 +300,12 @@ function please(gesture: Gesture, piece: Piece, section: number, idea: (piece: P
   return kept;
 }
 
+/** The chords one may try somewhere: those of the light, then those that lead back from anywhere, the first of the piece and the one that calls for home. */
+const chordsAround = ({ mode, sections, tide }: Piece): Chord[][] => [
+  islandsOf(mode).filter(({ far }) => !far).map(({ chord }) => chord),
+  [sections[tide[0].section].chords[0], FIVE]
+];
+
 /** The same list with another value at one place. */
 const swap = <T>(list: T[], at: number, value: T) => list.map((each, index) => (index === at ? value : each));
 
@@ -307,13 +313,10 @@ const swap = <T>(list: T[], at: number, value: T) => list.map((each, index) => (
 const TOUCHES: Partial<Record<Gesture, (piece: Piece, section: number) => Piece[]>> = {
   /** Another chord in one bar, where the currents carry it best. */
   journey(piece, section) {
-    const { mode, sections } = piece;
-    const { chords } = sections[section];
-    const near = islandsOf(mode).filter(({ far }) => !far);
-    return chords
-      .flatMap((_, bar) => near.map(({ chord }) => swap(chords, bar, chord)))
-      .sort((a, b) => flowOf(mode, b) - flowOf(mode, a))
-      .map((chords) => editSection(piece, section, () => ({ chords })));
+    const lit = litFor(piece, section);
+    const { chords } = lit.sections[section];
+    const tries = (options: Chord[]) => chords.flatMap((_, bar) => options.map((chord) => swap(chords, bar, chord))).sort((a, b) => flowOf(lit.mode, b) - flowOf(lit.mode, a));
+    return chordsAround(lit).flatMap(tries).map((chords) => editSection(piece, section, () => ({ chords })));
   },
 
   /** Another turn for one star. Notes written apart are the last to go. */
@@ -350,7 +353,7 @@ const TOUCHES: Partial<Record<Gesture, (piece: Piece, section: number) => Piece[
   loop(piece) {
     const { section } = piece.tide[piece.tide.length - 1];
     const last = piece.sections[section].chords.length - 1;
-    return [...islandsOf(piece.mode).filter(({ far }) => !far).map(({ chord }) => chord), FIVE].map((chord) =>
+    return chordsAround(piece).flat().map((chord) =>
       editSection(piece, section, ({ chords }) => ({ chords: swap(chords, last, chord) }))
     );
   }
@@ -375,7 +378,8 @@ function mend(piece: Piece): Piece {
 
 /** Grows all that a piece still lacks around its theme. What nobody has made yet is made whole, the rest only changes where the ear asks for it. */
 export function grow(piece: Piece, random: Random): Piece {
-  const dream = (gesture: Gesture, section: number) => (from: Piece) => surprise(gesture, from, section, random);
+  /** In the light where the section is first heard. */
+  const dream = (gesture: Gesture, section: number) => (from: Piece) => ({ ...surprise(gesture, litFor(from, section), section, random), mode: from.mode });
   const flat = new Set(piece.sections[0].theme.map(({ step }) => step)).size < 2;
   let grown = flat ? please("theme", dream("theme", 0)(piece), 0, dream("theme", 0)) : piece;
   for (const { id, on } of piece.parts) {
@@ -389,7 +393,7 @@ export function grow(piece: Piece, random: Random): Piece {
     }
     const { chords, path } = grown.sections[section];
     if (chords.every((chord) => sameChord(chord, chords[0]))) {
-      grown = please("journey", grown, section, (from) => editSection(from, section, (part) => ({ chords: follow(from, part) })));
+      grown = please("journey", grown, section, (from) => editSection(from, section, (part) => ({ chords: follow(litFor(from, section), part) })));
       grown = please("journey", grown, section, dream("journey", section));
     }
     if (path.every((cell) => Object.values(cell).every((turn) => !turn))) grown = please("stars", grown, section, dream("stars", section));

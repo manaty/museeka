@@ -72,7 +72,7 @@ Une leçon fait comparer deux versions à l'oreille, puis donne l'outil lui-mêm
 
 ### Les Mondes
 
-Un Monde montre le morceau entier comme un paysage vivant. C'est le même morceau que dans le Composer : on passe de l'un à l'autre par le premier bouton de la barre.
+Un Monde montre le morceau entier comme un paysage vivant. C'est le même morceau que dans le Composer. Depuis les dessins, le premier bouton de la barre mène au Monde. Depuis un Monde, « Changer de monde » ramène aux sept dessins.
 
 | Dans le paysage | Dans la musique |
 | --- | --- |

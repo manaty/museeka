@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { remarksOn, wishesOf } from "../../src/compose/advice";
+import { GESTURES, remarksOn, wishesOf } from "../../src/compose/advice";
 import { layered, withEnd } from "../../src/compose/game";
 import { grow } from "../../src/compose/inspire";
 import { perform, rehearse, secondsOf, type Sound } from "../../src/compose/perform";
@@ -14,6 +14,55 @@ import { createSeededRandom } from "../../src/generation/random";
 const pieces = SCENES.map((id) => startPiece(id, id));
 /** The first section twice: in the light of the piece, then in another. */
 const twice = (mode: Piece["mode"]): Piece => ({ ...startPiece("blank", "Test"), tide: [{ section: 0, level: 6 }, { section: 0, level: 6, mode }] });
+
+describe("What the ear still wants", () => {
+  const lights = pieces.flatMap((piece) => MODES.map((mode): Piece => ({ ...piece, tide: piece.tide.map((block) => (block.section === 1 ? { ...block, mode } : block)) })));
+
+  it("is judged in the light where each section is first heard, as whoever goes there sees it", () => {
+    for (const piece of lights) {
+      const wishes = wishesOf(piece);
+      for (const gesture of ["journey", "theme", "stars"] as const) {
+        piece.tide.forEach(({ section }, passage) => {
+          if (piece.tide.findIndex((block) => block.section === section) !== passage) return;
+          const missing = remarksOn(gesture, during(piece, passage), section).filter(({ ok }) => !ok).map(({ id }) => ({ gesture, section, passage, id }));
+          expect(wishes.filter((wish) => wish.gesture === gesture && wish.section === section), `${piece.name} ${gesture}`).toEqual(missing);
+        });
+      }
+    }
+  });
+
+  it("can all be granted, whatever the light of the second section", () => {
+    lights.forEach((piece, seed) => {
+      const start = editSection(piece, 1, ({ chords }) => ({ chords: chords.map(() => ({ degree: 0 })) }));
+      const wishes = wishesOf(grow(start, createSeededRandom(seed)));
+      expect(wishes.filter(({ gesture }) => gesture !== "theme"), `${piece.name} ${seed}`).toEqual([]);
+    });
+  });
+
+  it("can all be granted, whatever the light a piece begins in, and whichever part it begins with", () => {
+    const starts = pieces.flatMap((piece) =>
+      MODES.flatMap((mode) =>
+        piece.sections.flatMap((_, section): Piece[] => {
+          const [first, ...rest] = piece.tide;
+          return [{ ...piece, mode, tide: [{ ...first, section }, ...rest] }, { ...piece, tide: [{ ...first, section, mode }, ...rest] }];
+        })
+      )
+    );
+    starts.forEach((piece, seed) => {
+      const wishes = wishesOf(grow(fit(piece), createSeededRandom(seed)));
+      expect(wishes.filter(({ gesture }) => gesture !== "theme"), `${piece.name} ${piece.mode} ${JSON.stringify(piece.tide[0])}`).toEqual([]);
+    });
+  });
+
+  it("leads nowhere when nobody hears the section", () => {
+    const piece = startPiece("village", "");
+    const unheard: Piece = { ...piece, sections: [...piece.sections, { ...piece.sections[1], path: piece.sections[1].path.map(() => ({ shift: 0 })) }] };
+    const missing = wishesOf(unheard).filter(({ section }) => section === 2);
+    expect(missing.length).toBeGreaterThan(0);
+    expect(new Set(missing.map(({ passage }) => passage))).toEqual(new Set([-1]));
+    for (const { gesture, passage } of wishesOf(unheard)) expect(GESTURES.includes(gesture) && passage < unheard.tide.length).toBe(true);
+  });
+});
 
 describe("The light of a passage", () => {
   it("colours that passage alone", () => {

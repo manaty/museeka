@@ -32,12 +32,16 @@ export type Frame = { width: number; height: number };
 /** The two ends of the sun's course, and its highest and lowest seats. */
 export type Course = { west: number; east: number; high: number; low: number };
 
-/** Seen closer, the sun leaves some room for the names of the lights; over the whole land, for that of the piece. */
+/** Over the whole land, a narrow page puts one above the other what stands side by side on a wide one. */
+const isNarrow = (width: number) => width < 520;
+
+/** Seen closer, the sun leaves some room for the names of the lights; over the whole land, for what is said of the piece. */
 export function courseIn({ width, height }: Frame, near: boolean): Course {
   const { top, bottom, small } = roomIn(width, height);
+  const under = !near && isNarrow(width);
   const east = width - (small ? 40 : 90);
-  const west = near ? (small ? 160 : 180) : small ? 40 : Math.min(400, width * 0.55);
-  const high = !small && height < 420 ? 84 : top + (near ? (small ? 22 : 40) : small ? 120 : 56);
+  const west = near ? (small ? 160 : 180) : under ? 40 : Math.min(400, width * 0.55);
+  const high = height < 420 && !under ? 84 : top + (under ? 146 : near ? (small ? 22 : 40) : 56);
   const deep = near ? (small ? 0.85 : 0.62) : small ? 0.5 : 0.45;
   // However low the page, a hand can tell each light from the next.
   return { west, east, high, low: Math.max(high + 90, mix(top, bottom, deep)) };
@@ -90,8 +94,9 @@ export function aim(score: Score, { mode, tempo }: Pick<Piece, "mode" | "tempo">
   const roams = gesture === null || gesture === "wheel" || gesture === "tide";
   const [from, to] = gesture === "theme" ? cell : [starts[passage], starts[passage + 1]];
   const long = (to - from) / bar;
-  // On a tall page the wheel sails below the land, on a wide one beside it. On the lowest, the land goes out by the bottom.
-  let ground = Math.max(top + 40, height * (gesture === null && small ? 0.66 : framing.ground));
+  // On a narrow page the wheel sails below the land, on a wide one beside it. On the lowest, the land goes out by the bottom.
+  const below = gesture === null && isNarrow(width);
+  let ground = Math.max(top + 40, height * (below ? 0.66 : framing.ground));
   const tallest = Math.min((ground - top) / 1.62, gesture ? Infinity : height * 0.32);
   // A low page shows more of the land, rather than flatter hills.
   const fitting = Math.max(between(width / (framing.bar * (small ? 0.44 : 1)), 1.6, framing.most), (width * framing.steep * 0.5) / tallest);
@@ -105,7 +110,7 @@ export function aim(score: Score, { mode, tempo }: Pick<Piece, "mode" | "tempo">
     rise = Math.max(rise, Math.min(220, (bottom - top) / 0.8));
     ground = Math.max(ground, top + rise * 1.62);
   }
-  const radius = small ? 42 : between(Math.min(width, height) * 0.075, 34, 84);
+  const radius = below ? 42 : between(Math.min(width, height) * 0.075, 34, 84);
   return {
     lens: { step: center, x: width / 2, y: ground, scale, rise, curve: 0 },
     bend: 0,
@@ -113,7 +118,7 @@ export function aim(score: Score, { mode, tempo }: Pick<Piece, "mode" | "tempo">
     wheel:
       gesture === "wheel"
         ? { ...middle, radius: rimIn(room) }
-        : { x: width - radius * (small ? 2.75 : 3.05), y: gesture ? height + radius * 4 : height - (small ? 84 + radius : radius * 1.12), radius },
+        : { x: width - radius * (below ? 2.75 : 3.05), y: gesture ? height + radius * 4 : height - (below ? 84 + radius : radius * 1.12), radius },
     swell: gesture === "tide" ? 0.11 : 0.05
   };
 }

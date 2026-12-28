@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 type Point = [x: number, y: number];
@@ -70,11 +71,29 @@ test("what is touched in a world comes closer, and the whole of it is one key aw
   }
 });
 
+test("the second half of a double click is not meant for what has just appeared under it", async ({ page }) => {
+  await enter(page, "scene-ocean");
+  await page.getByTestId("gesture-light").dblclick(); // the bar slides to make room for the panel
+  await page.waitForTimeout(300);
+  expect(await gesture(page)).toBe("light");
+  await page.getByTestId("gesture-land").click();
+  await expect.poll(() => gesture(page)).toBeNull();
+  await page.mouse.dblclick(...(await place(page.getByTestId("bird-3"))));
+  await expect.poll(() => gesture(page)).toBe("theme");
+  await expect(page.getByTestId("undo")).toBeDisabled();
+  // Whoever presses again later is heard.
+  await page.getByTestId("next").click();
+  await page.waitForTimeout(600);
+  await page.getByTestId("next").click();
+  await expect.poll(() => gesture(page)).toBe("wheel");
+});
+
 test("a world with nothing in it grows whole by itself, changes its setting, then leaves with its owner", async ({ page }) => {
   await enter(page, "blank-forest");
   await expect(page.locator("[data-testid^=go-]")).toHaveCount(1);
-  await page.getByTestId("grow").click();
+  await page.getByTestId("grow").press("Enter");
   await expect(page.getByTestId("grow")).toHaveCount(0);
+  await expect(page.getByTestId("take")).toBeFocused();
   const passages = page.locator("[data-testid^=go-]");
   await expect.poll(() => passages.count()).toBeGreaterThan(2);
   const hills = await spoken(page, "hill-1");
@@ -91,6 +110,69 @@ test("a world with nothing in it grows whole by itself, changes its setting, the
   await page.getByTestId("take").click();
   await expect.poll(() => gesture(page)).toBe("loop");
   await expect(page.getByTestId("take-kit")).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByTestId("take-midi").click();
+  const file = await readFile(await (await download).path());
+  expect(file.toString("latin1", 0, 4)).toBe("MThd");
+  expect(file.length).toBeGreaterThan(1000);
+});
+
+test("the list of worlds keeps what is done over it, and a press beside only closes it", async ({ page }) => {
+  await enter(page, "scene-ocean");
+  const title = page.getByRole("heading", { level: 1 });
+  const name = await title.textContent();
+  const list = page.locator(".elsewhere");
+  const open = () => list.evaluate((element) => element.matches(":popover-open"));
+  await page.getByTestId("worlds").click();
+  await expect(page.getByTestId("to-forest")).toBeVisible();
+  const { x, y, width, height } = (await list.boundingBox())!;
+  await page.mouse.move(x + 8, y + height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(x + 8, y + 20, { steps: 8 });
+  await page.mouse.up();
+  await page.mouse.wheel(0, 300);
+  expect(await open()).toBe(true);
+  await page.mouse.click(x - 60, y + height * 0.5);
+  await expect.poll(open).toBe(false);
+  expect(await gesture(page)).toBeNull();
+  await expect(page.getByTestId("undo")).toBeDisabled();
+  expect(width).toBeGreaterThan(300);
+
+  // A piece that bears the name of its world takes that of the next one.
+  await page.getByTestId("worlds").click();
+  await page.getByTestId("to-forest").click();
+  await expect(title).not.toHaveText(name!);
+  await page.getByTestId("undo").click();
+  await expect(title).toHaveText(name!);
+});
+
+test("a browser that can keep nothing more says so over the whole land", async ({ page }) => {
+  await enter(page, "scene-ocean");
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  });
+  await drag(page, "hill-2", [0, -60]);
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(await gesture(page)).toBeNull();
+});
+
+test("a little planet turns, whatever is under the hand", async ({ page }) => {
+  await enter(page, "scene-village");
+  await page.getByTestId("gesture-loop").click();
+  const [x, y] = await place(page.getByTestId("land-wheel"));
+  const rhythm = await spoken(page, "land-wheel");
+  const planet = page.locator(".planet");
+  const before = await planet.getAttribute("aria-valuenow");
+  await page.mouse.move(x, y - 60);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y, { steps: 8 });
+  await page.mouse.up();
+  await expect(planet).not.toHaveAttribute("aria-valuenow", before!);
+  expect(await spoken(page, "land-wheel")).toBe(rhythm);
+  await expect(page.getByTestId("undo")).toBeDisabled();
+  expect(await gesture(page)).toBe("loop");
 });
 
 test("what has grown can be undone from its last passage, and the land goes on", async ({ page }) => {
@@ -125,6 +207,18 @@ test("the same piece is a world, or seven drawings", async ({ page }) => {
   await page.goBack();
   await expect(page.locator(".sky .disc")).toBeVisible();
   await expect(page.getByTestId("land")).toHaveCount(0);
+
+  // One goes on with the same part, on one side and on the other.
+  const part = page.locator("input[name=section][value='1']");
+  const second = page.locator("[data-testid^=go-][aria-current]");
+  await part.check({ force: true });
+  await page.getByTestId("gesture-land").click();
+  await expect(second).toHaveAccessibleName(/B$/);
+  await page.getByTestId("worlds").click();
+  await page.getByTestId("to-drawings").click();
+  await expect(page.locator(".sky .disc")).toBeVisible();
+  expect(page.url()).toMatch(/#\/compose\/.+/);
+  await expect(part).toBeChecked();
 });
 
 test("with a keyboard alone, one goes from hill to hill, moves them, and comes closer", async ({ page }) => {
@@ -155,12 +249,57 @@ test("with a keyboard alone, one goes from hill to hill, moves them, and comes c
   await expect(page.getByTestId("stop-2")).toHaveAttribute("aria-current", /.+/);
   await page.keyboard.press("Escape");
   await expect.poll(() => gesture(page)).toBeNull();
+  // The music goes on, and the eye stays with the hand.
+  await hill(2).focus();
+  const [x] = await place(hill(2));
+  await page.keyboard.press("Space");
+  await expect(page.getByTestId("play")).toHaveAccessibleName(/pause/i);
+  await page.waitForTimeout(2500);
+  expect(Math.abs((await place(hill(2)))[0] - x)).toBeLessThan(10);
+});
+
+test("closing what listens to a rhythm leaves the theme where it is", async ({ page }) => {
+  await enter(page, "scene-forest");
+  await page.getByTestId("gesture-theme").click();
+  await page.getByTestId("tap").click();
+  await expect(page.getByTestId("tap-pad")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("tap-pad")).toHaveCount(0);
+  expect(await gesture(page)).toBe("theme");
+});
+
+test("whatever the page, nothing covers the sun nor the wheel", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await enter(page, "blank-ocean");
+  await page.getByTestId("gesture-journey").click();
+  await page.getByTestId("gesture-land").click();
+  await expect(page.getByTestId("wish")).toBeVisible();
+  for (const [width, height] of [[320, 568], [390, 780], [568, 320], [667, 375], [768, 1024], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    const free = ([x, y]: Point) => page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("[data-testid=land]") !== null, [x, y]);
+    const [sun, wheel] = [await place(page.getByTestId("land-sun")), await place(page.getByTestId("land-wheel"))];
+    expect(await free(sun), `sun ${width}×${height}`).toBe(true);
+    for (const side of [-32, 0, 32]) expect(await free([wheel[0] + side, wheel[1]]), `wheel ${width}×${height}`).toBe(true);
+  }
 });
 
 test("on a phone, a world fits the screen, and a second finger does not take over from the first", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
-  await enter(page, "scene-stars");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const wide = () => page.evaluate(() => document.documentElement.scrollWidth);
+  let tune = () => {};
+  const tuned = new Promise<void>((resolve) => (tune = resolve));
+  await page.route(/\.(mp3|ogg|wav)$/, async (route) => {
+    await tuned;
+    await route.continue();
+  });
+  await page.goto("/studio/#/world");
+  await page.getByTestId("scene-stars").click();
+  await expect(page.locator(".tuning-note")).not.toBeEmpty();
+  expect(await wide()).toBeLessThanOrEqual(390);
+  tune();
+  await expect(page.locator(".tuning-note")).toBeEmpty();
+  expect(await wide()).toBeLessThanOrEqual(390);
+  await page.getByTestId("play").click();
   const session = await page.context().newCDPSession(page);
   const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...fingers: Point[]) =>
     session.send("Input.dispatchTouchEvent", { type, touchPoints: fingers.map(([x, y], id) => ({ x, y, id })) });
@@ -173,6 +312,11 @@ test("on a phone, a world fits the screen, and a second finger does not take ove
   const drawn = await spoken(page, "land-sun");
   await touch("touchStart", [x, y + 60], [x + 60, y + 200]);
   await touch("touchMove", [x, y + 60], [x + 60, y + 120]);
+  expect(await spoken(page, "land-sun")).toBe(drawn);
+  await touch("touchMove", [x, y + 5], [x + 60, y + 120]);
+  await expect.poll(() => spoken(page, "land-sun")).toBe(before);
+  await touch("touchMove", [x, y + 60], [x + 60, y + 90]);
+  await expect.poll(() => spoken(page, "land-sun")).toBe(drawn);
   await touch("touchEnd");
   expect(await spoken(page, "land-sun")).toBe(drawn);
   await page.getByTestId("undo").click();

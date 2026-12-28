@@ -7,7 +7,7 @@
   import { barOf } from "../../compose/rhythm";
   import { Player, playOnce } from "../../compose/sound/player";
   import { mod } from "../../compose/theory";
-  import { bringBack, during } from "../../compose/tide";
+  import { bringBack, during, firstOf } from "../../compose/tide";
   import { t } from "../../ui/i18n";
   import Land from "../world/Land.svelte";
   import Skyline from "../world/Skyline.svelte";
@@ -48,6 +48,7 @@
   let hand: Hand | undefined;
 
   let root: HTMLElement;
+  let ground: Land | undefined;
   /** When the drawing was first seen. */
   let seen = Infinity;
   let tuning = false;
@@ -58,6 +59,8 @@
   let place = 0;
   /** Whether a hand is changing the land: until it lets go, there is no way back. */
   let held = false;
+  /** Whether something of the land has the keyboard. */
+  let keyed = false;
   /** The signal being heard, if any, and how to silence it. */
   let cue: CueId | null = null;
   let hushCue = () => {};
@@ -65,9 +68,16 @@
 
   let opened = piece.id;
   let shown = gesture;
+  let grounded = land;
+  /** Where and when a hand last came down, and whether the page has turned under it since. */
+  let last = { x: 0, y: 0, time: -Infinity };
+  let turned = false;
+  /** Whether that was the second half of a double click, not meant for what had just appeared under it. */
+  let echo = false;
   const player = new Player(() => programme);
 
   $: if (piece.id !== opened) reopen(piece);
+  $: if (land !== grounded) cross();
   $: if (gesture !== shown) turnTo(gesture);
   $: if (land && gesture === "tide") passage = chosen;
   $: passage = Math.min(passage, piece.tide.length - 1);
@@ -112,6 +122,16 @@
     past = future = [];
   }
 
+  /** From the seven drawings to one land, or back, one goes on with the same passage. */
+  function cross() {
+    grounded = land;
+    if (shown === "tide") passage = chosen;
+    else if (isWhole(shown)) passage = passageAt(piece, place);
+    else if (piece.tide[passage].section !== section) passage = Math.max(0, firstOf(piece, section));
+    section = piece.tide[passage].section;
+    if (land && shown !== "loop") place = starts[passage];
+  }
+
   function turnTo(next: Gesture | null, to: Parameters<Approach>[1] = {}) {
     const before = passage;
     if (land && isWhole(shown)) passage = shown === "tide" ? chosen : passageAt(piece, place);
@@ -121,6 +141,7 @@
       player.carry((step) => (land ? sameMoment(piece, step, piece.tide[there].section, [shown, next], there) : sameMoment(piece, step, section, [shown, next])));
     }
     gesture = shown = next;
+    turned = true;
     chosen = to.chosen ?? (next === "tide" ? passage : land ? around(next) : 0);
     intensity = null;
     hand = undefined;
@@ -165,7 +186,7 @@
   function goTo(index: number) {
     if (near || gesture === "tide") approach(gesture, { passage: index, ...(gesture === "tide" && { chosen: index }) });
     if (near) return;
-    if (player.wanted) player.seek(starts[index]);
+    if (player.wanted) seek(starts[index]);
     else place = starts[index];
   }
 
@@ -208,6 +229,7 @@
   }
 
   function seek(step: number) {
+    ground?.rejoin();
     if (player.wanted) player.seek(step);
     else void play(step);
   }
@@ -285,16 +307,23 @@
     show(after);
   }
 
+  /** The drawing may have opened under a hand that was still clicking. */
+  const isNew = (event: Event) => event.timeStamp - seen < 300;
+
   /** Each time a hand comes down, a new change begins. */
   function onPress(event: PointerEvent) {
     if (event.isPrimary) hand = undefined;
-    if (isEcho(event)) event.stopPropagation();
+    const { clientX: x, clientY: y, timeStamp: time } = event;
+    echo = turned && time - last.time < 500 && Math.hypot(x - last.x, y - last.y) < 30;
+    last = { x, y, time };
+    turned = false;
+    if (echo || isNew(event)) event.stopPropagation();
   }
 
-  /** The second half of a double click is not meant for what has just appeared under it. */
-  const isEcho = (event: Event) => event.timeStamp - seen < 300;
   function onClick(event: MouseEvent) {
-    if (event.detail < 2 || !isEcho(event)) return;
+    const again = echo && event.detail > 0; // a key has no echo
+    echo = false;
+    if (!again && !(event.detail > 1 && isNew(event))) return;
     event.stopPropagation();
     event.preventDefault();
   }
@@ -319,7 +348,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 <div class="kit maker composer" class:locked class:land class:closer={land && gesture} bind:this={root} on:pointerdown|capture={onPress} on:click|capture={onClick} data-gesture={gesture} data-testid="composer">
-  {#if land}<Land {piece} {gesture} {passage} bind:chosen {cell} {now} bind:place {intensity} {edit} {taste} {seek} {approach} bind:held />{/if}
+  {#if land}<Land bind:this={ground} {piece} {gesture} {passage} bind:chosen {cell} {now} bind:place {intensity} {edit} {taste} {seek} {approach} bind:held bind:keyed />{/if}
   {#if gesture}
     <Tool {gesture} piece={lit} {section} {at} edit={editLit} {taste} {seek} {cell} onCell={writeCell} {intensity} onIntensity={setIntensity} {cue} onCue={playCue} {quiet} {bare} {locked} landed={land} bind:chosen>
       <svelte:fragment slot="top">
@@ -329,7 +358,10 @@
       <slot name="bottom" slot="bottom" {lit} {section} />
     </Tool>
   {:else}
-    <div class="overhead" class:away={held}><slot name="sky" {approach} /></div>
+    <div class="overhead" class:away={held || keyed}>
+      <slot name="sky" {approach} />
+      {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
+    </div>
   {/if}
 
   <slot name="rail" {lit} {section} />
@@ -338,16 +370,18 @@
     <button class="round solid" class:tuning on:click={togglePlay} aria-label={playing || tuning ? t("pause") : t("play")} data-testid="play">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d={playing || tuning ? "M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" : "M8 4.8v14.4L19.5 12Z"} /></svg>
     </button>
-    {#if land}
-      <Skyline {piece} passage={near || gesture === "tide" ? passage : passageAt(piece, now ?? place)} at={now ?? place} onPassage={goTo} />
-    {:else if !isWhole(gesture) && piece.sections.length > 1}
-      <div class="segments" role="radiogroup">
-        {#each piece.sections as _, index}
-          <label><input class="visually-hidden" type="radio" name="section" value={index} checked={index === section} on:change={() => write(index)} aria-label={words.section("ABC"[index])} />{"ABC"[index]}</label>
-        {/each}
-      </div>
-    {/if}
-    <span class="tuning-note" role="status">{tuning ? words.tuning : ""}</span>
+    <div class="where">
+      {#if land}
+        <Skyline {piece} passage={near || gesture === "tide" ? passage : passageAt(piece, now ?? place)} at={now ?? place} onPassage={goTo} />
+      {:else if !isWhole(gesture) && piece.sections.length > 1}
+        <div class="segments" role="radiogroup">
+          {#each piece.sections as _, index}
+            <label><input class="visually-hidden" type="radio" name="section" value={index} checked={index === section} on:change={() => write(index)} aria-label={words.section("ABC"[index])} />{"ABC"[index]}</label>
+          {/each}
+        </div>
+      {/if}
+      <span class="tuning-note" role="status">{tuning ? words.tuning : ""}</span>
+    </div>
     {#if !locked}
       <button class="round" on:click={undo} disabled={past.length === 0} aria-label={words.undo} title={words.undo} data-testid="undo">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-4" /></svg>

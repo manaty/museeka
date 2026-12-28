@@ -225,6 +225,7 @@ export class Signs {
     const size = cellSize(piece, section);
     const first = (cell ?? 0) * size;
     const spacing = shot.lens.rise * (lift(1) - lift(0));
+    const crowded = spacing < 13;
     for (let bar = 0; bar < size / score.bar; bar++) {
       const chord = section.chords[first / score.bar + bar];
       const scale = scaleUnder(lit.mode, chord);
@@ -235,8 +236,9 @@ export class Signs {
         const [start, end] = [seen(shot.lens, from, lift(step)), seen(shot.lens, from + score.bar, lift(step))];
         const color = hue(mod(lit.tonic + climb(scale, step), 12), 0.88, holds ? 0.12 : 0.04);
         line(easel, { x: start.x + 6, y: start.y }, { x: end.x - 6, y: end.y }, home ? 2.5 : holds ? 1.6 : 1, css(color, alpha * (holds ? 0.6 : 0.22)));
-        // Halfway between the edge and the first note, as many names as fit above one another.
-        if (bar > 0 || !(home || spacing > 9 || (holds && spacing > 6))) continue;
+        // Halfway between the edge and the first note, as many names as fit above one another: at least that of home.
+        const beside = [1, STEPS - 1].includes(mod(step, STEPS));
+        if (bar > 0 || (crowded && !home && (!holds || beside || spacing < 7))) continue;
         write(easel, stepName(lit, step, locale), { x: Math.max(24, start.x / 2), y: start.y }, { size: 12, color: home ? EMBER : INK, weight: home ? 700 : 500, alpha: alpha * (home || holds ? 1 : 0.65) });
       }
     }

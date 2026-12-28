@@ -40,8 +40,9 @@
   /** Listens from a step of the piece. */
   export let seek: (step: number) => void;
   export let approach: Approach;
-  /** Whether a hand is changing the land: what lies over it makes room. */
+  /** Whether a hand is changing the land, and whether something of it has the keyboard: what lies over it makes room. */
   export let held = false;
+  export let keyed = false;
 
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   /** Seconds the eye stays where a hand has led it, before it follows the music again. */
@@ -91,6 +92,7 @@
   let nudged: (Nudge & { hand: string }) | null = null;
   /** The handle that has the keyboard, and the last that had it among those of its kind. */
   let focused: string | null = null;
+  $: keyed = focused !== null;
   let stops: Record<string, string> = {};
   let nodes: Record<string, HTMLElement> = {};
 
@@ -115,6 +117,8 @@
 
   $: around = near || gesture === "tide" ? passage : here;
   $: handles = gesture === "wheel" ? [] : handlesIn(piece, score, gesture, around, cell);
+  /** Not all browsers tell when what has the keyboard goes away. */
+  $: if (focused && !handles.some(({ id }) => id === focused)) onBlur();
   $: held = drag?.kind === "change" || drag?.kind === "stroke";
   $: pointed = drag ? (drag.kind === "pan" ? null : drag.grip) : handles.find(({ id }) => id === focused)?.grip ?? hovered;
   $: cursor =
@@ -295,7 +299,8 @@
       const [across, up] = [Math.abs(point.x - start.x), Math.abs(point.y - start.y)];
       if (Math.hypot(across, up) < 6) return;
       const anywhere = grip?.kind === "sun" || grip?.kind === "wheel";
-      drag.kind = grip && (anywhere || up >= across) ? "change" : "pan";
+      // A planet turns, whatever is under the hand.
+      drag.kind = grip && gesture !== "loop" && (anywhere || up >= across) ? "change" : "pan";
       if (drag.kind === "pan") drag.start = point;
     }
     drag.last = point;
@@ -342,14 +347,18 @@
 
   // ─── Travelling ────────────────────────────────────────────────────────
 
-  /** Leads the eye to a step. In silence, the music will start from there. */
-  function lead(step: number, patience = PATIENCE) {
+  /** Leads the eye to a step, from where the music will start. It stays there as long as something in sight has the keyboard, or lets the music lead again after a while. */
+  function lead(step: number) {
     const there = mod(near ? between(step, score.starts[passage], score.starts[passage + 1] - 1) : step, score.total);
     if (now === null) place = there;
-    else led = { step: there, until: before + patience };
+    if (focused && focused !== "land-sun" && focused !== "land-wheel") led = { step: there, until: Infinity };
+    else led = now === null ? null : { step: there, until: before + PATIENCE };
   }
 
-  /** The land follows the finger. */
+  /** The eye goes back to the music at once. */
+  export const rejoin = () => (led = null);
+
+  /** The land goes with the finger. */
   function pan({ start, last, shot: { lens } }: Drag) {
     const step = lens.step + placeAt(lens, start).step - placeAt(lens, last).step;
     shot = { ...shot!, lens: { ...shot!.lens, step } };
@@ -382,13 +391,10 @@
   function onFocus({ id, grip, step }: Handle) {
     focused = id;
     stops = { ...stops, [kindOf(id)]: id };
-    if (grip.kind !== "sun" && grip.kind !== "wheel") lead(step, Infinity);
+    if (grip.kind !== "sun" && grip.kind !== "wheel") lead(step);
   }
 
-  function onBlur() {
-    focused = null;
-    if (led) led.until = before + PATIENCE;
-  }
+  const onBlur = () => (focused = led = null);
 
   function onKey(event: KeyboardEvent, { id, grip }: Handle) {
     const up = { ArrowUp: 1, ArrowDown: -1 }[event.key] ?? 0;

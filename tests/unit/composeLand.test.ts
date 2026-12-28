@@ -7,7 +7,7 @@ import { FIVE } from "../../src/compose/notation";
 import { cellSize, COUNTER_ROLES, editSection, layBare, layersOf, readPiece, WORLDS, writeNotes, type Piece } from "../../src/compose/piece";
 import { barOf } from "../../src/compose/rhythm";
 import { SCENES, startPiece } from "../../src/compose/scenes";
-import { chordName, chordTones, mod, MODES, natural, type Chord } from "../../src/compose/theory";
+import { chordName, chordTones, mod, MODES, natural, stepName, type Chord } from "../../src/compose/theory";
 import { trace, type ThemeNote } from "../../src/compose/theme";
 import { during } from "../../src/compose/tide";
 import { PARTS } from "../../src/compose/voices";
@@ -571,7 +571,8 @@ function paper(canvas: HTMLCanvasElement) {
     }
   };
   let strokes = 0;
-  const state: Record<string, unknown> = { canvas, globalAlpha: 1, imageSmoothingEnabled: true };
+  const written: Array<{ text: string; x: number; y: number }> = [];
+  const state: Record<string, unknown> = { canvas, written, globalAlpha: 1, imageSmoothingEnabled: true };
   const sheet = new Proxy(state, {
     get(_, name: string) {
       if (name in state) return state[name];
@@ -581,6 +582,7 @@ function paper(canvas: HTMLCanvasElement) {
       return (...values: unknown[]) => {
         check(name, values);
         if (name === "fill" || name === "stroke" || name === "fillRect" || name === "drawImage") strokes++;
+        if (name === "fillText") written.push({ text: values[0] as string, x: values[1] as number, y: values[2] as number });
         if (name.startsWith("create")) return gradient;
       };
     },
@@ -590,7 +592,7 @@ function paper(canvas: HTMLCanvasElement) {
       return true;
     }
   });
-  return sheet as unknown as CanvasRenderingContext2D & { strokes: number };
+  return sheet as unknown as CanvasRenderingContext2D & { strokes: number; written: typeof written };
 }
 
 describe("The painters of the seven worlds", () => {
@@ -617,6 +619,7 @@ describe("The painters of the seven worlds", () => {
     landscape.resize(frame.width, frame.height, 1);
     let shot = aim(score, during(piece, passage), lookAt(piece, "loop", passage, now ?? 0), frame);
     for (let image = 0; image < 3; image++) {
+      sheets.get(canvas)!.written.length = 0; // what is written on the last image stays
       shot = glide(shot, aim(score, during(piece, passage), lookAt(piece, gesture, passage, now ?? 0), frame), [0, 0.5, 1][image], score.total);
       landscape.draw(piece, score, { world, shot, passage, heard: presenceIn(piece, gesture, passage), spin: 0.2, rolling: 1, place: 3 }, now, 7 + image * 1.7, 0.3);
       const grips = handlesIn(piece, score, gesture === "wheel" ? null : gesture, passage, null);
@@ -652,6 +655,20 @@ describe("The painters of the seven worlds", () => {
       // A change is seen at once, and so is the other side of the hills.
       expect(turn(move(village, { kind: "hill", passage: 0, bar: 1 }, -2), 21), world).toBeGreaterThan(first / 2);
       expect(turn(village, 60), world).toBeGreaterThan(first / 2);
+    }
+  });
+
+  it("write the names of the notes clear of one another, and always that of home", () => {
+    for (const piece of pieces) {
+      const { tonic, mode } = during(piece, 0);
+      const home = stepName({ tonic, mode }, 0, "en");
+      for (const frame of [...Object.values(PAGES), { width: 320, height: 250 }, { width: 390, height: 380 }]) {
+        const names = paint(piece, "ocean", "theme", frame, null).sheet.written.filter(({ x }, _, all) => x === Math.min(...all.map((each) => each.x)));
+        const heights = names.map(({ y }) => y).sort((a, b) => a - b);
+        const gaps = heights.slice(1).map((y, index) => y - heights[index]);
+        expect(names.map(({ text }) => text), `${piece.name} ${frame.width}`).toContain(home);
+        expect(Math.min(...gaps), `${piece.name} ${frame.width}`).toBeGreaterThanOrEqual(12);
+      }
     }
   });
 

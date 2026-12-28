@@ -19,6 +19,15 @@ export function during(piece: Piece, passage: number): Piece {
   return mode ? { ...piece, mode } : piece;
 }
 
+/** The first passage where a section is heard, or -1 when nobody hears it. */
+export const firstOf = ({ tide }: Piece, section: number) => tide.findIndex((block) => block.section === section);
+
+/** A piece in the light where one of its sections is first heard. */
+export function litFor(piece: Piece, section: number): Piece {
+  const passage = firstOf(piece, section);
+  return passage < 0 ? piece : during(piece, passage);
+}
+
 /** What was changed during a passage, back in the whole piece: a light of its own touches nothing else. */
 export function bringBack(piece: Piece, passage: number, changed: Piece): Piece {
   const { mode: own } = piece.tide[passage];
