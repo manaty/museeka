@@ -122,7 +122,7 @@
 .land .overhead header {
   display: grid;
   gap: 10px;
-  text-shadow: 0 1px 3px rgba(11, 18, 48, 0.4), 0 1px 16px rgba(11, 18, 48, 0.7);
+  text-shadow: 0 1px 3px rgba(11, 18, 48, 0.5), 0 1px 16px rgba(11, 18, 48, 0.8);
 }
 
 .land .overhead h1 {

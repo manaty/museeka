@@ -191,6 +191,23 @@ test("what has grown can be undone from its last passage, and the land goes on",
   expect(await spoken(page, "hill-2")).toBe(before);
   await drag(page, "hill-2", [0, -40]);
   expect(await spoken(page, "hill-2")).not.toBe(before);
+
+  // The eye goes back with the keyboard, to the water of the passage before.
+  await page.getByTestId("grow").click();
+  await expect.poll(() => passages.count()).toBeGreaterThan(2);
+  const count = await passages.count();
+  await page.getByTestId("gesture-tide").click();
+  await passages.last().click();
+  await page.getByTestId("repeat").click();
+  await expect(passages).toHaveCount(count + 1);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => gesture(page)).toBeNull();
+  await passages.last().click();
+  await expect(passages.last()).toHaveAttribute("aria-current", "true");
+  await page.getByTestId("land-water").focus();
+  await page.keyboard.press("Control+z");
+  await expect(passages).toHaveCount(count);
+  await expect(passages.last()).toHaveAttribute("aria-current", "true");
   expect(errors).toEqual([]);
 });
 
@@ -256,6 +273,12 @@ test("with a keyboard alone, one goes from hill to hill, moves them, and comes c
   await expect(page.getByTestId("play")).toHaveAccessibleName(/pause/i);
   await page.waitForTimeout(2500);
   expect(Math.abs((await place(hill(2)))[0] - x)).toBeLessThan(10);
+  // What had stepped aside comes back for whoever takes the mouse again.
+  await expect(page.locator(".overhead")).toHaveClass(/away/);
+  await page.mouse.move(600, 400);
+  await page.mouse.move(620, 420);
+  await page.getByTestId("worlds").click();
+  await expect(page.getByTestId("to-forest")).toBeVisible();
 });
 
 test("closing what listens to a rhythm leaves the theme where it is", async ({ page }) => {
@@ -308,8 +331,9 @@ test("on a phone, a world fits the screen, and a second finger does not take ove
   await touch("touchStart", [x, y]);
   await touch("touchMove", [x, y + 20]);
   await touch("touchMove", [x, y + 60]);
-  await expect.poll(() => spoken(page, "land-sun")).not.toBe(before);
+  await expect.poll(async () => (await place(page.getByTestId("land-sun")))[1]).toBeGreaterThan(y + 50);
   const drawn = await spoken(page, "land-sun");
+  expect(drawn).not.toBe(before);
   await touch("touchStart", [x, y + 60], [x + 60, y + 200]);
   await touch("touchMove", [x, y + 60], [x + 60, y + 120]);
   expect(await spoken(page, "land-sun")).toBe(drawn);

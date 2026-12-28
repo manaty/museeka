@@ -92,7 +92,6 @@
   let nudged: (Nudge & { hand: string }) | null = null;
   /** The handle that has the keyboard, and the last that had it among those of its kind. */
   let focused: string | null = null;
-  $: keyed = focused !== null;
   let stops: Record<string, string> = {};
   let nodes: Record<string, HTMLElement> = {};
 
@@ -117,10 +116,14 @@
 
   $: around = near || gesture === "tide" ? passage : here;
   $: handles = gesture === "wheel" ? [] : handlesIn(piece, score, gesture, around, cell);
+  $: active = handles.find(({ id }) => id === focused);
   /** Not all browsers tell when what has the keyboard goes away. */
-  $: if (focused && !handles.some(({ id }) => id === focused)) onBlur();
+  $: if (focused && !active) onBlur();
+  /** The eye stays with the keyboard, even when the piece changes under it. The sun and the wheel are always in sight. */
+  $: watched = active && active.grip.kind !== "sun" && active.grip.kind !== "wheel" ? active.step : null;
+  $: if (watched !== null) lead(watched);
   $: held = drag?.kind === "change" || drag?.kind === "stroke";
-  $: pointed = drag ? (drag.kind === "pan" ? null : drag.grip) : handles.find(({ id }) => id === focused)?.grip ?? hovered;
+  $: pointed = drag ? (drag.kind === "pan" ? null : drag.grip) : active?.grip ?? hovered;
   $: cursor =
     drag?.kind === "pan" ? "grabbing"
     : gesture === "theme" && !pointed ? "crosshair"
@@ -292,7 +295,10 @@
   function pull(event: PointerEvent) {
     if (!shot) return;
     const point = pointerIn(event, stage);
-    if (!drag) return void (hovered = event.pointerType === "mouse" ? gripAt(point) : null);
+    if (!drag) {
+      keyed = false;
+      return void (hovered = event.pointerType === "mouse" ? gripAt(point) : null);
+    }
     if (drag.finger !== event.pointerId) return;
     const { grip, start, last } = drag;
     if (drag.kind === "touch") {
@@ -347,11 +353,11 @@
 
   // ─── Travelling ────────────────────────────────────────────────────────
 
-  /** Leads the eye to a step, from where the music will start. It stays there as long as something in sight has the keyboard, or lets the music lead again after a while. */
+  /** Leads the eye to a step, from where the music will start. It stays there as long as the keyboard does, or lets the music lead again after a while. */
   function lead(step: number) {
     const there = mod(near ? between(step, score.starts[passage], score.starts[passage + 1] - 1) : step, score.total);
     if (now === null) place = there;
-    if (focused && focused !== "land-sun" && focused !== "land-wheel") led = { step: there, until: Infinity };
+    if (watched !== null) led = { step: there, until: Infinity };
     else led = now === null ? null : { step: there, until: before + PATIENCE };
   }
 
@@ -388,15 +394,19 @@
     return id === (kin.find((each) => each.id === stops[kindOf(id)]) ?? kin[0]).id;
   };
 
-  function onFocus({ id, grip, step }: Handle) {
+  function onFocus(id: string) {
     focused = id;
     stops = { ...stops, [kindOf(id)]: id };
-    if (grip.kind !== "sun" && grip.kind !== "wheel") lead(step);
+    keyed = true;
   }
 
-  const onBlur = () => (focused = led = null);
+  function onBlur() {
+    focused = led = null;
+    keyed = false;
+  }
 
   function onKey(event: KeyboardEvent, { id, grip }: Handle) {
+    keyed = true;
     const up = { ArrowUp: 1, ArrowDown: -1 }[event.key] ?? 0;
     const along = { ArrowRight: 1, ArrowLeft: -1 }[event.key] ?? 0;
     const hand = `${id} ${around}`;
@@ -432,7 +442,6 @@
       else approach(gesture, { passage: there, ...(gesture === "tide" && { chosen: there }) });
       await tick();
       next = kin().at(by > 0 ? 0 : -1)!;
-      if (next === id) onFocus(handles.find((each) => each.id === id)!); // it has the keyboard already
     }
     nodes[next]?.focus({ preventScroll: true });
   }
@@ -480,7 +489,7 @@
       aria-valuetext={handle.text}
       data-testid={handle.id}
       bind:this={nodes[handle.id]}
-      on:focus={() => onFocus(handle)}
+      on:focus={() => onFocus(handle.id)}
       on:blur={onBlur}
       on:keydown={(event) => onKey(event, handle)}
     ></div>
