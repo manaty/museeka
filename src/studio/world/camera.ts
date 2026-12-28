@@ -89,7 +89,7 @@ export function aim(score: Score, { mode, tempo }: Pick<Piece, "mode" | "tempo">
   const [from, to] = gesture === "theme" ? cell : [starts[passage], starts[passage + 1]];
   const long = (to - from) / bar;
   // On a tall page the wheel sails below the land, on a wide one beside it.
-  let ground = height * (gesture === null && small ? 0.68 : framing.ground);
+  let ground = height * (gesture === null && small ? 0.66 : framing.ground);
   const tallest = Math.min((ground - top) / 1.62, gesture ? Infinity : height * 0.32);
   // A low page shows more of the land, rather than flatter hills.
   const fitting = Math.max(between(width / (framing.bar * (small ? 0.44 : 1)), 1.6, framing.most), (width * framing.steep * 0.5) / tallest);
@@ -111,7 +111,7 @@ export function aim(score: Score, { mode, tempo }: Pick<Piece, "mode" | "tempo">
     wheel:
       gesture === "wheel"
         ? { ...middle, radius: rimIn(room) }
-        : { x: width - radius * (small ? 2.75 : 3.05), y: gesture ? height + radius * 3 : height - (small ? 74 + radius * 0.7 : radius * 1.12), radius },
+        : { x: width - radius * (small ? 2.75 : 3.05), y: gesture ? height + radius * 3 : height - (small ? 84 + radius : radius * 1.12), radius },
     swell: gesture === "tide" ? 0.11 : 0.05
   };
 }

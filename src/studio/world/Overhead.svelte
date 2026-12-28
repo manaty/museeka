@@ -28,6 +28,8 @@
   let elsewhere: HTMLElement;
   let open = false;
 
+  /** A theme drawn by hand is never touched: all the rest may grow by itself. */
+  $: unfinished = wishes.some(({ gesture }) => gesture !== "theme");
   $: wishes = GESTURES.flatMap((gesture) =>
     piece.sections.flatMap((_, section) => remarksOn(gesture, piece, section).flatMap(({ id, ok }) => (ok ? [] : [{ gesture, section, id }])))
   );
@@ -47,7 +49,7 @@
     <p>{texts.whole}</p>
   {/if}
 </header>
-{#if wishes.length > 0}
+{#if unfinished}
   <button class="surprise further" on:click={() => edit(grow(piece, Math.random))} data-testid="grow">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-9M12 12C12 7 8.5 5 4 5c0 5 3 7.5 8 7M12 14.5c0-4 3-6.5 8-6.5 0 4.5-3 7-8 6.5" /></svg>
     {texts.grow}

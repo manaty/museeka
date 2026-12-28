@@ -301,7 +301,7 @@ function please(gesture: Gesture, piece: Piece, section: number, idea: (piece: P
 export function grow(piece: Piece, random: Random): Piece {
   const dream = (gesture: Gesture, section: number) => (from: Piece) => surprise(gesture, from, section, random);
   const flat = new Set(piece.sections[0].theme.map(({ step }) => step)).size < 2;
-  let grown = flat ? dream("theme", 0)(piece) : piece;
+  let grown = flat ? please("theme", dream("theme", 0)(piece), 0, dream("theme", 0)) : piece;
   grown = please("journey", grown, 0, (from) => editSection(from, 0, (part) => ({ chords: follow(from, part) })));
   grown = please("journey", grown, 0, dream("journey", 0));
   grown = please("stars", grown, 0, dream("stars", 0));
@@ -312,6 +312,7 @@ export function grow(piece: Piece, random: Random): Piece {
   if (grown.sections.length < 2) {
     grown = fit({ ...grown, sections: [...grown.sections, contrast(grown, grown.sections[0], random)] });
     grown = please("theme", grown, 1, (from) => editSection(from, 1, () => contrast(from, from.sections[0], random)));
+    grown = please("theme", grown, 1, dream("theme", 1));
   }
   for (let section = 1; section < grown.sections.length; section++) {
     grown = please("journey", grown, section, dream("journey", section));

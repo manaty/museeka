@@ -1,6 +1,6 @@
 import { DRUMS } from "../../compose/perform";
 import { RINGS, type Piece, type WorldId } from "../../compose/piece";
-import { mod, MODES } from "../../compose/theory";
+import { mod, MODES, type Mode } from "../../compose/theory";
 import type { PartId } from "../../compose/voices";
 import { createSeededRandom } from "../../generation/random";
 import { between, mix, RING_HUES, type Point } from "../compose/drawing";
@@ -9,7 +9,7 @@ import type { Shot } from "./camera";
 import { blend, css, hex, hue, oklch, type Rgb } from "./color";
 import { chance, HALF, halo, snap, trace, type Easel, type Relief } from "./easel";
 import { placeAt, reach, seen } from "./lens";
-import { lightBetween } from "./lights";
+import { lightBetween, type Light } from "./lights";
 import type { Flyer, Score } from "./score";
 import { arcade } from "./skins/arcade";
 import { deep } from "./skins/deep";
@@ -24,6 +24,10 @@ const SKINS: Record<WorldId, Skin> = { forest, village, stars: sky, ocean, peaks
 export const EMBER = hex("#ffd98a");
 const WHITE: Rgb = [1, 1, 1];
 const RING_COLORS = RINGS.map((ring) => oklch(0.78, 0.13, RING_HUES[ring]));
+
+/** What a light becomes in the air of a world. */
+const airOf = (skin: Skin, light: Light): Light => skin.air?.(light) ?? light;
+export const lightIn = (world: WorldId, mode: Mode): Light => airOf(SKINS[world], lightBetween(MODES.map((each) => (each === mode ? 1 : 0))));
 
 /** Height of a note over the land. */
 export const lift = (step: number) => 1.12 + between(step, -9, 19) * 0.05;
@@ -122,12 +126,14 @@ export class Landscape {
       return { bird, away: to(seen(lens, start + along, lift(bird.step))) + along * 0.01 };
     });
     const closest = near.reduce((best, each) => (each.away < best.away ? each : best), { bird: score.melody[0], away: Infinity });
+    // A bird that flies before the sun does not hide it.
+    if (to(sun) < Math.min(closest.away, sunSize(easel))) return { kind: "sun" };
     if (closest.away < Math.max(24, unit * 6)) return { kind: "bird", bird: closest.bird };
 
     const water = easel.tide(step);
     const place = Math.floor(step / bar);
     // Hills on the right are painted over those on the left.
-    const hill = [place + 1, place, place - 1].find((each) => height < this.reliefAt(each, step, bar));
+    const hill = [place + 1, place, place - 1].find((each) => height < this.reliefAt(each, step, bar) + this.standing(each, step, bar));
     if (hill !== undefined && height > water - 0.02) return { kind: "hill", hill: mod(hill, score.hills.length) };
     if (height > water) return to(sun) < sunSize(easel) + 20 ? { kind: "sun" } : { kind: "sky" };
     return { kind: "water", passage: this.passageAt(step) };
@@ -145,6 +151,11 @@ export class Landscape {
     return this.hills[index].height * this.shapes[index]((step - (place + 0.5) * bar) / (HALF * bar));
   }
   private shapes: Relief[] = [];
+  /** Height of what stands on a hill: a finger that points at a roof means the hill. */
+  private standing(place: number, step: number, bar: number): number {
+    const away = Math.abs(step - (place + 0.5) * bar) / (HALF * bar);
+    return away > 0.9 ? 0 : away < 0.2 ? 0.28 : 0.06;
+  }
 
   /** Brings what is seen closer to what the piece says. */
   private follow(skin: Skin, world: WorldId, score: Score, passage: number, seconds: number) {
@@ -203,7 +214,7 @@ export class Landscape {
     const half = reach(lens, width);
     const light = lightBetween(this.lights);
     const easel: Easel = {
-      ctx, width, height, lens, light: skin.air?.(light) ?? light, sun, bar, land, tide, round, hair: dot ?? 1,
+      ctx, width, height, lens, light: airOf(skin, light), sun, bar, land, tide, round, hair: dot ?? 1,
       time: clock, unit: lens.rise / 100, from: lens.step - half, to: lens.step + half
     };
     // Whoever writes on the picture does it with fine letters, whatever its dots.

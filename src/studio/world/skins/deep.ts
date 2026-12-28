@@ -230,6 +230,12 @@ export const deep: Skin = {
       ctx.restore();
     }
     ridges(easel, horizon + unit * 4, ROCK, reef);
+    if (round < 1) {
+      ctx.globalAlpha = 1 - round;
+      ctx.fillStyle = css(light.sea);
+      ctx.fillRect(0, horizon + unit * 4, width, height);
+      ctx.globalAlpha = 1;
+    }
     // Bubbles, and what floats in the light.
     for (let bubble = 0; bubble < 34; bubble++) {
       const age = (time * (0.02 + 0.03 * dice(bubble + 0.3)) + dice(bubble)) % 1;
@@ -246,11 +252,12 @@ export const deep: Skin = {
     const { ctx, light, bar, unit } = easel;
     const { name, step, height, relief, color, home, tension } = mound;
     const heightAt = slopeOf(mound, bar);
-    body(easel, step - HALF * bar, step + HALF * bar, detail(easel), heightAt, -0.14);
+    body(easel, step - HALF * bar, step + HALF * bar, detail(easel), heightAt, -0.3);
     pour(easel, step, [
       [height, css(lit(blend(color, SAND, 0.25), light, 0.9))],
       [height * 0.45, css(lit(blend(color, ROCK, 0.55), light, 0.65))],
-      [-0.14, css(blend(lit(blend(color, ROCK, 0.7), light, 0.4), light.sea, 0.6))]
+      [0, css(lit(blend(color, ROCK, 0.7), light, 0.4))],
+      [-0.3, css(light.sea, 0)]
     ]);
     shaded(easel, step, heightAt, -0.03, 0.4);
     // In the dark, the rocks glow by themselves.

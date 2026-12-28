@@ -4,6 +4,7 @@
   import { canSurprise, surprise } from "../../compose/inspire";
   import type { Piece } from "../../compose/piece";
   import { setPassage } from "../../compose/tide";
+  import { worldOf } from "../../compose/worlds";
   import { STAR } from "../compose/drawing";
   import { findPiece, keepPiece } from "../compose/pieces";
   import Start from "../compose/Start.svelte";
@@ -107,7 +108,7 @@
       {#if gesture && piece}
         <header>
           <h1 tabindex="-1">{words.gestures[gesture].title}</h1>
-          <p class="aside">{land ? words.land.secrets[gesture] : words.gestures[gesture].secret}</p>
+          <p class="aside">{land ? words.land.secret(gesture, worldOf(piece)) : words.gestures[gesture].secret}</p>
         </header>
         {#if canSurprise(gesture) && cell === null}
           <button class="surprise" on:click={() => gesture && workshop.editLit(surprise(gesture, lit, section, Math.random))} data-testid="surprise">

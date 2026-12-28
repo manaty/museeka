@@ -311,15 +311,28 @@ const fr = {
   land: {
     name: "Monde",
     hint: "Tout ce que tu vois s'entend. Glisse pour changer, touche pour t'approcher.",
-    secrets: {
-      light: "Fais glisser le soleil. Sa hauteur donne l'humeur, son trajet la vitesse.",
-      journey: "Chaque colline est un accord. En bas, on est chez soi. Plus elle monte, plus on a envie de rentrer.",
-      theme: "Chaque oiseau est une note. Trace leur vol d'un trait, comme une colline.",
-      stars: "On retient une mélodie parce qu'elle revient. Fais voler le même groupe plus haut, plus bas, à l'envers.",
-      wheel: "Un rythme est un cercle. Pose des galets : chaque anneau dessine sa propre forme.",
-      tide: "L'eau réveille les instruments qu'elle touche. Tire-la vers le haut ou vers le bas, passage après passage.",
-      loop: "Ton monde est rond : sa fin touche son début. Fais-le tourner, il ne s'arrête jamais."
-    } satisfies Record<Gesture, string>,
+    secret(gesture: Gesture, world: WorldId): string {
+      const [flyer, rising] = fr.land.beings[world];
+      return {
+        light: "Fais glisser le soleil. Sa hauteur donne l'humeur, son trajet la vitesse.",
+        journey: "Chaque colline est un accord. En bas, on est chez soi. Plus elle monte, plus on a envie de rentrer.",
+        theme: `Chaque ${flyer} est une note. Trace leur route d'un seul trait, comme une colline.`,
+        stars: "On retient une mélodie parce qu'elle revient. Fais passer le même groupe plus haut, plus bas, à l'envers.",
+        wheel: "Un rythme est un cercle. Pose des galets : chaque anneau dessine sa propre forme.",
+        tide: `${rising} réveille les instruments qu'elle touche. Tire-la vers le haut ou vers le bas, passage après passage.`,
+        loop: "Ton monde est rond : sa fin touche son début. Fais-le tourner, il ne s'arrête jamais."
+      }[gesture];
+    },
+    /** What the notes of a melody are in each world, and what rises there when more parts come in. */
+    beings: {
+      ocean: ["mouette", "L'eau"],
+      forest: ["papillon", "La brume"],
+      village: ["cerf-volant", "L'eau"],
+      peaks: ["grue de papier", "La mer de nuages"],
+      deep: ["méduse", "L'eau sombre"],
+      stars: ["comète", "L'aurore"],
+      arcade: ["oiseau", "La piste"]
+    } satisfies Record<WorldId, [string, string]>,
     hill: (index: number) => `Colline ${index}`,
     wheel: "Roue du rythme",
     rhythm: (id: GrooveId | null): string => (id ? fr.wheel.groove[id] : "Ton rythme"),
@@ -333,7 +346,6 @@ const fr = {
     move: "Changer de monde",
     gallery: "Dans quel monde ?",
     galleryHint: "Un monde est un morceau entier : sa lumière, ses accords, son thème, son rythme, tout s'y voit et tout s'y change.",
-    ready: "Il sonne déjà",
     blank: "Tout à composer",
     mine: "Tes mondes",
     worlds: {
@@ -724,14 +736,26 @@ const en: typeof fr = {
   land: {
     name: "World",
     hint: "Everything you see can be heard. Drag to change it, tap to come closer.",
-    secrets: {
-      light: "Drag the sun. Its height sets the mood, its path sets the speed.",
-      journey: "Each hill is a chord. Low down, you are home. The higher it climbs, the more you long to return.",
-      theme: "Each bird is a note. Trace their flight in one stroke, like a hill.",
-      stars: "We remember a melody because it comes back. Send the same flock higher, lower, or upside down.",
-      wheel: "A rhythm is a circle. Lay down pebbles: each ring draws a shape of its own.",
-      tide: "The water wakes the instruments it touches. Pull it up or down, one passage after another.",
-      loop: "Your world is round: its end touches its beginning. Spin it, it never stops."
+    secret(gesture, world) {
+      const [flyer, rising] = en.land.beings[world];
+      return {
+        light: "Drag the sun. Its height sets the mood, its path sets the speed.",
+        journey: "Each hill is a chord. Low down, you are home. The higher it climbs, the more you long to return.",
+        theme: `Each ${flyer} is a note. Trace their path in one stroke, like a hill.`,
+        stars: "We remember a melody because it comes back. Send the same flock higher, lower, or upside down.",
+        wheel: "A rhythm is a circle. Lay down pebbles: each ring draws a shape of its own.",
+        tide: `${rising} wakes the instruments it touches. Pull it up or down, one passage after another.`,
+        loop: "Your world is round: its end touches its beginning. Spin it, it never stops."
+      }[gesture];
+    },
+    beings: {
+      ocean: ["seagull", "The water"],
+      forest: ["butterfly", "The mist"],
+      village: ["kite", "The water"],
+      peaks: ["paper crane", "The sea of clouds"],
+      deep: ["jellyfish", "The dark water"],
+      stars: ["comet", "The aurora"],
+      arcade: ["bird", "The dance floor"]
     },
     hill: (index) => `Hill ${index}`,
     wheel: "Wheel of rhythm",
@@ -746,7 +770,6 @@ const en: typeof fr = {
     move: "Change worlds",
     gallery: "Which world?",
     galleryHint: "A world is a whole piece: its light, its chords, its theme, its rhythm. You can see it all, and change it all.",
-    ready: "Already playing",
     blank: "Start from nothing",
     mine: "Your worlds",
     worlds: {
