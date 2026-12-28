@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { barOf, METERS, type Meter } from "./rhythm";
-import { CHORD_COLORS, MODES, natural, type Chord, type Mode } from "./theory";
+import { CHORD_COLORS, MODES, type Chord } from "./theory";
 import type { ThemeNote } from "./theme";
 import { PARTS, VOICE_IDS } from "./voices";
 
@@ -159,12 +159,6 @@ export const layBare = (piece: Piece, section: number, apart: number | null): Pi
   editSection(piece, section, ({ path }) => ({
     path: path.map((cell, index) => (index !== (apart ?? 0) ? cell : apart === null ? { shift: 0 } : { shift: 0, own: cell.own }))
   }));
-
-/** Bathes a piece in another light. A chord that came from another key may find itself at home. */
-export function setMode(piece: Piece, mode: Mode): Piece {
-  if (mode === piece.mode) return piece;
-  return { ...piece, mode, sections: piece.sections.map((each) => ({ ...each, chords: each.chords.map((step) => natural(mode, step)) })) };
-}
 
 /** Where a step lands in another meter: two even beats of 4/4 become the long and the short of 6/8. */
 function landing(from: Meter, to: Meter, step: number): number | null {

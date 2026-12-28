@@ -3,7 +3,7 @@
   import { journeysIn, tensionOf } from "../../compose/journeys";
   import { editSection, type Piece } from "../../compose/piece";
   import { barOf } from "../../compose/rhythm";
-  import { chordName, colorsOf, rootOf, type Chord, type ChordColor } from "../../compose/theory";
+  import { chordName, colorsOf, natural, rootOf, type Chord, type ChordColor } from "../../compose/theory";
   import { locale } from "../../ui/i18n";
   import { coastOf, currentsFrom, nameOf, spotsIn, wayBetween, type Spot } from "./chart";
   import { mix, polar, roomIn, smooth, tint } from "./drawing";
@@ -37,13 +37,14 @@
   $: size = room.small ? 21 : Math.min(40, (room.bottom - room.top) / 12);
   $: spots = width ? spotsIn(mode, size, { ...room, top: room.top + (room.small ? 4 : 14) }) : [];
   $: seats = new Map(spots.map((spot) => [spot.id, spot]));
-  $: islandOf = (chord: Chord): Spot => seats.get(nameOf(chord)) ?? { chord, id: nameOf(chord), light: 0, tension: 0, far: true, x: room.left + size, y: room.top + size };
+  $: idOf = (chord: Chord) => nameOf(natural(mode, chord));
+  $: islandOf = (chord: Chord): Spot => seats.get(idOf(chord)) ?? { chord, id: idOf(chord), light: 0, tension: 0, far: true, x: room.left + size, y: room.top + size };
 
   $: ways = chords.map((chord, index) => {
     const [from, to] = [islandOf(chord), islandOf(chords[(index + 1) % chords.length])];
     return { from, to, last: index === chords.length - 1, ...wayBetween(from, to, size * 1.35) };
   });
-  $: visits = spots.map((spot) => chords.flatMap((chord, index) => (nameOf(chord) === spot.id ? [index] : [])));
+  $: visits = spots.map((spot) => chords.flatMap((chord, index) => (idOf(chord) === spot.id ? [index] : [])));
 
   $: sounding = at === null ? -1 : Math.floor(at / bar) % chords.length;
   /** The firefly rests on an island, then flies to the next during the last third of the bar. */

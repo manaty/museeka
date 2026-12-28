@@ -14,15 +14,16 @@ export const HOMES: Record<WorldId, SceneId> = {
 
 export const worldOf = (piece: Piece): WorldId => piece.world ?? "ocean";
 
-/** The same notes in another landscape, played by the people who live there. */
+/** The same notes in another landscape, played by the people who live there. Whoever was louder or softer than usual stays so. */
 export function moveTo(piece: Piece, world: WorldId): Piece {
-  const band = STARTS[HOMES[world]].parts;
+  if (world === worldOf(piece)) return piece;
+  const [here, there] = [worldOf(piece), world].map((each) => STARTS[HOMES[each]].parts);
   return {
     ...piece,
     world,
     parts: piece.parts.map((part) => {
-      const { voice, volume } = band.find(({ id }) => id === part.id)!;
-      return { ...part, voice, volume };
+      const [before, after] = [here, there].map((band) => band.find(({ id }) => id === part.id)!);
+      return { ...part, voice: after.voice, volume: Math.min(2, Math.round((part.volume / before.volume) * after.volume * 1000) / 1000) };
     })
   };
 }

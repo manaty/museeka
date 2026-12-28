@@ -56,7 +56,7 @@
   /** The same in the whole piece, and where a land waits for the music. */
   let now: number | null = null;
   let place = 0;
-  /** Whether a hand is changing the land. */
+  /** Whether a hand is changing the land: until it lets go, there is no way back. */
   let held = false;
   /** The signal being heard, if any, and how to silence it. */
   let cue: CueId | null = null;
@@ -267,7 +267,7 @@
 
   function undo() {
     const before = past.at(-1);
-    if (!before || locked) return;
+    if (!before || locked || held) return;
     past = past.slice(0, -1);
     future = [piece, ...future];
     hand = undefined;
@@ -276,7 +276,7 @@
 
   function redo() {
     const after = future[0];
-    if (!after || locked) return;
+    if (!after || locked || held) return;
     future = future.slice(1);
     past = [...past, piece];
     hand = undefined;

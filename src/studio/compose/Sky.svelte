@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createSeededRandom } from "../../generation/random";
-  import { FASTEST, setMeter, setMode, SLOWEST, type Piece } from "../../compose/piece";
+  import { FASTEST, setMeter, SLOWEST, type Piece } from "../../compose/piece";
   import { barOf, beatOf, METERS, type Meter } from "../../compose/rhythm";
   import { climb, mod, MODES, scaleOf, STEPS, stepName, type Mode } from "../../compose/theory";
   import { homeOf } from "../../compose/voices";
@@ -74,7 +74,7 @@
 
   /** The same piece in another light, heard at once. */
   function inLight(next: Mode, from = piece): Piece {
-    const changed = setMode(from, next);
+    const changed = { ...from, mode: next };
     if (next !== mode) hear(changed);
     return changed;
   }

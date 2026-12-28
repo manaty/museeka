@@ -26,6 +26,8 @@ const fold = (pitch: number, lowest: number) => lowest + mod(pitch - lowest, 12)
 
 /** Home of a line, not lower than `lowest`. */
 const homeIn = (piece: Piece, lowest = 60) => fold(piece.tonic, lowest);
+/** The home a melody is sung from, where its voice sounds best. */
+export const homeOfMelody = (piece: Piece) => homeIn(piece, homeOf(piece.parts.find(({ id }) => id === "melody")!.voice));
 
 type Hit = { bar: number; step: number; length: number; lane: number; chord: Chord; next: Chord };
 
@@ -134,7 +136,7 @@ function playCascade(piece: Piece, section: Section): Sound[] {
 }
 
 function playMelody(piece: Piece, melody: SungNote[]): Sound[] {
-  const home = homeIn(piece, homeOf(piece.parts.find(({ id }) => id === "melody")!.voice));
+  const home = homeOfMelody(piece);
   const steps = melody.map(({ step }) => step);
   const [low, high] = [Math.min(...steps), Math.max(...steps)];
   return melody.map(({ at, length, step, semitones }) => ({

@@ -317,11 +317,13 @@ export class Landscape {
   }
 
   /** A little planet, as it was painted once, then all that sounds on it now. */
-  private turn(easel: Easel, life: Life, density: number) {
+  private turn(easel: Easel, life: Life, finest: number) {
     const { ctx, lens, sun } = easel;
     const radius = 1 / lens.curve;
     const heart = { x: lens.x, y: lens.y + radius };
     const reach = radius + lens.rise * 2.3;
+    // Some browsers leave a sheet blank when it is too large.
+    const density = Math.min(finest, 3000 / (reach * 2));
     const turn = lens.step * lens.scale * lens.curve;
     /** Half a dot, or a shade of colour, does not show. */
     const signs = [

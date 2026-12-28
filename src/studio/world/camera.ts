@@ -36,9 +36,11 @@ export type Course = { west: number; east: number; high: number; low: number };
 export function courseIn({ width, height }: Frame, near: boolean): Course {
   const { top, bottom, small } = roomIn(width, height);
   const east = width - (small ? 40 : 90);
-  if (near) return { west: small ? 160 : 180, east, high: top + (small ? 22 : 40), low: mix(top, bottom, small ? 0.85 : 0.62) };
-  if (small) return { west: 40, east, high: top + 120, low: Math.max(top + 160, mix(top, bottom, 0.5)) };
-  return { west: Math.min(400, width * 0.55), east, high: height < 420 ? 84 : top + 56, low: mix(top, bottom, 0.45) };
+  const west = near ? (small ? 160 : 180) : small ? 40 : Math.min(400, width * 0.55);
+  const high = !small && height < 420 ? 84 : top + (near ? (small ? 22 : 40) : small ? 120 : 56);
+  const deep = near ? (small ? 0.85 : 0.62) : small ? 0.5 : 0.45;
+  // However low the page, a hand can tell each light from the next.
+  return { west, east, high, low: Math.max(high + 90, mix(top, bottom, deep)) };
 }
 
 export const seatOf = ({ west, east, high, low }: Course, mode: Mode, tempo: number): Point => ({
@@ -88,8 +90,8 @@ export function aim(score: Score, { mode, tempo }: Pick<Piece, "mode" | "tempo">
   const roams = gesture === null || gesture === "wheel" || gesture === "tide";
   const [from, to] = gesture === "theme" ? cell : [starts[passage], starts[passage + 1]];
   const long = (to - from) / bar;
-  // On a tall page the wheel sails below the land, on a wide one beside it.
-  let ground = height * (gesture === null && small ? 0.66 : framing.ground);
+  // On a tall page the wheel sails below the land, on a wide one beside it. On the lowest, the land goes out by the bottom.
+  let ground = Math.max(top + 40, height * (gesture === null && small ? 0.66 : framing.ground));
   const tallest = Math.min((ground - top) / 1.62, gesture ? Infinity : height * 0.32);
   // A low page shows more of the land, rather than flatter hills.
   const fitting = Math.max(between(width / (framing.bar * (small ? 0.44 : 1)), 1.6, framing.most), (width * framing.steep * 0.5) / tallest);

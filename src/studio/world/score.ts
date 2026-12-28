@@ -1,12 +1,13 @@
 import { islandsOf, tensionOf } from "../../compose/journeys";
 import { melodyOf } from "../../compose/melody";
-import { passages, perform, type Sound } from "../../compose/perform";
+import { homeOfMelody, passages, perform, type Sound } from "../../compose/perform";
 import { layersOf, type Piece } from "../../compose/piece";
 import { barOf, beatOf } from "../../compose/rhythm";
-import { mod, rootOf, sameChord, STEPS, type Chord, type Mode } from "../../compose/theory";
+import { mod, natural, rootOf, sameChord, STEPS, type Chord, type Mode } from "../../compose/theory";
 import { during } from "../../compose/tide";
-import { homeOf, shiftOf, type PartId } from "../../compose/voices";
+import type { PartId } from "../../compose/voices";
 import { nameOf } from "../compose/chart";
+import { between } from "../compose/drawing";
 
 /** One bar of the piece, one hill of the land. */
 export type Hill = {
@@ -16,12 +17,13 @@ export type Hill = {
   section: number;
   /** Its place in the section. */
   bar: number;
+  /** As its light knows it. */
   chord: Chord;
   /** The same for the same chord, whatever its colour. */
   name: string;
   /** Pitch class that gives it its hue. */
   root: number;
-  /** From 0, at rest, to 1 for the chord that wants the most to move on. */
+  /** How high it stands on its ladder: from 0, at rest, to 1 for the chord that wants the most to move on. */
   tension: number;
 };
 
@@ -47,14 +49,32 @@ export type Score = {
   bars: Array<Partial<Record<PartId, Sound[]>>>;
 };
 
-/** The chords of a light, from the most restful to the one that wants the most to move on. */
-export const rungsOf = (mode: Mode): Chord[] =>
-  islandsOf(mode)
-    .sort((a, b) => a.tension - b.tension)
-    .map(({ chord }) => chord);
+/** The chords a hill may stand for, from the most restful to the one that wants the most to move on. */
+export type Ladder = {
+  rungs: Chord[];
+  /** The rung it is on, and how high that is, from 0 to 1. */
+  at: number;
+  height: number;
+};
+
+/** The ladder of a light. A chord it does not know stands halfway between two of its rungs. */
+export function ladderOf(mode: Mode, chord: Chord): Ladder {
+  const islands = islandsOf(mode).sort((a, b) => a.tension - b.tension);
+  const rungs = islands.map(({ chord }) => chord);
+  const { color: _, ...plain } = natural(mode, chord);
+  const known = rungs.findIndex((each) => sameChord(each, plain));
+  const at = known < 0 ? islands.filter(({ tension }) => tension <= tensionOf(mode, plain)).length : known;
+  return {
+    rungs: known < 0 ? [...rungs.slice(0, at), plain, ...rungs.slice(at)] : rungs,
+    at,
+    height: between((known < 0 ? at - 0.5 : at) / (rungs.length - 1), 0, 1)
+  };
+}
 
 /** A step for a note that only knows its pitch. */
 const stepOf = (semitones: number) => (semitones * STEPS) / 12;
+/** Between the ground and the top of the sky, in steps. */
+const [LOW, HIGH] = [-7, 14];
 
 export function scoreOf(piece: Piece): Score {
   const bar = barOf(piece.meter);
@@ -63,9 +83,8 @@ export function scoreOf(piece: Piece): Score {
   const everyone = perform({ ...piece, tide: piece.tide.map((block) => ({ ...block, level: Math.max(1, layers.length) })) });
   const hills = piece.tide.flatMap(({ section }, passage) => {
     const lit = during(piece, passage);
-    const rungs = rungsOf(lit.mode);
-    return piece.sections[section].chords.map((chord, index): Hill => {
-      const rung = rungs.findIndex((each) => sameChord(each, chord));
+    return piece.sections[section].chords.map((written, index): Hill => {
+      const chord = natural(lit.mode, written);
       return {
         at: starts[passage] + index * bar,
         passage,
@@ -74,8 +93,7 @@ export function scoreOf(piece: Piece): Score {
         chord,
         name: nameOf(chord),
         root: rootOf(lit, chord),
-        // A chord this light does not know stands as high as it pulls.
-        tension: rung < 0 ? tensionOf(lit.mode, chord) : rung / (rungs.length - 1)
+        tension: ladderOf(lit.mode, chord).height
       };
     });
   });
@@ -91,14 +109,14 @@ export function scoreOf(piece: Piece): Score {
     const parts = bars[Math.min(bars.length - 1, Math.floor(sound.at / bar))];
     (parts[sound.part] ??= []).push(sound);
   }
-  const { voice } = piece.parts.find(({ id }) => id === "counter")!;
-  const home = homeOf(voice) + shiftOf("counter", voice) + mod(piece.tonic - homeOf(voice), 12);
-  const counter = everyone.sounds
-    .filter(({ part }) => part === "counter")
-    .map(({ at, length, midi }): Flyer => {
-      const { passage, section } = hills[Math.min(hills.length - 1, Math.floor(at / bar))];
-      return { at, length, step: stepOf(midi - home), cell: 0, note: 0, passage, section, pitch: mod(midi, 12) };
-    });
+  // Both lines are drawn from the home of the melody: what sounds above it flies above it, but never out of the picture.
+  const second = everyone.sounds.filter(({ part }) => part === "counter").map((sound) => ({ ...sound, step: stepOf(sound.midi - homeOfMelody(piece)) }));
+  const steps = second.map(({ step }) => step);
+  const shift = between(0, LOW - Math.min(...steps), HIGH - Math.max(...steps));
+  const counter = second.map(({ at, length, midi, step }): Flyer => {
+    const { passage, section } = hills[Math.min(hills.length - 1, Math.floor(at / bar))];
+    return { at, length, step: step + shift, cell: 0, note: 0, passage, section, pitch: mod(midi, 12) };
+  });
   return {
     bar,
     beat: beatOf(piece.meter),

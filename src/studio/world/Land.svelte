@@ -14,7 +14,7 @@
   import { words } from "../compose/words";
   import { aim, courseIn, glide, type Shot } from "./camera";
   import { handlesIn, type Handle } from "./handles";
-  import { echoOf, move, shine, sourceOf, type Echo, type Grip } from "./hands";
+  import { echoOf, move, nudge, sameMusic, shine, sourceOf, type Echo, type Grip, type Nudge } from "./hands";
   import { Landscape, lift, settle } from "./landscape";
   import { placeAt, seen } from "./lens";
   import { Pace } from "./pace";
@@ -87,11 +87,15 @@
   let hovered: Grip | null = null;
   /** How far the wheel is from where it rolls by itself, in turns. */
   let spin = 0;
+  /** What the arrows have done to a handle, as long as nothing else changes the piece. */
+  let nudged: (Nudge & { hand: string }) | null = null;
   /** The handle that has the keyboard, and the last that had it among those of its kind. */
   let focused: string | null = null;
   let stops: Record<string, string> = {};
   let nodes: Record<string, HTMLElement> = {};
 
+  $: letGo(piece);
+  $: here = Math.min(here, piece.tide.length - 1);
   $: section = piece.tide[passage].section;
   $: near = !isWhole(gesture);
   $: drawn =
@@ -187,6 +191,12 @@
 
   // ─── Changing ──────────────────────────────────────────────────────────
 
+  /** What a hand was about to take may be gone once the piece has changed. */
+  function letGo(_: Piece) {
+    hovered = null;
+    if (drag?.kind === "touch") drag = null;
+  }
+
   /** Lets what has changed be heard, for those who work in silence. */
   function hear(next: Piece, { passage, from, steps, parts }: Echo) {
     const bared = gesture === "theme" ? layBare(next, section, cell) : next;
@@ -194,7 +204,7 @@
   }
 
   function change(next: Piece, grip: Grip, hand: Hand) {
-    if (JSON.stringify(next) === JSON.stringify(piece)) return; // the end of its course: nothing to undo
+    if (sameMusic(next, piece)) return; // the end of its course: nothing to undo
     const sank = grip.kind === "water" && next.tide[grip.passage].level < piece.tide[grip.passage].level;
     const hurried = grip.kind === "sun" && during(next, grip.passage).mode === during(piece, grip.passage).mode;
     if (!sank && !hurried) hear(next, echoOf(next, grip));
@@ -389,8 +399,11 @@
     else if (grip.kind === "sun") {
       const { mode, tempo } = during(piece, grip.passage);
       change(shine(piece, grip.passage, MODES[between(MODES.indexOf(mode) - up, 0, MODES.length - 1)], between(tempo + along * 2, SLOWEST, FASTEST)), grip, hand);
-    } else if (up || grip.kind === "wheel") change(move(piece, grip, up || along), grip, hand);
-    else void neighbour(id, along);
+    } else if (up || grip.kind === "wheel") {
+      if (nudged?.hand !== hand || !sameMusic(nudged.piece, piece)) nudged = { hand, hold: grip, from: piece, by: 0, piece };
+      nudged = { ...nudged, ...nudge(nudged, up || along) };
+      change(nudged.piece, grip, hand);
+    } else void neighbour(id, along);
     event.preventDefault();
   }
 

@@ -5,7 +5,7 @@
 
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { GESTURES, remarksOn } from "../../compose/advice";
+  import { wishesOf } from "../../compose/advice";
   import { grow } from "../../compose/inspire";
   import { WORLDS, type Piece } from "../../compose/piece";
   import { moveTo, worldOf } from "../../compose/worlds";
@@ -28,11 +28,9 @@
   let elsewhere: HTMLElement;
   let open = false;
 
+  $: wishes = wishesOf(piece);
   /** A theme drawn by hand is never touched: all the rest may grow by itself. */
   $: unfinished = wishes.some(({ gesture }) => gesture !== "theme");
-  $: wishes = GESTURES.flatMap((gesture) =>
-    piece.sections.flatMap((_, section) => remarksOn(gesture, piece, section).flatMap(({ id, ok }) => (ok ? [] : [{ gesture, section, id }])))
-  );
 </script>
 
 <header>

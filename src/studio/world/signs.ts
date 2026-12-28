@@ -10,10 +10,10 @@ import { words } from "../compose/words";
 import { courseIn, type Frame, type Shot } from "./camera";
 import { css, hex, hue, type Rgb } from "./color";
 import { trace, type Easel } from "./easel";
-import { calledTo, rhythmsOf, rungOf, type Grip } from "./hands";
+import { calls, rhythmsOf, type Grip } from "./hands";
 import { EMBER, flood, lift, sunSize, tallness } from "./landscape";
 import { placeAt, seen } from "./lens";
-import { rungsOf, type Flyer, type Score } from "./score";
+import { ladderOf, type Flyer, type Score } from "./score";
 
 const INK = hex("#fff6e6");
 const NIGHT = hex("#0b1230");
@@ -205,14 +205,13 @@ export class Signs {
     const summit = summitOf(scene, index);
     const { x, side } = this.footOf(summit.x, frame);
     const { top, bottom } = roomIn(frame.width, frame.height);
-    const current = rungOf(lit.mode, chord);
-    const called = calledTo(piece, passage, bar);
-    rungsOf(lit.mode).forEach((each, rung) => {
-      const here = rung === current;
-      const y = summit.y + (current - rung) * RUNG;
+    const { rungs, at } = ladderOf(lit.mode, chord);
+    rungs.forEach((each, rung) => {
+      const here = rung === at;
+      const y = summit.y + (at - rung) * RUNG;
       if (!here && (y < top || y > bottom)) return;
-      const strength = alpha * between(1.2 - Math.abs(rung - current) * 0.12, 0.25, 1);
-      if (called[rung] && !here) dot(easel, { x: x - side * 9, y }, 3, EMBER, strength);
+      const strength = alpha * between(1.2 - Math.abs(rung - at) * 0.12, 0.25, 1);
+      if (!here && calls(piece, passage, bar, each)) dot(easel, { x: x - side * 9, y }, 3, EMBER, strength);
       write(easel, chordName(lit, here ? chord : each, locale), { x, y }, { size: here ? 20 : 14, weight: here ? 700 : 500, color: here ? EMBER : INK, align: side > 0 ? "left" : "right", alpha: strength });
     });
   }

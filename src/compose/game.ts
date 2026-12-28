@@ -11,7 +11,7 @@ import type { PartId } from "./voices";
 /** The same music with every part always there, for a game to choose what is heard. What would only repeat is left out. */
 export function layered(piece: Piece): Piece {
   const level = layersOf(piece).length;
-  const same = (a: Block, b?: Block) => a.section === b?.section && a.mode === b.mode;
+  const same = (a: Block, b?: Block) => a.section === b?.section && (a.mode ?? piece.mode) === (b.mode ?? piece.mode);
   const order = piece.tide.filter((block, index, all) => !same(block, all[index - 1]));
   // The last passage leads back to the first.
   if (order.length > 1 && same(order[0], order[order.length - 1])) order.pop();

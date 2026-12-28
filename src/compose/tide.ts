@@ -23,8 +23,7 @@ export function during(piece: Piece, passage: number): Piece {
 export function bringBack(piece: Piece, passage: number, changed: Piece): Piece {
   const { mode: own } = piece.tide[passage];
   if (!own) return changed;
-  const whole = { ...changed, mode: piece.mode };
-  return changed.mode === own ? whole : setPassage({ ...whole, sections: piece.sections }, passage, { mode: changed.mode });
+  return setPassage({ ...changed, mode: piece.mode }, passage, { mode: changed.mode });
 }
 
 /** Lets a part in or leaves it out. The passages go on covering the parts they covered. */

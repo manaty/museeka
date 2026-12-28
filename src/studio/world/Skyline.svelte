@@ -6,9 +6,8 @@
   import { between, smooth } from "../compose/drawing";
   import { words } from "../compose/words";
   import { blend, css } from "./color";
-  import { rungOf } from "./hands";
   import { lightIn, tallness } from "./landscape";
-  import { rungsOf } from "./score";
+  import { ladderOf } from "./score";
 
   /** The whole land in small: one button for each passage, with its light, its hills and its water. */
   export let piece: Piece;
@@ -32,10 +31,9 @@
     // Hills stand out against the sky: dark ones by day, and by night those the sun reddens.
     const hill = css(blend(light.sun, [0.04, 0.07, 0.19], between((light.day - 0.12) * 6, 0, 1)), 0.75);
     const { chords } = piece.sections[section];
-    const last = rungsOf(mode).length - 1;
     const summits = chords.flatMap((chord, bar) => [
       { x: bar * 10, y: 25 },
-      { x: bar * 10 + 5, y: 27 - tallness(rungOf(mode, chord) / last) * 20 }
+      { x: bar * 10 + 5, y: 27 - tallness(ladderOf(mode, chord).height) * 20 }
     ]);
     const wide = chords.length * 10;
     return { light, hill, wide, water: 28 - (level / Math.max(1, layers)) * 17, hills: `${smooth([...summits, { x: wide, y: 25 }])}V30H0Z` };

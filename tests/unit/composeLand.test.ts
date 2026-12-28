@@ -1,21 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GESTURES, type Gesture } from "../../src/compose/advice";
 import { passages, perform } from "../../src/compose/perform";
-import { cellSize, editSection, layBare, layersOf, readPiece, WORLDS, writeNotes, type Piece } from "../../src/compose/piece";
+import { grooveIn, GROOVES } from "../../src/compose/inspire";
+import { islandsOf } from "../../src/compose/journeys";
+import { FIVE } from "../../src/compose/notation";
+import { cellSize, COUNTER_ROLES, editSection, layBare, layersOf, readPiece, WORLDS, writeNotes, type Piece } from "../../src/compose/piece";
 import { barOf } from "../../src/compose/rhythm";
 import { SCENES, startPiece } from "../../src/compose/scenes";
-import { chordTones, MODES } from "../../src/compose/theory";
+import { chordName, chordTones, mod, MODES, natural, type Chord } from "../../src/compose/theory";
 import { trace, type ThemeNote } from "../../src/compose/theme";
 import { during } from "../../src/compose/tide";
 import { PARTS } from "../../src/compose/voices";
+import { moveTo } from "../../src/compose/worlds";
 import { passageAt, presenceIn, programmeIn, sameMoment, sample } from "../../src/studio/compose/listening";
+import { pullOf } from "../../src/studio/compose/telling";
+import { words } from "../../src/studio/compose/words";
 import { aim, courseIn, glide, seatOf, type Look } from "../../src/studio/world/camera";
 import { handlesIn } from "../../src/studio/world/handles";
-import { calledTo, echoOf, move, rhythmsOf, rungOf, shine, sourceOf } from "../../src/studio/world/hands";
+import { calls, echoOf, move, nudge, rhythmsOf, sameMusic, shine, sourceOf, type Hold, type Nudge } from "../../src/studio/world/hands";
 import { Landscape, lift } from "../../src/studio/world/landscape";
 import { closing, placeAt, reach, seen, type Lens } from "../../src/studio/world/lens";
 import { Pace } from "../../src/studio/world/pace";
-import { rungsOf, scoreOf } from "../../src/studio/world/score";
+import { ladderOf, scoreOf } from "../../src/studio/world/score";
 import { Signs } from "../../src/studio/world/signs";
 
 const pieces = SCENES.map((id) => startPiece(id, id));
@@ -65,8 +71,8 @@ describe("The camera", () => {
           for (const mode of MODES) {
             const { lens, sun, wheel } = aim(score, { mode, tempo: piece.tempo }, lookAt(piece, gesture, 0), frame);
             const name = `${piece.name} ${page} ${gesture} ${mode}`;
-            for (const number of [...Object.values(lens), wheel.x, wheel.y, wheel.radius]) expect(number, name).toEqual(expect.any(Number));
-            expect(Object.values(lens).every(Number.isFinite) && lens.scale > 0 && lens.rise > 0, name).toBe(true);
+            for (const number of [...Object.values(lens), wheel.x, wheel.y, wheel.radius]) expect(Number.isFinite(number), name).toBe(true);
+            expect(lens.scale > 0 && lens.rise > 0, name).toBe(true);
             expect(sun.x > 0 && sun.x < frame.width && sun.y > 0 && sun.y < frame.height, `sun ${name}`).toBe(true);
             if (gesture === null) expect(wheel.x + wheel.radius < frame.width && wheel.y + wheel.radius < frame.height + 12, `wheel ${name}`).toBe(true);
           }
@@ -75,12 +81,44 @@ describe("The camera", () => {
     }
   });
 
-  it("gives each light and each speed its own seat", () => {
-    const course = courseIn(PAGES.computer, false);
-    const heights = MODES.map((mode) => seatOf(course, mode, 80).y);
-    expect([...heights].sort((a, b) => a - b)).toEqual(heights);
-    expect(new Set(heights).size).toBe(MODES.length);
-    expect(seatOf(course, "major", 140).x).toBeGreaterThan(seatOf(course, "major", 60).x);
+  it("gives each light and each speed its own seat, far enough from the next for a hand", () => {
+    for (const [page, frame] of Object.entries({ ...PAGES, low: { width: 1000, height: 264 }, narrow: { width: 667, height: 290 } })) {
+      for (const near of [false, true]) {
+        const course = courseIn(frame, near);
+        const seats = MODES.map((mode) => seatOf(course, mode, 80).y);
+        const gaps = seats.slice(1).map((y, index) => y - seats[index]);
+        expect(Math.min(...gaps), `${page} ${near}`).toBeGreaterThanOrEqual(14);
+        expect(seats[0] > 60 && seats[5] < frame.height, `${page} ${near}`).toBe(true);
+        expect(seatOf(course, "major", 140).x - seatOf(course, "major", 60).x, `${page} ${near}`).toBeGreaterThan(80);
+      }
+    }
+  });
+
+  it("follows the sun closer when a hand comes closer", () => {
+    for (const frame of Object.values(PAGES)) {
+      const seat = (gesture: Gesture | null) => aim(scoreOf(village), { mode: "minor", tempo: 60 }, lookAt(village, gesture, 0), frame).sun;
+      expect(seat(null)).toEqual(seatOf(courseIn(frame, false), "minor", 60));
+      expect(seat("light")).toEqual(seatOf(courseIn(frame, true), "minor", 60));
+      expect(seat("light")).not.toEqual(seat(null));
+    }
+  });
+
+  it("comes back whole from a window reduced to nothing", () => {
+    const score = scoreOf(village);
+    const at = (gesture: Gesture | null, frame: { width: number; height: number }) => aim(score, village, lookAt(village, gesture, 0), frame);
+    for (const gesture of LOOKS) {
+      for (const frame of [{ width: 1000, height: 140 }, { width: 390, height: 60 }, { width: 120, height: 20 }, { width: 40, height: 300 }]) {
+        let shot = at(gesture, PAGES.computer);
+        for (const page of [frame, frame, PAGES.computer]) {
+          for (let image = 0; image < 60; image++) shot = glide(shot, at(gesture, page), 0.2, score.total);
+          const { lens, wheel, sun } = shot;
+          const name = `${gesture} ${frame.width}×${frame.height}`;
+          expect([...Object.values(lens), wheel.radius, wheel.x, wheel.y, sun.x, sun.y].every(Number.isFinite), name).toBe(true);
+          expect(lens.scale > 0 && lens.rise > 0 && wheel.radius > 0, name).toBe(true);
+        }
+        expect(shot.lens.rise).toBeCloseTo(at(gesture, PAGES.computer).lens.rise, 1);
+      }
+    }
   });
 
   it("shows a whole theme where it is written, with room for a finger between two notes", () => {
@@ -122,13 +160,59 @@ describe("What a piece puts in its land", () => {
     }
   });
 
+  const HOME = { degree: 0 };
+
   it("puts home at the foot of the ladder, and each chord on its own rung", () => {
     for (const mode of MODES) {
-      const rungs = rungsOf(mode);
-      expect(rungs[0].degree, mode).toBe(0);
-      rungs.forEach((chord, rung) => expect(rungOf(mode, chord), mode).toBe(rung));
+      const { rungs, at, height } = ladderOf(mode, HOME);
+      expect([rungs[0].degree, at, height], mode).toEqual([0, 0, 0]);
+      expect(rungs).toHaveLength(islandsOf(mode).length);
+      rungs.forEach((chord, rung) => expect(ladderOf(mode, { ...chord, color: "seventh" }), mode).toEqual({ rungs, at: rung, height: rung / (rungs.length - 1) }));
     }
     expect(scoreOf(village).hills.filter(({ chord }) => chord.degree === 0).every(({ tension }) => tension === 0)).toBe(true);
+  });
+
+  it("finds a place among the others for a chord its light does not know", () => {
+    const stranger: Chord = { degree: 2, borrowed: { root: 3, major: true } };
+    const { rungs } = ladderOf("major", HOME);
+    const odd = ladderOf("major", stranger);
+    expect(odd.rungs[odd.at]).toEqual(stranger);
+    expect(odd.rungs.filter((_, rung) => rung !== odd.at)).toEqual(rungs);
+    expect([ladderOf("major", odd.rungs[odd.at - 1]).height < odd.height, odd.height < ladderOf("major", odd.rungs[odd.at + 1]).height]).toEqual([true, true]);
+    // The chord that leads home from a minor light belongs to the major one.
+    expect(ladderOf("major", FIVE)).toEqual(ladderOf("major", { degree: 4 }));
+  });
+
+  it("colours each hill with the root of its chord, under the light of its passage", () => {
+    for (const piece of pieces) {
+      for (const { root, passage, bar, section } of scoreOf(piece).hills) {
+        const [bass] = chordTones(piece.tide[passage].mode ?? piece.mode, piece.sections[section].chords[bar]);
+        expect(root, `${piece.name} ${passage} ${bar}`).toBe(mod(piece.tonic + bass, 12));
+      }
+    }
+  });
+
+  it("flies the second line where it is heard: above the melody when it sounds above, below when it sounds below", () => {
+    const mean = (list: number[]) => list.reduce((sum, each) => sum + each, 0) / list.length;
+    const everyone = (piece: Piece): Piece => ({ ...piece, parts: piece.parts.map((part) => ({ ...part, on: true })), tide: piece.tide.map((passage) => ({ ...passage, level: PARTS.length })) });
+    for (const start of pieces) {
+      for (const world of WORLDS) {
+        for (const counter of COUNTER_ROLES) {
+          const piece = { ...everyone(moveTo(start, world)), counter };
+          const pitches = (id: string) => perform(piece).sounds.filter(({ part }) => part === id).map(({ midi }) => midi);
+          const score = scoreOf(piece);
+          const above = ((mean(pitches("counter")) - mean(pitches("melody"))) * 7) / 12;
+          const heard = mean(score.melody.map(({ step }) => step)) + above;
+          const steps = score.counter.map(({ step }) => step);
+          const name = `${piece.name} ${world} ${counter}: heard at ${heard}, drawn at ${mean(steps)}`;
+          expect(steps.every((step) => step >= -7.01 && step <= 14.01), name).toBe(true);
+          // Too far to be seen where it is heard, it comes as near as the picture lets it.
+          const edge = Math.min(...steps) < -6.99 || Math.max(...steps) > 13.99;
+          if (edge) expect(Math.sign(mean(steps) - heard + above), name).toBe(Math.sign(above));
+          else expect(Math.abs(mean(steps) - heard), name).toBeLessThan(0.6);
+        }
+      }
+    }
   });
 
   it("knows where each bird is written, even backwards or upside down", () => {
@@ -150,14 +234,53 @@ describe("A hand on the land", () => {
 
   it("raises a hill rung by rung, up to the last, and brings it back as it was", () => {
     const hold = { kind: "hill", passage: 0, bar: 1 } as const;
-    const rungs = rungsOf(village.mode);
-    const from = rungOf(village.mode, chordsOf(village, 0)[1]);
+    const { rungs, at } = ladderOf(village.mode, chordsOf(village, 0)[1]);
     for (let by = -20; by <= 20; by++) {
       const moved = move(village, hold, by);
-      expect(rungOf(village.mode, chordsOf(moved, 0)[1])).toBe(Math.max(0, Math.min(rungs.length - 1, from + by)));
+      expect(ladderOf(village.mode, chordsOf(moved, 0)[1]).at).toBe(Math.max(0, Math.min(rungs.length - 1, at + by)));
       expect(chordsOf(moved, 0).filter((_, bar) => bar !== 1)).toEqual(chordsOf(village, 0).filter((_, bar) => bar !== 1));
     }
-    expect(move(village, hold, 0)).toEqual(village);
+    expect(move(village, hold, 0)).toBe(village);
+  });
+
+  /** All the holds of a passage, as the keyboard finds them. */
+  const holdsIn = (piece: Piece, gesture: Gesture | null, passage: number): Hold[] =>
+    handlesIn(piece, scoreOf(piece), gesture, passage, null).flatMap(({ grip }) => (grip.kind === "sun" ? [] : [grip]));
+  const step = (way: Nudge, ...notches: number[]) => notches.reduce(nudge, way);
+
+  it("gives back with an arrow what the other has just changed, in every passage and under every light", () => {
+    for (const piece of pieces) {
+      piece.tide.forEach((_, passage) => {
+        for (const gesture of [null, "theme", "stars"] as const) {
+          for (const hold of holdsIn(piece, gesture, passage)) {
+            const still: Nudge = { hold, from: piece, by: 0, piece };
+            const name = `${piece.name} ${passage} ${JSON.stringify(hold)}`;
+            for (const [there, back] of [[1, -1], [-1, 1]]) {
+              const once = step(still, there);
+              if (once === still) continue; // the end of its course
+              expect(sameMusic(step(once, back).piece, piece), name).toBe(true);
+              const twice = step(once, there);
+              if (twice !== once) expect(sameMusic(step(twice, back, back).piece, piece), name).toBe(true);
+            }
+          }
+        }
+      });
+    }
+  });
+
+  it("leaves a chord from elsewhere as it is, for the passages that hear it so", () => {
+    // In its last passage, under a major light, this chord is at home. In the others it comes from another key.
+    const memory = startPiece("memory", "");
+    const hold = { kind: "hill", passage: 3, bar: 3 } as const;
+    expect(memory.tide[3].mode).toBe("major");
+    expect(memory.sections[0].chords[3]).toEqual(FIVE);
+    expect(natural("major", FIVE)).toEqual({ degree: 4 });
+    expect(move(memory, hold, 0)).toBe(memory);
+    const names = (piece: Piece) => scoreOf(piece).hills.map(({ chord, passage }) => chordName(during(piece, passage), chord, "en"));
+    expect(names(memory).slice(0, 4)).toEqual(["Am9", "Fmaj7", "Dm", "E"]);
+    const still: Nudge = { hold, from: memory, by: 0, piece: memory };
+    expect(names(step(still, -1).piece)).not.toEqual(names(memory));
+    expect(names(step(still, -1, 1).piece)).toEqual(names(memory));
   });
 
   it("leads a bird the way it goes, never the other way", () => {
@@ -214,6 +337,17 @@ describe("A hand on the land", () => {
     }
   });
 
+  it("finds the rhythm of a person again, one arrow back or all the way round", () => {
+    const wheelOf = (piece: Piece) => handlesIn(piece, scoreOf(piece), null, 0, null).find(({ id }) => id === "land-wheel")!;
+    const still: Nudge = { hold: { kind: "wheel", passage: 0 }, from: village, by: 0, piece: village };
+    expect(wheelOf(village)).toMatchObject({ value: 0, low: 0, high: GROOVES.length });
+    const turns = GROOVES.map((_, index) => step(still, ...Array<number>(index + 1).fill(1)).piece);
+    expect(turns.map((piece) => wheelOf(piece).value)).toEqual([1, 2, 3, 4, 5]);
+    expect(turns.map(({ wheel }) => wheel)).toEqual(GROOVES.map((id) => grooveIn(village.meter, id)));
+    expect(sameMusic(step(still, 1, -1).piece, village)).toBe(true);
+    expect(sameMusic(step(still, ...Array<number>(GROOVES.length + 1).fill(1)).piece, village)).toBe(true);
+  });
+
   it("gives a passage its own light when it has one, and every passage the same speed", () => {
     const apart = ocean.tide.findIndex(({ mode }) => mode);
     const shone = shine(ocean, apart, "lydian", 96);
@@ -224,11 +358,26 @@ describe("A hand on the land", () => {
     expect([whole.mode, whole.tide[apart].mode, whole.tempo]).toEqual(["minor", ocean.tide[apart].mode, 60]);
   });
 
+  it("changes no chord with the light: what a passage of its own plays stays, and the sun can come back", () => {
+    for (const piece of pieces) {
+      piece.tide.forEach((block, passage) => {
+        for (const mode of MODES) {
+          const shone = shine(piece, passage, mode, piece.tempo);
+          expect(shone.sections, `${piece.name} ${passage} ${mode}`).toEqual(piece.sections);
+          expect(sameMusic(shine(shone, passage, block.mode ?? piece.mode, piece.tempo), piece), `${piece.name} ${passage} ${mode}`).toBe(true);
+          piece.tide.forEach((other, index) => {
+            if (index !== passage && other.mode) expect(during(shone, index).mode).toBe(other.mode);
+          });
+        }
+      });
+    }
+  });
+
   it("shows where the chord before wants to go: home, from the edge of the world", () => {
     const piece = editSection({ ...village, mode: "major" }, 0, ({ chords }) => ({ chords: chords.map((_, bar) => ({ degree: bar === 0 ? 4 : 0 })) }));
-    const called = calledTo(piece, 0, 1);
-    expect(called[rungOf("major", { degree: 0 })]).toBe(true);
-    expect(called.filter(Boolean).length).toBeLessThan(called.length);
+    const called = islandsOf("major").filter(({ chord }) => calls(piece, 0, 1, chord));
+    expect(calls(piece, 0, 1, { degree: 0 })).toBe(true);
+    expect(called.length).toBeLessThan(islandsOf("major").length);
   });
 });
 
@@ -248,6 +397,23 @@ describe("The handles of a land", () => {
         expect(value >= low && value <= high, `${name} ${id}: ${low} ${value} ${high}`).toBe(true);
         expect(Number.isFinite(step) && Number.isFinite(height), `${name} ${id}`).toBe(true);
       }
+    }
+  });
+
+  it("tell the pull of each chord as the sea chart does", () => {
+    for (const piece of pieces) {
+      piece.tide.forEach((_, passage) => {
+        const lit = during(piece, passage);
+        const chart = new Map(islandsOf(lit.mode).map(({ chord, far, tension }) => [chordName(lit, chord, "fr"), far ? words.journey.far : pullOf(tension)]));
+        const hills = handlesIn(piece, scoreOf(piece), null, passage, null).filter(({ grip }) => grip.kind === "hill");
+        const { chords } = piece.sections[piece.tide[passage].section];
+        expect(hills).toHaveLength(chords.length);
+        hills.forEach(({ text }, bar) => {
+          const { color: _, ...plain } = chords[bar];
+          const told = [...chart.values(), words.journey.far].filter((pull) => text.endsWith(pull));
+          expect(told, `${piece.name} ${passage} ${bar} ${text}`).toContain(chart.get(chordName(lit, plain, "fr")) ?? words.journey.far);
+        });
+      });
     }
   });
 
@@ -458,6 +624,7 @@ describe("The painters of the seven worlds", () => {
     for (const mode of MODES) expect(paint({ ...village, mode }, world, null, PAGES.computer, 21.4).sheet.strokes).toBeGreaterThan(200);
     for (const gesture of LOOKS) for (const now of [null, 60.2]) paint(ocean, world, gesture, now ? PAGES.phone : PAGES.lying, now);
     paint(startPiece("blank", ""), world, null, PAGES.computer, null);
+    for (const gesture of [null, "light", "tide", "loop"] as const) paint(ocean, world, gesture, { width: 1000, height: 120 }, 60.2);
   });
 
   it("turn a little planet in one piece, and paint again only what sounds", () => {
@@ -477,7 +644,7 @@ describe("The painters of the seven worlds", () => {
       const [first, second] = [turn(village, 20), turn(village, 20.5)];
       expect(second, world).toBeLessThan(first / 4);
       // A change is seen at once, and so is the other side of the hills.
-      expect(turn(move(village, { kind: "hill", passage: 0, bar: 1 }, 2), 21), world).toBeGreaterThan(first / 2);
+      expect(turn(move(village, { kind: "hill", passage: 0, bar: 1 }, -2), 21), world).toBeGreaterThan(first / 2);
       expect(turn(village, 60), world).toBeGreaterThan(first / 2);
     }
   });

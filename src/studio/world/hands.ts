@@ -2,14 +2,14 @@ import { grooveIn, GROOVES, type GrooveId } from "../../compose/inspire";
 import { currentTo } from "../../compose/journeys";
 import { melodyOf, mirrorOf } from "../../compose/melody";
 import { passages } from "../../compose/perform";
-import { cellSize, editSection, layersOf, setMode, writeNotes, type Piece, type Wheel } from "../../compose/piece";
+import { cellSize, editSection, layersOf, writeNotes, type Piece, type Wheel } from "../../compose/piece";
 import { barOf } from "../../compose/rhythm";
-import { mod, sameChord, type Chord, type Mode } from "../../compose/theory";
+import { mod, type Chord, type Mode } from "../../compose/theory";
 import { within, type ThemeNote } from "../../compose/theme";
 import { bringBack, during, setPassage } from "../../compose/tide";
 import type { PartId } from "../../compose/voices";
 import { between } from "../compose/drawing";
-import { rungsOf, type Flyer } from "./score";
+import { ladderOf, type Flyer } from "./score";
 
 /** Something of the land a hand can take, and move by notches. */
 export type Hold =
@@ -27,9 +27,14 @@ export type Grip = Hold | { kind: "sun"; passage: number };
 export function move(piece: Piece, hold: Hold, by: number): Piece {
   switch (hold.kind) {
     case "hill": {
-      const { passage, bar } = hold;
-      const chord = piece.sections[piece.tide[passage].section].chords[bar];
-      return raiseHill(piece, passage, bar, rungOf(during(piece, passage).mode, chord) + by);
+      const { section, mode = piece.mode } = piece.tide[hold.passage];
+      const chord = piece.sections[section].chords[hold.bar];
+      const { rungs, at } = ladderOf(mode, chord);
+      const rung = between(at + by, 0, rungs.length - 1);
+      if (rung === at) return piece;
+      // Its colour stays, if it had one.
+      const next = { ...rungs[rung], ...(chord.color && { color: chord.color }) };
+      return editSection(piece, section, ({ chords }) => ({ chords: chords.map((each, bar) => (bar === hold.bar ? next : each)) }));
     }
     case "bird":
       return leadBird(piece, hold.bird, by);
@@ -48,6 +53,24 @@ export function move(piece: Piece, hold: Hold, by: number): Piece {
       return { ...piece, wheel: list[mod(at + by, list.length)].wheel };
     }
   }
+}
+
+/** Whether two versions of a piece are the same music, whenever they were written. */
+export const sameMusic = (a: Piece, b: Piece): boolean => JSON.stringify({ ...a, updatedAt: 0 }) === JSON.stringify({ ...b, updatedAt: 0 });
+
+/** What the arrows have done to a hold: the piece as they found it, how many notches it has moved since, and what that has made of it. */
+export type Nudge = { hold: Hold; from: Piece; by: number; piece: Piece };
+
+/**
+ * One notch further, always from the piece as the arrows found it: going back gives back what was there.
+ * A bird may need more than one to reach the next note that suits its chord. At the end of a course, nothing moves.
+ */
+export function nudge(way: Nudge, by: number): Nudge {
+  for (let notches = 1; notches <= 3; notches++) {
+    const next = move(way.from, way.hold, way.by + by * notches);
+    if (!sameMusic(next, way.piece)) return { ...way, by: way.by + by * notches, piece: next };
+  }
+  return way;
 }
 
 /** What to listen to around what a hand holds: some steps of a passage, and the parts it concerns. */
@@ -84,14 +107,7 @@ export function echoOf(piece: Piece, grip: Grip): Echo {
 
 /** Puts the sun somewhere else in the sky of a passage. */
 export const shine = (piece: Piece, passage: number, mode: Mode, tempo: number): Piece =>
-  bringBack(piece, passage, { ...setMode(during(piece, passage), mode), tempo });
-
-/** The place of a chord among those of its light, or of the one that stands the nearest to it. */
-export function rungOf(mode: Mode, chord: Chord): number {
-  const rungs = rungsOf(mode);
-  const same = rungs.findIndex((each) => sameChord(each, chord));
-  return same < 0 ? rungs.findIndex(({ degree }) => degree === chord.degree) : same;
-}
+  bringBack(piece, passage, { ...piece, mode, tempo });
 
 /** How far from its aim a bird may be written, for its chord to bring it as near as it can. */
 const AROUND = [0, 1, -1, 2, -2, 3, -3];
@@ -120,22 +136,11 @@ function leadBird(piece: Piece, bird: Flyer, by: number): Piece {
 const shiftGroup = (piece: Piece, section: number, cell: number, by: number): Piece =>
   editSection(piece, section, ({ path }) => ({ path: path.map((each, index) => (index === cell ? { ...each, shift: between(each.shift + by, -7, 7) } : each)) }));
 
-/** Puts another chord under a hill. Its colour stays, if it had one. */
-function raiseHill(piece: Piece, passage: number, bar: number, rung: number): Piece {
-  const { section, mode = piece.mode } = piece.tide[passage];
-  const rungs = rungsOf(mode);
-  const next = rungs[between(rung, 0, rungs.length - 1)];
-  return editSection(piece, section, ({ chords }) => ({
-    chords: chords.map((chord, index) => (index !== bar || sameChord(chord, next) ? chord : { ...next, ...(chord.color && { color: chord.color }) }))
-  }));
-}
-
-/** Which rungs the chord before a hill is drawn to. */
-export function calledTo(piece: Piece, passage: number, bar: number): boolean[] {
+/** Whether the hill before one is drawn to a chord. */
+export function calls(piece: Piece, passage: number, bar: number, chord: Chord): boolean {
   const { section, mode = piece.mode } = piece.tide[passage];
   const { chords } = piece.sections[section];
-  const before = chords[mod(bar - 1, chords.length)];
-  return rungsOf(mode).map((chord) => currentTo(mode, before, chord) >= 0.6);
+  return currentTo(mode, chords[mod(bar - 1, chords.length)], chord) >= 0.6;
 }
 
 const shifted = (notes: ThemeNote[], index: number, by: number) => notes.map((note, at) => (at === index ? { ...note, step: within(note.step + by) } : note));
