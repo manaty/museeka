@@ -1,7 +1,7 @@
 import { mix } from "../../compose/drawing";
 import { blend, css, type Rgb } from "../color";
 import { body, HALF, halo, stand, trace, type Easel } from "../easel";
-import { seen } from "../lens";
+import { leanAt, seen } from "../lens";
 import { lit } from "../lights";
 import type { Mound, Spark } from "./skin";
 
@@ -147,6 +147,7 @@ export function glowUnder(easel: Easel, { step, length, color, glow, awake }: Sp
   const middle = seen(lens, step + length / 2, height);
   ctx.save();
   ctx.translate(middle.x, middle.y);
+  ctx.rotate(leanAt(lens, step + length / 2));
   ctx.scale(Math.max(1, (length * lens.scale) / (unit * 14)), 1);
   halo(easel, { x: 0, y: 0 }, unit * (9 + glow * 5), color, awake * (0.4 + glow * 0.6));
   ctx.restore();

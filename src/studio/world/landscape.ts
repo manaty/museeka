@@ -177,8 +177,11 @@ export class Landscape {
   draw(piece: Piece, score: Score, { world, shot, passage, heard, spin, rolling, place: resting }: View, now: number | null, clock: number, seconds: number) {
     const { width, height } = this;
     const skin = SKINS[world];
-    const ctx = skin.dot ? this.sheet(skin.dot) : this.ctx;
     const { lens, sun, swell } = shot;
+    const round = between(lens.curve * width * 0.35, 0, 1);
+    // A little planet needs finer dots.
+    const dot = skin.dot && (round > 0.5 ? skin.dot / 2 : skin.dot);
+    const ctx = dot ? this.sheet(dot) : this.ctx;
     const { bar, total, hills } = score;
     [this.score, this.shot] = [score, shot];
     this.follow(skin, world, score, passage, seconds);
@@ -200,8 +203,7 @@ export class Landscape {
     const half = reach(lens, width);
     const light = lightBetween(this.lights);
     const easel: Easel = {
-      ctx, width, height, lens, light: skin.air?.(light) ?? light, sun, bar, land, tide,
-      round: between(lens.curve * width * 0.35, 0, 1), hair: skin.dot ?? 1,
+      ctx, width, height, lens, light: skin.air?.(light) ?? light, sun, bar, land, tide, round, hair: dot ?? 1,
       time: clock, unit: lens.rise / 100, from: lens.step - half, to: lens.step + half
     };
     // Whoever writes on the picture does it with fine letters, whatever its dots.
@@ -280,7 +282,7 @@ export class Landscape {
       ctx.fillStyle = "#fff";
       for (const { x, y, size, pace } of stars) {
         ctx.globalAlpha = light.stars * (0.55 + 0.45 * Math.sin(time * pace + x * 90));
-        ctx.fillRect(x * width, y * Math.min(height, horizon) * mix(0.85, 1, round), Math.max(hair, size * 1.4), Math.max(hair, size * 1.4));
+        ctx.fillRect(snap(x * width, hair), snap(y * Math.min(height, horizon) * mix(0.85, 1, round), hair), Math.max(hair, size * 1.4), Math.max(hair, size * 1.4));
       }
       ctx.globalAlpha = 1;
     }
@@ -384,10 +386,10 @@ export class Landscape {
       easel.ctx.restore();
     };
     around(skin.carrier);
-    if (skin.dot) {
+    if (easel.ctx !== this.ctx) {
       const sheet = easel.ctx.canvas;
       this.ctx.imageSmoothingEnabled = false;
-      this.ctx.drawImage(sheet, 0, 0, sheet.width * skin.dot, sheet.height * skin.dot);
+      this.ctx.drawImage(sheet, 0, 0, sheet.width * easel.hair, sheet.height * easel.hair);
       easel = { ...easel, ctx: this.ctx };
     }
     if (hidden) return;

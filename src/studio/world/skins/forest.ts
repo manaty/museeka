@@ -385,11 +385,15 @@ export const forest: Skin = {
 
   /** Grass grows as high as its axles. */
   wake({ ctx, light, time }) {
-    const [near, far] = [css(lit(blend(MOSS, PINE, 0.45), light, 0.75)), css(lit(PINE, light, 0.6))];
+    const [near, far] = [lit(blend(MOSS, PINE, 0.45), light, 0.75), lit(PINE, light, 0.6)];
     for (const [row, color] of [far, near].entries()) {
-      ctx.fillStyle = color;
+      // Its foot melts into the clearing.
+      const foot = ctx.createLinearGradient(0, 0.95, 0, 1.6);
+      foot.addColorStop(0, css(color));
+      foot.addColorStop(1, css(color, 0));
+      ctx.fillStyle = foot;
       ctx.beginPath();
-      ctx.moveTo(-3.4, 2);
+      ctx.moveTo(-3, 1.6);
       for (let blade = 0; blade <= 60; blade++) {
         const x = -3.2 + blade * 0.11 + row * 0.05;
         const tall = (0.34 + 0.3 * dice(blade + row * 70)) * Math.min(1, (3.3 - Math.abs(x)) * 1.4) * (row ? 0.75 : 1);
@@ -397,7 +401,7 @@ export const forest: Skin = {
         ctx.lineTo(x + Math.sin(time * 1.2 + x * 2) * 0.03 + (dice(blade) - 0.5) * 0.16, 0.98 + row * 0.08 - tall);
         ctx.lineTo(x + 0.05, 0.98 + row * 0.08);
       }
-      ctx.lineTo(3.6, 2);
+      ctx.lineTo(3.2, 1.6);
       ctx.fill();
     }
   }
