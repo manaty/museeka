@@ -85,7 +85,9 @@
     turned: number;
   };
   let drag: Drag | null = null;
+  /** What a mouse is over, and where it is. */
   let hovered: Grip | null = null;
+  let mouse: Point | null = null;
   /** How far the wheel is from where it rolls by itself, in turns. */
   let spin = 0;
   /** What the arrows have done to a handle, as long as nothing else changes the piece. */
@@ -164,7 +166,7 @@
   function paint(landscape: Landscape, seconds: number) {
     if (led && !drag && before > led.until) led = null;
     const eye = led?.step ?? sounding ?? place;
-    if (!drag && !focused) here = near ? passage : passageAt(piece, mod(eye, score.total));
+    if (!drag && watched === null) here = near ? passage : passageAt(piece, mod(eye, score.total));
     const page = { width, height };
     // Whoever wants less motion sees the land turn like pages, two bars at a time.
     const step = still ? (Math.floor(eye / score.bar / 2) + 0.5) * 2 * score.bar : eye;
@@ -178,8 +180,13 @@
     rolling = mix(rolling, gesture === "wheel" ? 0 : 1, still ? 1 : settle(seconds, 0.18));
 
     landscape.draw(drawn, score, { world, shot, passage: here, heard, spin, rolling, place }, sounding, clock, seconds);
+    const hand = drag?.start ?? null;
+    const under = hand ?? (hovered && !active ? mouse : null);
     signs.draw(
-      { easel: landscape.easel!, frame: page, piece, score, shot, gesture, passage: gesture === null ? here : passage, chosen, cell, grip: pointed, held: held || focused !== null, hand: drag?.start ?? null },
+      {
+        easel: landscape.easel!, frame: page, piece, score, shot, gesture, passage: gesture === null ? here : passage, chosen, cell,
+        grip: pointed, held: held || focused !== null, hand, near: under ? placeAt(shot.lens, under).step : shot.lens.step
+      },
       still ? 1 : settle(seconds, 0.12)
     );
     for (const { id, grip, step, height } of handles) {
@@ -189,7 +196,7 @@
         grip.kind === "sun" ? shot.sun
         : grip.kind === "wheel" ? shot.wheel
         : grip.kind === "hill" ? summitOf({ shot, score, piece }, score.hills.findIndex((hill) => hill.passage === grip.passage && hill.bar === grip.bar))
-        : seen(shot.lens, beside(shot, step, score.total), height);
+        : seen(shot.lens, beside(shot.lens.step, step, score.total), height);
       node.style.transform = `translate(${between(x, 0, page.width)}px, ${between(y, 0, page.height)}px)`;
     }
   }
@@ -252,7 +259,7 @@
   function stroke(drag: Drag, from: Point, to: Point) {
     const placeOf = (point: Point): Place => {
       const { step, height } = placeAt(drag.shot.lens, point);
-      return { at: step - beside(drag.shot, first, score.total), step: (height - lift(0)) / (lift(1) - lift(0)) };
+      return { at: step - beside(drag.shot.lens.step, first, score.total), step: (height - lift(0)) / (lift(1) - lift(0)) };
     };
     const { theme, path } = piece.sections[section];
     const drawn = trace((cell === null ? null : path[cell].own) ?? theme, placeOf(from), placeOf(to));
@@ -282,6 +289,7 @@
 
   function press(event: PointerEvent) {
     if (!mayDraw(event, drag) || !shot) return;
+    if (focused) nodes[focused]?.blur(); // a hand takes over from the keyboard
     const start = pointerIn(event, stage);
     stage.setPointerCapture(event.pointerId);
     drag = { finger: event.pointerId, grip: gripAt(start), kind: "touch", from: piece, shot, start, last: start, reached: 0, turned: 0 };
@@ -297,7 +305,8 @@
     const point = pointerIn(event, stage);
     if (!drag) {
       keyed = false;
-      return void (hovered = event.pointerType === "mouse" ? gripAt(point) : null);
+      mouse = event.pointerType === "mouse" ? point : null;
+      return void (hovered = mouse && gripAt(mouse));
     }
     if (drag.finger !== event.pointerId) return;
     const { grip, start, last } = drag;
@@ -320,17 +329,18 @@
     if (drag?.finger !== event.pointerId) return;
     const done = drag;
     drag = null;
-    if (done.kind === "touch" && event.type === "pointerup") tap(done);
+    if (done.kind === "touch" && event.type === "pointerup") void tap(done);
     else if (done.kind === "pan" && near) turnPage(done);
     if (led) led.until = before + PATIENCE;
   }
 
   /** What is touched comes closer, and is heard. */
-  function tap({ grip, start }: Drag) {
+  async function tap({ grip, start }: Drag) {
     const step = mod(placeAt(shot!.lens, start).step, score.total);
     if (gesture === "loop" && !grip) return seek(step);
     if (gesture === "tide" && grip?.kind === "water") {
       closer(grip);
+      await tick(); // the eye has turned to the whole passage: it goes where the music does
       return seek(step);
     }
     if (grip) hear(piece, echoOf(piece, grip));
@@ -472,7 +482,7 @@
   on:pointermove={pull}
   on:pointerup={release}
   on:pointercancel={release}
-  on:pointerleave={() => (hovered = null)}
+  on:pointerleave={() => (hovered = mouse = null)}
   on:wheel|nonpassive={scroll}
   data-testid="land"
 >

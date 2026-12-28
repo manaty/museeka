@@ -69,7 +69,7 @@
   let opened = piece.id;
   let shown = gesture;
   let grounded = land;
-  /** Where and when a hand last came down, and whether the page has turned under it since. */
+  /** Where and when a hand last came down, and whether the page has turned under it since, or a list has opened or closed. */
   let last = { x: 0, y: 0, time: -Infinity };
   let turned = false;
   /** Whether that was the second half of a double click, not meant for what had just appeared under it. */
@@ -125,6 +125,8 @@
   /** From the seven drawings to one land, or back, one goes on with the same passage. */
   function cross() {
     grounded = land;
+    turned = true;
+    held = keyed = false;
     if (shown === "tide") passage = chosen;
     else if (isWhole(shown)) passage = passageAt(piece, place);
     else if (piece.tide[passage].section !== section) passage = Math.max(0, firstOf(piece, section));
@@ -230,8 +232,9 @@
 
   function seek(step: number) {
     ground?.rejoin();
-    if (player.wanted) player.seek(step);
-    else void play(step);
+    if (player.wanted) return player.seek(step);
+    place = step;
+    void play(step);
   }
 
   /** Tries how the game will use the music. */
@@ -317,7 +320,14 @@
     echo = turned && time - last.time < 500 && Math.hypot(x - last.x, y - last.y) < 30;
     last = { x, y, time };
     turned = false;
-    if (echo || isNew(event)) event.stopPropagation();
+    if (!echo && !isNew(event) && !event.defaultPrevented) return;
+    event.stopPropagation();
+    event.preventDefault(); // a slider or a list would answer all the same
+  }
+
+  /** A finger is heard once more after it has left, as a mouse that clicks: by then the page may have turned under it. */
+  function onLift(event: TouchEvent) {
+    if ((turned || echo) && event.cancelable) event.preventDefault();
   }
 
   function onClick(event: MouseEvent) {
@@ -332,6 +342,7 @@
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target?.closest("input:not([type=range], [type=radio], [type=checkbox]), select")) return;
     const key = event.key.toLowerCase();
+    if (key === "enter" && event.repeat && target?.closest("button")) return event.preventDefault(); // held down, a key presses once
     const listens = () => root.querySelector(".ear") !== null; // the page is listening to someone
     if ((event.ctrlKey || event.metaKey) && (key === "z" || key === "y")) {
       event.preventDefault();
@@ -347,7 +358,7 @@
 <svelte:window on:keydown={onKeydown} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="kit maker composer" class:locked class:land class:closer={land && gesture} bind:this={root} on:pointerdown|capture={onPress} on:click|capture={onClick} data-gesture={gesture} data-testid="composer">
+<div class="kit maker composer" class:locked class:land class:closer={land && gesture} bind:this={root} on:pointerdown|capture={onPress} on:touchend|capture={onLift} on:click|capture={onClick} on:toggle|capture={() => (turned = true)} data-gesture={gesture} data-testid="composer">
   {#if land}<Land bind:this={ground} {piece} {gesture} {passage} bind:chosen {cell} {now} bind:place {intensity} {edit} {taste} {seek} {approach} bind:held bind:keyed />{/if}
   {#if gesture}
     <Tool {gesture} piece={lit} {section} {at} edit={editLit} {taste} {seek} {cell} onCell={writeCell} {intensity} onIntensity={setIntensity} {cue} onCue={playCue} {quiet} {bare} {locked} landed={land} bind:chosen>

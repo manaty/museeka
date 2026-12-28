@@ -39,6 +39,8 @@ export type Scene = {
   held: boolean;
   /** Where the hand came down, if there is one. */
   hand: Point | null;
+  /** The step under what points at the grip, or else the one the eye is on: around a short loop, the same thing may be seen twice. */
+  near: number;
 };
 
 /** `within` is the width of the page a centered text must not leave. */
@@ -94,14 +96,14 @@ function line({ ctx }: Easel, from: Point, to: Point, width: number, color: stri
   ctx.restore();
 }
 
-/** The same place on the lap the eye is on. */
-export const beside = ({ lens }: Shot, step: number, total: number) => step + Math.round((lens.step - step) / total) * total;
+/** The same place on the lap nearest to another: the one the eye is on, or the one under a hand. */
+export const beside = (near: number, step: number, total: number) => step + Math.round((near - step) / total) * total;
 
 /** Where the top of a hill is seen, or the water that covers it. */
-export function summitOf({ shot, score, piece }: Pick<Scene, "shot" | "score" | "piece">, index: number): Point {
+export function summitOf({ shot, score, piece }: Pick<Scene, "shot" | "score" | "piece">, index: number, near = shot.lens.step): Point {
   const { at, tension, passage } = score.hills[index];
   const top = Math.max(tallness(tension), flood(piece.tide[passage].level, shot.swell));
-  return seen(shot.lens, beside(shot, at + score.bar / 2, score.total), top);
+  return seen(shot.lens, beside(near, at + score.bar / 2, score.total), top);
 }
 
 const hillOf = ({ score }: Scene, passage: number, bar: number) => score.starts[passage] / score.bar + bar;
@@ -109,8 +111,8 @@ const hillOf = ({ score }: Scene, passage: number, bar: number) => score.starts[
 /** What is written over a land while someone works on it. */
 export class Signs {
   private readonly strengths = new Map<string, number>();
-  /** The hill whose ladder shows, and goes on showing while it fades. */
-  private climbed = -1;
+  /** The hill whose ladder shows, and goes on showing while it fades, and a step near it. */
+  private climbed = { index: -1, near: 0 };
   /** How much of a change is done at this image. */
   private share = 1;
 
@@ -155,34 +157,37 @@ export class Signs {
 
   /** The chords over their hills, and beside the chosen one all those it may stand for. */
   private chords(scene: Scene) {
-    const { easel, frame, piece, score, gesture, passage, chosen, grip, held } = scene;
-    const near = gesture === "journey";
-    const naming = this.shade("chords", near);
+    const { easel, frame, piece, score, shot, gesture, passage, chosen, grip, held } = scene;
+    const closer = gesture === "journey";
+    const naming = this.shade("chords", closer);
     const pointed = grip?.kind === "hill" ? hillOf(scene, grip.passage, grip.bar) : -1;
-    const picked = pointed >= 0 && (held || near) ? pointed : near ? hillOf(scene, passage, chosen) : -1;
-    if (picked >= 0) this.climbed = picked;
-    const summit = score.hills[this.climbed] ? summitOf(scene, this.climbed).x : -1;
-    const climbing = this.shade("ladder", picked >= 0 && summit > 0 && summit < frame.width);
+    if (pointed >= 0 && (held || closer)) this.climbed = { index: pointed, near: scene.near };
+    else if (closer) this.climbed = { index: hillOf(scene, passage, chosen), near: shot.lens.step };
+    const { index: climbed, near } = this.climbed;
+    const picked = closer || (pointed >= 0 && held);
+    const summit = score.hills[climbed] ? summitOf(scene, climbed, near).x : -1;
+    const climbing = this.shade("ladder", picked && summit > 0 && summit < frame.width);
     const foot = this.footOf(summit, frame);
     if (naming) {
       const lit = during(piece, passage);
       score.hills.forEach((hill, index) => {
-        if (hill.passage !== passage || (index === this.climbed && climbing > 0.5)) return;
+        if (hill.passage !== passage) return;
         const { x, y } = summitOf(scene, index);
+        if (x === summit && climbing > 0.5) return;
         // A name gives way to the ladder that would cover it.
         const covered = Math.abs(x - foot.x - foot.side * 24) < 46 ? climbing : 0;
         write(easel, chordName(lit, hill.chord, locale), { x, y: y - 16 }, { size: 16, weight: 650, alpha: naming * (1 - covered) });
       });
     }
-    if (pointed >= 0) this.crest(scene, pointed, held ? 0.95 : 0.6);
-    else if (climbing) this.crest(scene, this.climbed, climbing * 0.95);
-    if (climbing) this.ladder(scene, this.climbed, climbing);
+    if (pointed >= 0) this.crest(scene, pointed, scene.near, held ? 0.95 : 0.6);
+    else if (climbing) this.crest(scene, climbed, near, climbing * 0.95);
+    if (climbing) this.ladder(scene, climbed, near, climbing);
   }
 
   /** The top of a hill, underlined. */
-  private crest({ easel, shot, score }: Scene, index: number, alpha: number) {
+  private crest({ easel, score }: Scene, index: number, near: number, alpha: number) {
     const { ctx, bar, land, tide } = easel;
-    const start = beside(shot, score.hills[index].at, score.total);
+    const start = beside(near, score.hills[index].at + bar / 2, score.total) - bar / 2;
     ctx.strokeStyle = css(EMBER, alpha);
     ctx.lineWidth = 2.5;
     ctx.lineJoin = "round";
@@ -198,11 +203,11 @@ export class Signs {
   }
 
   /** From the most restful chord to the one that wants the most to move on. Those the hill before is drawn to have a spark. */
-  private ladder(scene: Scene, index: number, alpha: number) {
+  private ladder(scene: Scene, index: number, near: number, alpha: number) {
     const { easel, piece, score, frame } = scene;
     const { passage, bar, chord } = score.hills[index];
     const lit = during(piece, passage);
-    const summit = summitOf(scene, index);
+    const summit = summitOf(scene, index, near);
     const { x, side } = this.footOf(summit.x, frame);
     const { top, bottom } = roomIn(frame.width, frame.height);
     const { rungs, at } = ladderOf(lit.mode, chord);
@@ -229,7 +234,7 @@ export class Signs {
     for (let bar = 0; bar < size / score.bar; bar++) {
       const chord = section.chords[first / score.bar + bar];
       const scale = scaleUnder(lit.mode, chord);
-      const from = beside(shot, score.starts[passage] + first, score.total) + bar * score.bar;
+      const from = beside(shot.lens.step, score.starts[passage] + first, score.total) + bar * score.bar;
       for (let step = LOWEST; step <= HIGHEST; step++) {
         const home = mod(step, STEPS) === 0;
         const holds = inChord(lit.mode, chord, step);
@@ -245,13 +250,13 @@ export class Signs {
   }
 
   /** The note a hand holds, or the last one written. */
-  private note({ easel, piece, score, shot, gesture, passage, chosen, cell, grip, held }: Scene) {
+  private note({ easel, piece, score, shot, gesture, passage, chosen, cell, grip, held, near }: Scene) {
     const written = (index: number, apart: number | null) => (bird: Flyer) => bird.passage === passage && bird.cell === (apart ?? 0) && bird.note === index;
     const same = ({ passage, cell, note }: Flyer) => (bird: Flyer) => bird.passage === passage && bird.cell === cell && bird.note === note;
     const wanted = grip?.kind === "bird" ? same(grip.bird) : grip?.kind === "note" ? written(grip.index, grip.apart) : gesture === "theme" ? written(chosen, cell) : null;
     const bird = wanted && score.melody.find(wanted);
     if (!bird) return;
-    const { x, y } = seen(shot.lens, beside(shot, bird.at, score.total), lift(bird.step));
+    const { x, y } = seen(shot.lens, beside(grip?.kind === "bird" ? near : shot.lens.step, bird.at, score.total), lift(bird.step));
     const radius = between(easel.unit * 6, 15, 30);
     ring(easel, { x, y }, radius, css(EMBER, 0.95));
     if (held || gesture === "theme") write(easel, stepName(during(piece, bird.passage), bird.step, locale), { x, y: y - radius - 14 }, { size: 18, weight: 700, color: EMBER });
@@ -265,7 +270,7 @@ export class Signs {
     const size = cellSize(piece, section);
     section.path.forEach((each, index) => {
       const steps = score.melody.filter((bird) => bird.passage === passage && bird.cell === index).map(({ step }) => step);
-      const middle = beside(shot, score.starts[passage] + (index + 0.5) * size, score.total);
+      const middle = beside(shot.lens.step, score.starts[passage] + (index + 0.5) * size, score.total);
       const { x, y } = seen(shot.lens, middle, lift(Math.min(3, ...steps)));
       if (x < 0 || x > frame.width) return;
       const here = index === chosen;
@@ -275,19 +280,20 @@ export class Signs {
   }
 
   /** Poles that measure the water, with one mark for each part it can wake. */
-  private poles({ easel, frame, piece, score, shot, gesture, chosen, grip, held, hand }: Scene) {
-    const near = gesture === "tide";
-    const alpha = this.shade("poles", near || (held && grip?.kind === "water"));
+  private poles({ easel, frame, piece, score, shot, gesture, chosen, grip, held, hand, near }: Scene) {
+    const closer = gesture === "tide";
+    const alpha = this.shade("poles", closer || (held && grip?.kind === "water"));
     if (!alpha) return;
-    const active = grip?.kind === "water" ? grip.passage : near ? chosen : -1;
+    const active = grip?.kind === "water" ? grip.passage : closer ? chosen : -1;
     const layers = layersOf(piece);
     const size = frame.width < 600 ? 12 : 14;
     const room = roomIn(frame.width, frame.height);
     piece.tide.forEach(({ level, section }, passage) => {
       const here = passage === active;
-      if (!near && !here) return;
-      const start = beside(shot, score.starts[passage], score.total);
-      const end = start + score.starts[passage + 1] - score.starts[passage];
+      if (!closer && !here) return;
+      const half = (score.starts[passage + 1] - score.starts[passage]) / 2;
+      const middle = beside(here && grip?.kind === "water" ? near : shot.lens.step, score.starts[passage] + half, score.total);
+      const [start, end] = [middle - half, middle + half];
       // The one that changes stands beside the hand.
       const wanted = here && hand ? placeAt(shot.lens, { x: hand.x + (hand.x > frame.width - 170 ? -130 : 40), y: hand.y }).step : easel.from + 60 / shot.lens.scale;
       const step = Math.min(Math.max(wanted, start + score.bar * 0.3), end - score.bar * 0.3);
@@ -296,18 +302,17 @@ export class Signs {
       const strength = alpha * (here ? 1 : 0.75);
       // Names need more room than the marks of a low tide, and stay clear of the player.
       const gap = Math.max((bottom.y - top.y) / layers.length, size + 4);
-      const half = (gap * layers.length) / 2;
-      const middle = between((bottom.y + top.y) / 2, room.top + half, room.bottom - half);
+      const foot = between((bottom.y + top.y + gap * layers.length) / 2, room.top + gap * layers.length, room.bottom);
       line(easel, bottom, top, 9, css(NIGHT, strength * 0.5));
       layers.forEach(({ id }, index) => {
         const under = index < level;
         const [low, high] = [at(index), at(index + 1)];
         line(easel, { x: low.x, y: low.y - 3 }, { x: high.x, y: high.y + 3 }, 4, css(under ? EMBER : INK, strength * (under ? 1 : 0.5)));
         if (!here) return;
-        write(easel, words.tide.parts[id], { x: low.x + 12, y: middle + half - (index + 0.5) * gap }, { size, align: "left", weight: under ? 650 : 500, alpha: strength * (under ? 1 : 0.6) });
+        write(easel, words.tide.parts[id], { x: low.x + 12, y: foot - (index + 0.5) * gap }, { size, align: "left", weight: under ? 650 : 500, alpha: strength * (under ? 1 : 0.6) });
       });
-      if (!near) return;
-      const { x, y } = seen(shot.lens, (start + end) / 2, lift(12));
+      if (!closer) return;
+      const { x, y } = seen(shot.lens, middle, lift(12));
       write(easel, "ABC"[section], { x, y: Math.max(y, room.top + 12) }, { size: 20, weight: 650, color: here ? EMBER : INK, alpha: alpha * 0.9 });
     });
   }

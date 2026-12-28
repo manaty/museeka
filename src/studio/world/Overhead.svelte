@@ -29,18 +29,21 @@
 
   let elsewhere: HTMLElement;
   let open = false;
-  /** A press beside the open list only closes it. */
-  const onPress = (event: PointerEvent) => open && !elsewhere.contains(event.target as Node) && event.stopPropagation();
+  /** A press on the land beside the open list only closes it: the workshop leaves alone what is already taken. */
+  const onPress = (event: PointerEvent) => open && (event.target as Element).closest(".ground") && event.preventDefault();
 
   $: wishes = wishesOf(piece).filter(({ passage }) => passage >= 0);
   /** A theme drawn by hand is never touched: all the rest may grow by itself. */
   $: unfinished = wishes.some(({ gesture }) => gesture !== "theme");
 
   /** One button completes the piece, then takes it away: a double click only does the first. */
-  function goFurther({ detail }: MouseEvent) {
-    if (unfinished) edit(grow(piece, Math.random));
-    else if (detail < 2) approach("loop");
+  function goFurther({ timeStamp }: MouseEvent) {
+    if (unfinished) {
+      edit(grow(piece, Math.random));
+      grownAt = timeStamp;
+    } else if (timeStamp - grownAt > 500) approach("loop");
   }
+  let grownAt = -Infinity;
 
   /** A piece that bears the name of its world takes that of the next one. */
   function settleIn(world: WorldId) {

@@ -18,7 +18,7 @@ import { words } from "../../src/studio/compose/words";
 import { aim, courseIn, glide, seatOf, type Look } from "../../src/studio/world/camera";
 import { HALF } from "../../src/studio/world/easel";
 import { handlesIn } from "../../src/studio/world/handles";
-import { calls, echoOf, move, nudge, rhythmsOf, sameMusic, shine, sourceOf, type Hold, type Nudge } from "../../src/studio/world/hands";
+import { calls, echoOf, move, nudge, rhythmsOf, sameMusic, shine, sourceOf, type Grip, type Hold, type Nudge } from "../../src/studio/world/hands";
 import { Landscape, lift } from "../../src/studio/world/landscape";
 import { closing, placeAt, reach, seen, type Lens } from "../../src/studio/world/lens";
 import { Pace } from "../../src/studio/world/pace";
@@ -626,7 +626,7 @@ describe("The painters of the seven worlds", () => {
       landscape.draw(piece, score, { world, shot, passage, heard: presenceIn(piece, gesture, passage), spin: 0.2, rolling: 1, place: 3 }, now, 7 + image * 1.7, 0.3);
       const grips = handlesIn(piece, score, gesture === "wheel" ? null : gesture, passage, null);
       const { grip } = grips[(image * 5) % grips.length];
-      signs.draw({ easel: landscape.easel!, frame, piece, score, shot, gesture, passage, chosen: 0, cell: null, grip, held: image > 0, hand: image > 1 ? { x: 80, y: 90 } : null }, 1);
+      signs.draw({ easel: landscape.easel!, frame, piece, score, shot, gesture, passage, chosen: 0, cell: null, grip, held: image > 0, hand: image > 1 ? { x: 80, y: 90 } : null, near: shot.lens.step }, 1);
     }
     return { landscape, sheet: sheets.get(canvas)!, score, shot };
   }
@@ -696,6 +696,54 @@ describe("The painters of the seven worlds", () => {
         expect(Math.min(...gaps), `${piece.name} ${frame.width}`).toBeGreaterThanOrEqual(12);
       }
     }
+  });
+
+  it("write beside the hand, even where a short loop shows the same hill twice", () => {
+    const blank = startPiece("blank", "");
+    const frame = { width: 1900, height: 1000 };
+    const score = scoreOf(blank);
+    for (const at of [0, 0.3, 0.6, 0.9]) {
+      const canvas = document.createElement("canvas");
+      const landscape = new Landscape(canvas);
+      landscape.resize(frame.width, frame.height, 1);
+      const shot = aim(score, blank, lookAt(blank, null, 0, at * score.total), frame);
+      landscape.draw(blank, score, { world: "ocean", shot, passage: 0, heard: presenceIn(blank, null, 0), spin: 0, rolling: 1, place: 0 }, null, 3, 1);
+      const [from, to] = [0, frame.width].map((x) => placeAt(shot.lens, { x, y: 0 }).step);
+      expect(to - from).toBeGreaterThan(score.total);
+      const { written } = sheets.get(canvas)!;
+      for (let x = 60; x < frame.width; x += 120) {
+        const near = placeAt(shot.lens, { x, y: 0 }).step;
+        const bar = Math.floor(near / score.bar);
+        for (const grip of [{ kind: "hill", passage: 0, bar: mod(bar, score.hills.length) }, { kind: "water", passage: 0 }] as const) {
+          written.length = 0;
+          new Signs().draw({ easel: landscape.easel!, frame, piece: blank, score, shot, gesture: null, passage: 0, chosen: 0, cell: null, grip, held: true, hand: { x, y: 500 }, near }, 1);
+          const summit = seen(shot.lens, (bar + 0.5) * score.bar, 0).x;
+          if (grip.kind === "water" || (summit > 0 && summit < frame.width)) expect(written.length, `${grip.kind} at ${x}`).toBeGreaterThan(3);
+          for (const each of written) expect(Math.abs(each.x - x), `${grip.kind} ${each.text} at ${x}`).toBeLessThan(shot.lens.scale * score.bar);
+        }
+      }
+    }
+  });
+
+  it("leave the pole of the chosen passage in the middle while a mouse goes to the sun", () => {
+    const blank = { ...startPiece("blank", ""), tempo: 160 }; // the sun is far in the east
+    const frame = { width: 1900, height: 1000 };
+    const score = scoreOf(blank);
+    const canvas = document.createElement("canvas");
+    const landscape = new Landscape(canvas);
+    landscape.resize(frame.width, frame.height, 1);
+    const shot = aim(score, blank, lookAt(blank, "tide", 0), frame);
+    landscape.draw(blank, score, { world: "ocean", shot, passage: 0, heard: presenceIn(blank, "tide", 0), spin: 0, rolling: 1, place: 0 }, null, 3, 1);
+    const { written } = sheets.get(canvas)!;
+    const poleWith = (grip: Grip | null, near: number) => {
+      written.length = 0;
+      new Signs().draw({ easel: landscape.easel!, frame, piece: blank, score, shot, gesture: "tide", passage: 0, chosen: 0, cell: null, grip, held: false, hand: null, near }, 1);
+      return written.map(({ x }) => x);
+    };
+    const [middle, east] = [shot.lens.step, placeAt(shot.lens, shot.sun).step];
+    expect(east - middle).toBeGreaterThan(score.total);
+    expect(poleWith({ kind: "sun", passage: 0 }, east)).toEqual(poleWith(null, middle));
+    expect(poleWith({ kind: "water", passage: 0 }, east)).not.toEqual(poleWith(null, middle));
   });
 
   it("know what a finger points at", () => {
