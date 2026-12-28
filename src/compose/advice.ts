@@ -5,6 +5,7 @@ import { DRUM_RINGS, layersOf, RINGS, type Piece } from "./piece";
 import { barOf } from "./rhythm";
 import { sameChord, type Chord } from "./theory";
 import { hopsOf } from "./theme";
+import { during } from "./tide";
 
 /** The seven gestures that make a piece, in order. */
 export const GESTURES = ["light", "journey", "theme", "stars", "wheel", "tide", "loop"] as const;
@@ -80,10 +81,14 @@ const READINGS: Record<Gesture, (piece: Piece, section: number) => Record<string
     return {
       length: secondsOf(piece) >= 25,
       layers: layersOf(piece).length >= 4,
-      seam: returns(piece, sections[tide[tide.length - 1].section].chords.at(-1)!)
+      seam: returns(during(piece, tide.length - 1), sections[tide[tide.length - 1].section].chords.at(-1)!)
     };
   }
 };
 
 export const remarksOn = (gesture: Gesture, piece: Piece, section: number): Remark[] =>
   Object.entries(READINGS[gesture](piece, section)).map(([id, ok]) => ({ id, ok }));
+
+/** The gestures that still leave the ear wanting something, in one section or another. */
+export const wishesOf = (piece: Piece): Gesture[] =>
+  GESTURES.filter((gesture) => piece.sections.some((_, section) => remarksOn(gesture, piece, section).some(({ ok }) => !ok)));

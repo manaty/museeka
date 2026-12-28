@@ -1,12 +1,13 @@
 import { pick, type Random } from "../generation/random";
-import type { Gesture } from "./advice";
+import { remarksOn, type Gesture } from "./advice";
 import { currentTo, islandsOf, tensionOf } from "./journeys";
 import { turned } from "./melody";
 import { readWheel } from "./notation";
-import { cellSize, editSection, layersOf, setMode, type Block, type Cell, type Piece, type Ring, type RingId, type Section, type Wheel } from "./piece";
+import { cellSize, editSection, fit, layersOf, setMode, type Block, type Cell, type Piece, type Ring, type RingId, type Section, type Wheel } from "./piece";
 import { barOf, RHYTHMS, spread, weightOf, type Meter } from "./rhythm";
 import { inChord, MODES, type Chord, type Mode } from "./theory";
 import { dance, within, type ThemeNote } from "./theme";
+import { LONGEST, repeatPassage, togglePart } from "./tide";
 
 /** Tries a few ideas and keeps the best. */
 function best<T>(count: number, idea: () => T, grade: (idea: T) => number): T {
@@ -273,3 +274,51 @@ const IDEAS: Partial<Record<Gesture, (piece: Piece, section: number, random: Ran
 export const canSurprise = (gesture: Gesture) => gesture in IDEAS;
 export const surprise = (gesture: Gesture, piece: Piece, section: number, random: Random): Piece =>
   IDEAS[gesture]?.(piece, section, random) ?? piece;
+
+/** Lets the light change while the second section sounds: only one note does, and the way home stays open. */
+function shade(piece: Piece): Piece {
+  const at = MODES.indexOf(piece.mode);
+  const mode = MODES[at < 3 ? at + 1 : at - 1];
+  const last = piece.sections[1].chords.at(-1)!;
+  if (currentTo(mode, last, piece.sections[0].chords[0]) < 0.6) return piece;
+  return { ...piece, tide: piece.tide.map((block) => (block.section === 1 ? { ...block, mode } : block)) };
+}
+
+/** Tries ideas until the ear has nothing left to ask of a gesture, or keeps the one that leaves it wanting the least. */
+function please(gesture: Gesture, piece: Piece, section: number, idea: (piece: Piece) => Piece): Piece {
+  const wants = (tried: Piece) => remarksOn(gesture, tried, section).filter(({ ok }) => !ok).length;
+  let kept = piece;
+  let left = wants(piece);
+  for (let tries = 0; left > 0 && tries < 60; tries++) {
+    const tried = idea(piece);
+    const wanted = wants(tried);
+    if (wanted < left) [kept, left] = [tried, wanted];
+  }
+  return kept;
+}
+
+/** Grows all that a piece still lacks around its theme. What already pleases the ear stays, and so does the theme once it has a shape. */
+export function grow(piece: Piece, random: Random): Piece {
+  const dream = (gesture: Gesture, section: number) => (from: Piece) => surprise(gesture, from, section, random);
+  const flat = new Set(piece.sections[0].theme.map(({ step }) => step)).size < 2;
+  let grown = flat ? dream("theme", 0)(piece) : piece;
+  grown = please("journey", grown, 0, (from) => editSection(from, 0, (part) => ({ chords: follow(from, part) })));
+  grown = please("journey", grown, 0, dream("journey", 0));
+  grown = please("stars", grown, 0, dream("stars", 0));
+  grown = please("wheel", grown, 0, dream("wheel", 0));
+  for (const { id, on } of piece.parts) {
+    if (!on && layersOf(grown).length < 4) grown = togglePart(grown, id);
+  }
+  if (grown.sections.length < 2) {
+    grown = fit({ ...grown, sections: [...grown.sections, contrast(grown, grown.sections[0], random)] });
+    grown = please("theme", grown, 1, (from) => editSection(from, 1, () => contrast(from, from.sections[0], random)));
+  }
+  for (let section = 1; section < grown.sections.length; section++) {
+    grown = please("journey", grown, section, dream("journey", section));
+    grown = please("stars", grown, section, dream("stars", section));
+  }
+  grown = please("tide", grown, 0, (from) => shade({ ...from, tide: dreamTide(from, random) }));
+  const short = (tried: Piece) => remarksOn("loop", tried, 0).some(({ id, ok }) => id === "length" && !ok);
+  for (let passage = 0; short(grown) && grown.tide.length < LONGEST; passage += 2) grown = repeatPassage(grown, passage);
+  return grown;
+}

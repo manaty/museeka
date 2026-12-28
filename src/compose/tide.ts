@@ -13,6 +13,20 @@ export const repeatPassage = (piece: Piece, index: number): Piece =>
 export const removePassage = (piece: Piece, index: number): Piece =>
   piece.tide.length > 1 ? { ...piece, tide: piece.tide.filter((_, at) => at !== index) } : piece;
 
+/** A piece as it sounds during one of its passages, which may have a light of its own. */
+export function during(piece: Piece, passage: number): Piece {
+  const { mode } = piece.tide[passage];
+  return mode ? { ...piece, mode } : piece;
+}
+
+/** What was changed during a passage, back in the whole piece: a light of its own touches nothing else. */
+export function bringBack(piece: Piece, passage: number, changed: Piece): Piece {
+  const { mode: own } = piece.tide[passage];
+  if (!own) return changed;
+  const whole = { ...changed, mode: piece.mode };
+  return changed.mode === own ? whole : setPassage({ ...whole, sections: piece.sections }, passage, { mode: changed.mode });
+}
+
 /** Lets a part in or leaves it out. The passages go on covering the parts they covered. */
 export function togglePart(piece: Piece, id: PartId): Piece {
   const parts = piece.parts.map((part) => (part.id === id ? { ...part, on: !part.on } : part));

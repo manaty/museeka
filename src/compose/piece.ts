@@ -4,6 +4,10 @@ import { CHORD_COLORS, MODES, natural, type Chord, type Mode } from "./theory";
 import type { ThemeNote } from "./theme";
 import { PARTS, VOICE_IDS } from "./voices";
 
+/** Landscapes a piece can be played in. */
+export const WORLDS = ["ocean", "forest", "village", "peaks", "deep", "stars", "arcade"] as const;
+export type WorldId = (typeof WORLDS)[number];
+
 /** What turns in the wheel, from its heart to its rim. */
 export const RINGS = ["cascade", "chords", "bass", "low", "bright", "grain", "wood"] as const;
 export type RingId = (typeof RINGS)[number];
@@ -47,8 +51,14 @@ const section = z.object({
 });
 export type Section = z.infer<typeof section>;
 
-/** One passage of a section. The tide covers the first `level` parts. */
-const block = z.object({ section: count, level: z.int().min(1).max(PARTS.length) });
+const block = z.object({
+  section: count,
+  /** The tide covers this many parts, from the first. */
+  level: z.int().min(1).max(PARTS.length),
+  /** Its own light, when it is not that of the piece. */
+  mode: z.enum(MODES).optional()
+});
+/** One passage of a section. */
 export type Block = z.infer<typeof block>;
 
 export const COUNTER_ROLES = ["thread", "shadow", "echo"] as const;
@@ -83,6 +93,8 @@ const whole = z.object({
   counter: z.enum(COUNTER_ROLES),
   /** Draws the notes that last towards the chord they sound with. */
   magnet: z.boolean(),
+  /** A world this Studio does not know yet must not keep a piece from opening. */
+  world: z.enum(WORLDS).optional().catch(undefined),
   updatedAt: z.number()
 });
 /** What a file must hold to be a piece. No passage can lead to a section that does not exist. */
@@ -139,11 +151,10 @@ export const editSection = (piece: Piece, index: number, change: (section: Secti
   });
 
 /** Bathes a piece in another light. A chord that came from another key may find itself at home. */
-export const setMode = (piece: Piece, mode: Mode): Piece => ({
-  ...piece,
-  mode,
-  sections: piece.sections.map((each) => ({ ...each, chords: each.chords.map((step) => natural(mode, step)) }))
-});
+export function setMode(piece: Piece, mode: Mode): Piece {
+  if (mode === piece.mode) return piece;
+  return { ...piece, mode, sections: piece.sections.map((each) => ({ ...each, chords: each.chords.map((step) => natural(mode, step)) })) };
+}
 
 /** Where a step lands in another meter: two even beats of 4/4 become the long and the short of 6/8. */
 function landing(from: Meter, to: Meter, step: number): number | null {
