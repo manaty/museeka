@@ -3,7 +3,7 @@ import { blend, css, hex, type Rgb } from "../color";
 import { body, carved, HALF, halo, once, pour, stand, trace, type Easel } from "../easel";
 import { seen } from "../lens";
 import { lit } from "../lights";
-import { below, detail, details, dice, glowUnder, hop, horizonOf, ridges, shaded, slopeOf, smoke } from "./nature";
+import { below, detail, dice, glowUnder, hop, horizonOf, ridges, shaded, slopeOf, smoke } from "./nature";
 import type { Skin } from "./skin";
 
 const ROCK = hex("#8b8fa3");

@@ -168,7 +168,7 @@
 
     landscape.draw(drawn, score, { world, shot, passage: here, heard, spin, rolling, place }, sounding, clock, seconds);
     signs.draw(
-      { easel: landscape.easel!, frame: page, piece, score, shot, gesture, passage: gesture === null ? here : passage, chosen, cell, grip: pointed, held: held || focused !== null },
+      { easel: landscape.easel!, frame: page, piece, score, shot, gesture, passage: gesture === null ? here : passage, chosen, cell, grip: pointed, held: held || focused !== null, hand: drag?.start ?? null },
       still ? 1 : settle(seconds, 0.12)
     );
     for (const { id, grip, step, height } of handles) {

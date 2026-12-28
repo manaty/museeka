@@ -35,6 +35,8 @@ export type Skin = {
   dot?: number;
   /** What the light becomes in its air. */
   air?: (light: Light) => Light;
+  /** What hangs in its sky, farther than its sun. */
+  heavens?: (easel: Easel) => void;
   /** Its sun, when it is not a plain disc. `pulse` goes from 1 to 0 at each beat. */
   sun?: (easel: Easel, size: number, pulse: number) => void;
   relief: (random: Random) => Relief;

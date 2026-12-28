@@ -112,6 +112,52 @@
   text-wrap: balance;
 }
 
+/* The third door is a window on a land. */
+@media (min-width: 821px) {
+  .home .doors .wide {
+    grid-column: 1 / -1;
+  }
+
+  .home .doors .wide a {
+    position: relative;
+    grid-template-rows: auto auto;
+    align-content: end;
+    justify-items: start;
+    gap: 4px;
+    overflow: hidden;
+    min-height: 460px;
+    padding: 32px 40px;
+    color: var(--ink);
+    text-align: left;
+  }
+
+  .home .doors .wide .postcard {
+    position: absolute;
+    inset: 0;
+    aspect-ratio: auto;
+    border-radius: 0;
+  }
+
+  .home .doors .wide .postcard::after {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(100% 90% at 0 100%, rgba(11, 18, 48, 0.8), transparent 70%);
+    content: "";
+  }
+
+  .home .doors .wide :is(strong, span) {
+    position: relative;
+  }
+
+  .home .doors .wide strong {
+    font-size: 42px;
+  }
+
+  .home .doors .wide span {
+    max-width: 48ch;
+  }
+}
+
 .home .phrase > path {
   fill: none;
   stroke: rgba(255, 246, 230, 0.3);

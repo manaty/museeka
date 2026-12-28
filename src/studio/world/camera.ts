@@ -111,7 +111,7 @@ export function aim(score: Score, { mode, tempo }: Pick<Piece, "mode" | "tempo">
     wheel:
       gesture === "wheel"
         ? { ...middle, radius: rimIn(room) }
-        : { x: width - radius * (small ? 2.75 : 3.05), y: gesture ? height + radius * 3 : height - (small ? 84 + radius : radius * 1.12), radius },
+        : { x: width - radius * (small ? 2.75 : 3.05), y: gesture ? height + radius * 4 : height - (small ? 84 + radius : radius * 1.12), radius },
     swell: gesture === "tide" ? 0.11 : 0.05
   };
 }

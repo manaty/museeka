@@ -1,15 +1,16 @@
 import { blend, css } from "../color";
 import type { Easel } from "../easel";
+import { dice, passing } from "./nature";
 
 /** Clouds with a flat foot, that drift with the wind and stay behind when the land goes by. */
-export function clouds({ ctx, width, lens, light, time, unit, round }: Easel, count: number, low: number, high: number) {
+export function clouds(easel: Easel, count: number, low: number, high: number) {
+  const { ctx, width, light, time, unit, round } = easel;
   const pale = blend(light.low, [1, 1, 1], 0.45 * light.day);
   for (let index = 0; index < count; index++) {
-    const chance = (salt: number) => Math.abs(Math.sin((index + 1) * 12.9898 + salt * 78.233) * 43758.5453) % 1;
+    const chance = (salt: number) => dice(index + 1 + salt * 6.0226);
     const far = chance(1);
     const size = Math.max(unit, 1.4) * (16 + 26 * (1 - far));
-    const span = width + size * 8;
-    const x = ((((chance(2) * span - lens.step * lens.scale * (0.02 + 0.05 * (1 - far)) - time * (1.5 + 2.5 * (1 - far))) % span) + span) % span) - size * 4;
+    const x = passing(easel, chance(2) * (width + size * 8) - time * (1.5 + 2.5 * (1 - far)), 0.02 + 0.05 * (1 - far), size * 4);
     const y = low + (high - low) * chance(3);
     const air = ctx.createLinearGradient(0, y - size * 0.95, 0, y);
     air.addColorStop(0, css(pale, 0.62 - far * 0.3));

@@ -297,6 +297,7 @@ export class Landscape {
       }
       ctx.globalAlpha = 1;
     }
+    skin.heavens?.(easel);
     const size = sunSize({ width, height });
     if (skin.sun) return skin.sun(easel, size, pulse);
     halo({ ctx }, sun, size * (6 + pulse * 0.8), light.sun, 0.85);
@@ -386,7 +387,7 @@ export class Landscape {
   private wheel(easel: Easel, skin: Skin, piece: Piece, { bar }: Score, { x, y, radius }: Shot["wheel"], now: number | null, spin: number, rolling: number) {
     const { light, width, height, round } = easel;
     const roll: Roll = { turn: spin - (now ?? 0) / bar, now: now ?? 0 };
-    const hidden = rolling < 0.01 || y - radius * 3 > height || x - radius * 4 > width;
+    const hidden = rolling < 0.01 || y - radius * 3.8 > height || x - radius * 4 > width;
     const around = (paint: Skin["carrier"]) => {
       if (hidden || round >= 1) return;
       easel.ctx.save();

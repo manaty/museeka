@@ -15,13 +15,15 @@ function nearest(step: number, suits: (step: number) => boolean): number | null 
   return null;
 }
 
+/** Twice the height of the water a theme is mirrored in. */
+export const mirrorOf = (notes: ThemeNote[]) => Math.min(...notes.map(({ step }) => step)) + Math.max(...notes.map(({ step }) => step));
+
 /** The theme as one cell turns it over, before it meets the chords. */
 export function turned(section: Section, cell: Cell, size: number): ThemeNote[] {
   if (cell.rest) return [];
   let notes = cell.own ?? section.theme;
   if (cell.mirror && notes.length) {
-    const steps = notes.map(({ step }) => step);
-    const sum = Math.min(...steps) + Math.max(...steps);
+    const sum = mirrorOf(notes);
     notes = notes.map((note) => ({ ...note, step: sum - note.step }));
   }
   if (cell.backward) notes = notes.map((note) => ({ ...note, at: size - note.at - note.length })).reverse();

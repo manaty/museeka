@@ -3,7 +3,7 @@ import { blend, css, hex, oklch, type Rgb } from "../color";
 import { carved, HALF, halo, once, pour, stand, trace, type Easel } from "../easel";
 import { seen } from "../lens";
 import { lit } from "../lights";
-import { below, bump, detail, details, dice, edge, glowUnder, hop, shaded, slopeOf } from "./nature";
+import { below, bump, detail, details, dice, edge, glowUnder, hop, passing, shaded, slopeOf } from "./nature";
 import type { Skin } from "./skin";
 
 const ROCK = hex("#7d6bb0");
@@ -86,18 +86,17 @@ export const stars: Skin = {
     return carved((x) => (0.12 + bump(x, middle, width) + low * bump(x, left, 0.17) + lower * bump(x, right, 0.17)) * Math.min(1, Math.max(0, (0.8 - Math.abs(x)) * 7)));
   },
 
-  backdrop(easel) {
-    const { ctx, width, height, light, time, unit, round, lens } = easel;
-    const shift = lens.step * lens.scale;
+  heavens(easel) {
+    const { ctx, width, height, light, round } = easel;
     // Clouds where stars are born.
     for (const [x, y, size, tone] of [[0.18, 0.3, 0.42, 320], [0.5, 0.16, 0.34, 285], [0.82, 0.36, 0.44, 215], [0.36, 0.52, 0.3, 345]]) {
       const wide = Math.max(width, height) * size;
-      halo(easel, { x: ((x * width - shift * 0.015) % (width + wide) + width + wide) % (width + wide) - wide / 2, y: y * height }, wide, oklch(0.68, 0.17, tone), 0.3);
+      halo(easel, { x: passing(easel, x * width, 0.015, wide), y: y * height }, wide, oklch(0.68, 0.17, tone), 0.3);
     }
     // A planet and its ring, far away.
     const far = Math.min(width, height) * 0.085;
     ctx.save();
-    ctx.translate(width * 0.2 - ((shift * 0.02) % (width * 0.3)), height * 0.3);
+    ctx.translate(passing(easel, width * 0.72, 0.02, far * 2), height * 0.3);
     ctx.rotate(-0.34);
     const [face, ring] = [blend(light.middle, light.low, 0.55), css(blend(light.low, WHITE, 0.4), 0.75)];
     ctx.globalAlpha = 0.85 * (1 - round * 0.6);
@@ -117,6 +116,10 @@ export const stars: Skin = {
     ctx.ellipse(0, 0, far * 1.75, far * 0.42, 0, 0, Math.PI);
     ctx.stroke();
     ctx.restore();
+  },
+
+  backdrop(easel) {
+    const { ctx, width, height, light, time, unit, round, lens } = easel;
     // Now and then a star falls.
     const [turn, age] = [Math.floor(time / 6), (time % 6) / 0.9];
     if (age < 1) {
@@ -135,8 +138,7 @@ export const stars: Skin = {
     // Small islands behind the others.
     for (let islet = 0; islet < 7; islet++) {
       const near = dice(islet + 0.2);
-      const span = width + unit * 160;
-      const x = ((((dice(islet) * span - shift * (0.04 + 0.08 * near)) % span) + span) % span) - unit * 80;
+      const x = passing(easel, dice(islet) * width, 0.04 + 0.08 * near, unit * 80);
       const y = lens.y - lens.rise * (0.25 + 0.55 * dice(islet + 0.6)) + Math.sin(time * 0.5 + islet) * unit * 1.5;
       const size = unit * (9 + 11 * near);
       ctx.globalAlpha = (1 - round) * 0.9;

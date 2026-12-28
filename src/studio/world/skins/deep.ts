@@ -3,7 +3,7 @@ import { blend, css, hex, type Rgb } from "../color";
 import { body, carved, HALF, halo, once, pour, stand, trace, type Easel } from "../easel";
 import { seen } from "../lens";
 import { lit } from "../lights";
-import { beams, below, bump, detail, dice, edge, folds, glowUnder, hop, horizonOf, ridges, shaded, slopeOf } from "./nature";
+import { beams, below, bump, detail, dice, edge, folds, glowUnder, hop, horizonOf, passing, ridges, shaded, slopeOf } from "./nature";
 import type { Skin } from "./skin";
 
 const ROCK = hex("#4f7f8c");
@@ -201,13 +201,13 @@ export const deep: Skin = {
   },
 
   backdrop(easel) {
-    const { ctx, width, height, light, time, unit, round, lens } = easel;
+    const { ctx, width, height, light, time, unit, round } = easel;
     const horizon = horizonOf(easel);
     beams(easel, 0.3);
     if (round < 1) {
       // Something very large goes by, very slowly.
       const far = 46 * unit;
-      const x = ((((time * 5 - lens.step * lens.scale * 0.03) % (width + far * 5)) + width + far * 5) % (width + far * 5)) - far * 2.5;
+      const x = passing(easel, time * 5, 0.03, far * 2.5);
       ctx.save();
       ctx.globalAlpha = 0.34 * (1 - round);
       ctx.translate(x, horizon - unit * 62 + Math.sin(time * 0.3) * unit * 4);
@@ -239,7 +239,7 @@ export const deep: Skin = {
     // Bubbles, and what floats in the light.
     for (let bubble = 0; bubble < 34; bubble++) {
       const age = (time * (0.02 + 0.03 * dice(bubble + 0.3)) + dice(bubble)) % 1;
-      const x = ((((dice(bubble + 0.7) * width - lens.step * lens.scale * 0.12 + Math.sin(age * 20 + bubble) * 6) % width) + width) % width);
+      const x = passing(easel, dice(bubble + 0.7) * width, 0.12, 12) + Math.sin(age * 20 + bubble) * 6;
       const size = unit * (0.5 + 1.6 * dice(bubble + 0.1) ** 3);
       ctx.fillStyle = css(WHITE, 0.28 * Math.sin(age * Math.PI) * (0.5 + 0.5 * light.day));
       ctx.beginPath();

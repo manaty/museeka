@@ -4,7 +4,7 @@ Static 3D musical island for `museeka.com`. La musique émerge des rencontres en
 
 - Démo publique : `/`
 - Studio : `/studio/`
-- Composer une musique : `/studio/#/compose`, et l'apprendre : `/studio/#/learn`
+- Composer une musique : `/studio/#/compose` ou dans un paysage, `/studio/#/world`, et l'apprendre : `/studio/#/learn`
 - Melody Lab : `/studio/#/melody`
 - Corpus & goûts : `/studio/#/corpus`
 - Build : `npm run build`
@@ -41,6 +41,7 @@ Pendant un morceau, la lumière passe de l'heure dorée à la nuit. Chaque pierr
 
 - **Apprendre** (`/studio/#/learn`) : huit leçons courtes, à l'oreille.
 - **Composer** (`#/compose`) : sept gestes pour dessiner une musique et l'emporter dans un jeu. Voir plus bas.
+- **Mondes** (`#/world`) : les sept gestes réunis dans un seul paysage, où tout ce qu'on voit s'entend. Voir plus bas.
 - **Mon île** (`/studio/#/music`) : choisir des morceaux, faire pousser l'île, puis toucher une pierre pour l'écouter, la déplacer ou la transformer. L'île s'ouvre ensuite dans le lecteur public (`/?island=mine`).
 - **Le terrain** (`#/scene`) : sculpter l'île, choisir sa taille et ses couleurs.
 - **MIDI** (`#/midi`) : ajouter des morceaux, les écouter en entier ou mélodie par mélodie.
@@ -69,6 +70,24 @@ On peut commencer par n'importe lequel : chaque lieu proposé au départ est dé
 
 Une leçon fait comparer deux versions à l'oreille, puis donne l'outil lui-même. Elle est apprise quand le morceau le montre (`src/compose/lessons.ts`). Chacune allume une note, et les huit forment une phrase que l'on peut continuer dans le Composer.
 
+### Les Mondes
+
+Un Monde montre le morceau entier comme un paysage vivant. C'est le même morceau que dans le Composer : on passe de l'un à l'autre par le premier bouton de la barre.
+
+| Dans le paysage | Dans la musique |
+| --- | --- |
+| le soleil : sa hauteur, puis son trajet de gauche à droite | l'humeur, puis la vitesse |
+| une colline par mesure, plus haute quand l'accord est plus tendu | les accords |
+| ce qui vole : mouettes, papillons, cerfs-volants, comètes… | la mélodie et le contrechant |
+| ce qui pousse sur les collines, ce qui dort sous l'eau | la cascade, la basse |
+| l'eau, la brume ou l'aurore qui monte | les instruments, passage après passage |
+| la roue du bateau, de la roulotte ou du train | le rythme |
+
+- **Glisser change, toucher rapproche.** On tire une colline, un oiseau ou l'eau, et on l'entend aussitôt. Un toucher amène la caméra et les outils du geste.
+- **Faire pousser le reste** part de ce qui est dessiné et complète le morceau jusqu'à ce que rien ne manque à l'oreille. Ce qui plaît déjà ne bouge pas.
+- **La boucle** referme le paysage en petite planète : la fin y touche le début.
+- **Changer de monde** garde les notes et change les instruments et le décor : l'archipel, la forêt, le village, les sommets, les profondeurs, les îles du ciel et la ville néon.
+
 ### La musique d'un jeu
 
 Le dernier geste prépare une archive : le morceau en boucle sans couture, une piste par instrument, quatre signaux tirés du thème (trésor, victoire, défaite, alerte), les notes en MIDI, les crédits à recopier et un lecteur web sans dépendance :
@@ -96,6 +115,10 @@ Un morceau composé devient aussi une île, comme un fichier MIDI.
 - `ear/` : le rythme tapé et l'air fredonné. Le son du micro est analysé sur place et ne quitte pas la page.
 - `sound/` : les mêmes instruments pour l'écoute et pour l'export. `files/` : MIDI, WAV, zip et lecteur web.
 
+- `worlds.ts`, `tide.ts` : les instruments de chaque monde, la lumière et la marée de chaque passage.
+
 Les dessins sont dans `src/studio/compose/`, et les textes de chaque page dans son `words.ts`, en français et en anglais.
+
+Les paysages sont dans `src/studio/world/` : `score.ts` dit ce qu'un morceau y met, `lens.ts` courbe la terre, `camera.ts` choisit le cadre, `hands.ts` traduit un geste de la main en musique, `landscape.ts` peint. Un nouveau monde est un fichier de plus dans `skins/`, qui suit le modèle de `skin.ts`, et un groupe d'instruments dans `src/compose/worlds.ts`.
 
 La démo utilise du matériel musical traditionnel (domaine public) et des samples d'instruments. Voir `public/audio/ATTRIBUTION.md`.

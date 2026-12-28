@@ -8,13 +8,13 @@
   export let world: WorldId = worldOf(piece);
 
   let canvas: HTMLCanvasElement | undefined;
-  let width = 0;
+  let [width, height] = [0, 0];
 
-  $: if (canvas && width) paint(piece, world);
+  $: if (canvas && width && height) paint(piece, world, { width, height });
 
-  function paint(piece: Piece, world: WorldId) {
-    soon(() => canvas && paintPostcard(canvas, piece, world, width * Math.min(2, window.devicePixelRatio || 1)));
+  function paint(piece: Piece, world: WorldId, card: { width: number; height: number }) {
+    soon(() => canvas && paintPostcard(canvas, piece, world, card));
   }
 </script>
 
-<div class="postcard" bind:clientWidth={width}><canvas bind:this={canvas} aria-hidden="true"></canvas></div>
+<div class="postcard" bind:clientWidth={width} bind:clientHeight={height}><canvas bind:this={canvas} aria-hidden="true"></canvas></div>

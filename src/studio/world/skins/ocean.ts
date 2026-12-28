@@ -3,7 +3,7 @@ import { blend, css, hex, type Rgb } from "../color";
 import { body, carved, HALF, halo, once, pour, stand, trace, type Easel } from "../easel";
 import { lit } from "../lights";
 import { clouds } from "./air";
-import { below, bump, detail, details, edge, glitter, glowUnder, hop, horizonOf, ridges, shaded, slopeOf, smoke } from "./nature";
+import { below, bump, detail, details, edge, glitter, glowUnder, hop, horizonOf, passing, ridges, shaded, slopeOf, smoke } from "./nature";
 import type { Skin } from "./skin";
 
 const GRASS = hex("#7fae6b");
@@ -19,7 +19,7 @@ const farAway = (x: number, layer: number) => {
 };
 
 function backdrop(easel: Easel) {
-  const { ctx, width, height, lens, light, unit, round, time } = easel;
+  const { ctx, width, height, light, unit, round, time } = easel;
   const near = 1 - round;
   const horizon = horizonOf(easel);
   clouds(easel, 9, height * mix(0.16, 0.1, round), mix(horizon - unit * 30, height * 0.9, round));
@@ -35,8 +35,7 @@ function backdrop(easel: Easel) {
   // Sails that cross the open sea.
   ctx.fillStyle = css(blend(lit(WALL, light, 0.9), light.low, 0.35));
   for (const [index, pace] of [2.2, 1.4, 3].entries()) {
-    const span = width + unit * 40;
-    const x = ((((index * 0.37 + 0.12) * span + time * pace - lens.step * lens.scale * 0.14) % span) + span) % span - unit * 20;
+    const x = passing(easel, (index * 0.37 + 0.12) * width + time * pace, 0.14, unit * 20);
     const size = unit * (3.4 + index);
     ctx.beginPath();
     ctx.moveTo(x, horizon + size * 0.1);

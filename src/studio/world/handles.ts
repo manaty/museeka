@@ -25,6 +25,9 @@ export type Handle = {
   height: number;
 };
 
+/** Where birds may be heard: a group can shift the theme by an octave, and a chord bring a note two steps further. */
+const [LOW, HIGH] = [LOWEST - 9, HIGHEST + 9];
+
 /** The handles of a passage: its sun, its hills, the birds of its theme or its groups, its water, then the wheel. */
 export function handlesIn(piece: Piece, score: Score, gesture: Gesture | null, passage: number, cell: number | null): Handle[] {
   const lit = during(piece, passage);
@@ -73,9 +76,9 @@ export function handlesIn(piece: Piece, score: Score, gesture: Gesture | null, p
         id: `bird-${bird.note + 1}`,
         grip: gesture === "theme" ? { kind: "note", passage, apart: cell, index: bird.note } : { kind: "bird", bird },
         label: words.theme.note(bird.note + 1),
-        value: gesture === "theme" ? (cell === null ? theme : path[cell].own ?? theme)[bird.note].step : bird.step,
-        low: LOWEST,
-        high: HIGHEST,
+        ...(gesture === "theme"
+          ? { value: (cell === null ? theme : path[cell].own ?? theme)[bird.note].step, low: LOWEST, high: HIGHEST }
+          : { value: bird.step, low: LOW, high: HIGH }),
         text: stepName(lit, bird.step, locale),
         step: bird.at,
         height: lift(bird.step)

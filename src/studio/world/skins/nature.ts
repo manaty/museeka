@@ -1,3 +1,4 @@
+import { mod } from "../../../compose/theory";
 import { mix } from "../../compose/drawing";
 import { blend, css, type Rgb } from "../color";
 import { body, HALF, halo, stand, trace, type Easel } from "../easel";
@@ -24,6 +25,10 @@ export function horizonOf({ lens, from, to, tide }: Easel): number {
   for (let index = 0; index <= 8; index++) low = Math.min(low, tide(mix(from, to, index / 8)));
   return lens.y - lens.rise * Math.max(0.1, low - 0.04);
 }
+
+/** Where something far away stands: it goes by with the land, only slower, and comes back once `margin` pixels out of sight. */
+export const passing = ({ width, lens }: Easel, start: number, share: number, margin: number) =>
+  mod(start - lens.step * lens.scale * share + margin, width + margin * 2) - margin;
 
 /** The lowest height to paint: the bottom of the picture, or the heart of a planet. */
 export const bottomOf = ({ round, lens, height }: Easel) => (round > 0 ? -1 / lens.curve / lens.rise : (lens.y - height) / lens.rise - 0.1);

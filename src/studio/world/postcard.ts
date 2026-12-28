@@ -4,17 +4,17 @@ import { aim } from "./camera";
 import { Landscape } from "./landscape";
 import { scoreOf } from "./score";
 
-/** The size a land is composed for, whatever that of the card. */
-const FRAME = { width: 960, height: 600 };
-
-/** Paints a piece as a land seen from afar, where the most of it can be heard. */
-export function paintPostcard(canvas: HTMLCanvasElement, piece: Piece, world: WorldId, width: number) {
+/** Paints a piece as a land seen from afar, where the most of it can be heard. The card may be of any size and any shape. */
+export function paintPostcard(canvas: HTMLCanvasElement, piece: Piece, world: WorldId, card: { width: number; height: number }) {
+  // The land is composed as for a page, then made as small as the card.
+  const scale = Math.min(card.width / 960, card.height / 600);
+  const frame = { width: card.width / scale, height: card.height / scale };
   const score = scoreOf(piece);
   const fullest = score.levels.indexOf(Math.max(...score.levels));
   const step = score.starts[fullest] + score.bar * 1.5;
-  const shot = aim(score, piece, { gesture: null, passage: fullest, step, cell: [0, 0] }, FRAME);
+  const shot = aim(score, piece, { gesture: null, passage: fullest, step, cell: [0, 0] }, frame);
   const landscape = new Landscape(canvas);
-  landscape.resize(FRAME.width, FRAME.height, width / FRAME.width);
+  landscape.resize(frame.width, frame.height, scale * Math.min(2, window.devicePixelRatio || 1));
   landscape.draw(piece, score, { world, shot, passage: fullest, heard: presenceIn(piece, null, fullest), spin: 0, rolling: 1, place: step }, null, 4, 1);
 }
 

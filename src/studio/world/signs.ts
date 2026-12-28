@@ -12,7 +12,7 @@ import { css, hex, hue, type Rgb } from "./color";
 import { trace, type Easel } from "./easel";
 import { calledTo, rhythmsOf, rungOf, type Grip } from "./hands";
 import { EMBER, flood, lift, sunSize, tallness } from "./landscape";
-import { seen } from "./lens";
+import { placeAt, seen } from "./lens";
 import { rungsOf, type Flyer, type Score } from "./score";
 
 const INK = hex("#fff6e6");
@@ -37,6 +37,8 @@ export type Scene = {
   grip: Grip | null;
   /** Whether it is about to change, rather than only shown. */
   held: boolean;
+  /** Where the hand came down, if there is one. */
+  hand: Point | null;
 };
 
 /** `within` is the width of the page a centered text must not leave. */
@@ -262,26 +264,33 @@ export class Signs {
   }
 
   /** Poles that measure the water, with one mark for each part it can wake. */
-  private poles({ easel, frame, piece, score, shot, gesture, chosen, grip, held }: Scene) {
+  private poles({ easel, frame, piece, score, shot, gesture, chosen, grip, held, hand }: Scene) {
     const near = gesture === "tide";
     const alpha = this.shade("poles", near || (held && grip?.kind === "water"));
     if (!alpha) return;
     const active = grip?.kind === "water" ? grip.passage : near ? chosen : -1;
     const layers = layersOf(piece);
+    const size = frame.width < 600 ? 12 : 14;
     piece.tide.forEach(({ level, section }, passage) => {
       const here = passage === active;
       if (!near && !here) return;
       const start = beside(shot, score.starts[passage], score.total);
       const end = start + score.starts[passage + 1] - score.starts[passage];
-      const step = Math.min(Math.max(easel.from + 60 / shot.lens.scale, start + score.bar * 0.3), end - score.bar * 0.3);
+      // The one that changes stands beside the hand.
+      const wanted = here && hand ? placeAt(shot.lens, { x: hand.x + (hand.x > frame.width - 170 ? -130 : 40), y: hand.y }).step : easel.from + 60 / shot.lens.scale;
+      const step = Math.min(Math.max(wanted, start + score.bar * 0.3), end - score.bar * 0.3);
       const at = (parts: number) => seen(shot.lens, step, flood(parts, shot.swell));
+      const [bottom, top] = [at(0), at(layers.length)];
       const strength = alpha * (here ? 1 : 0.75);
-      line(easel, at(0), at(layers.length), 9, css(NIGHT, strength * 0.5));
+      line(easel, bottom, top, 9, css(NIGHT, strength * 0.5));
       layers.forEach(({ id }, index) => {
         const under = index < level;
         const [low, high] = [at(index), at(index + 1)];
         line(easel, { x: low.x, y: low.y - 3 }, { x: high.x, y: high.y + 3 }, 4, css(under ? EMBER : INK, strength * (under ? 1 : 0.5)));
-        if (here) write(easel, words.tide.parts[id], { x: low.x + 12, y: (low.y + high.y) / 2 }, { size: frame.width < 600 ? 12 : 14, align: "left", weight: under ? 650 : 500, alpha: strength * (under ? 1 : 0.6) });
+        if (!here) return;
+        // Names need more room than the marks of a low tide.
+        const y = (bottom.y + top.y) / 2 + (layers.length / 2 - index - 0.5) * Math.max(low.y - high.y, size + 4);
+        write(easel, words.tide.parts[id], { x: low.x + 12, y }, { size, align: "left", weight: under ? 650 : 500, alpha: strength * (under ? 1 : 0.6) });
       });
       if (near) write(easel, "ABC"[section], seen(shot.lens, (start + end) / 2, lift(12)), { size: 20, weight: 650, color: here ? EMBER : INK, alpha: alpha * 0.9 });
     });

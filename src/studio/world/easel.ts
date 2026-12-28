@@ -127,7 +127,7 @@ export function carved(shape: Relief): Relief {
   return (place) => {
     if (place <= -1 || place >= 1) return 0;
     const at = ((place + 1) / 2) * SAMPLES;
-    const index = Math.floor(at);
+    const index = Math.min(SAMPLES - 1, Math.floor(at));
     return (heights[index] + (heights[index + 1] - heights[index]) * (at - index)) / top;
   };
 }

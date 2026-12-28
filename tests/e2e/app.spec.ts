@@ -445,7 +445,7 @@ test("on a phone, every Studio page opens at its top, fits the screen and leads 
   await page.goto("/studio/");
   const scrolled = () => page.evaluate(() => window.scrollY);
   const cards = page.locator("[data-testid^=studio-card-]");
-  await expect(cards).toHaveCount(9);
+  await expect(cards).toHaveCount(10);
   for (const id of await cards.evaluateAll((all) => all.map((card) => card.getAttribute("data-testid")!))) {
     const card = page.getByTestId(id);
     await card.scrollIntoViewIfNeeded();

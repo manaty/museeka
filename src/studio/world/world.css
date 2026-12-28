@@ -246,10 +246,6 @@
   stroke: none;
 }
 
-.composer .skyline path {
-  fill: rgba(11, 18, 48, 0.72);
-}
-
 .composer .skyline rect {
   opacity: 0.78;
 }

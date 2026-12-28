@@ -1,6 +1,6 @@
 import { mix } from "../../compose/drawing";
 import { blend, css, hex, type Rgb } from "../color";
-import { carved, HALF, halo, once, snap, stand, trace, type Easel } from "../easel";
+import { carved, HALF, halo, once, snap, trace, type Easel } from "../easel";
 import { leanAt, seen } from "../lens";
 import { lit } from "../lights";
 import { below, details, dice, edge, horizonOf, ridges } from "./nature";

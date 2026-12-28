@@ -19,7 +19,7 @@ async function visit(language = "en-US") {
 }
 
 const ids = (invitations: Array<{ id: string }>) => invitations.map(({ id }) => id);
-const ROUND = ["island", "compose", "land", "midi", "learn", "stones", "objects", "melody", "corpus"];
+const ROUND = ["island", "world", "compose", "land", "midi", "learn", "stones", "objects", "melody", "corpus"];
 
 describe("the invitations to the Studio", () => {
   beforeEach(() => window.localStorage.clear());
@@ -33,14 +33,14 @@ describe("the invitations to the Studio", () => {
   it("carry on from one visit to the next, and keep their turn until they are seen", async () => {
     (await visit()).pauses(2);
     const { nextInvitation, pauses } = await visit();
-    expect([nextInvitation().id, nextInvitation().id]).toEqual(["land", "land"]);
-    expect(ids(pauses(2))).toEqual(["land", "midi"]);
+    expect([nextInvitation().id, nextInvitation().id]).toEqual(["compose", "compose"]);
+    expect(ids(pauses(2))).toEqual(["compose", "land"]);
   });
 
   it("do not ask for a first island from someone who has one", async () => {
     keepIsland("{}");
     const { pauses } = await visit();
-    expect(ids(pauses(ROUND.length))).toEqual([...ROUND.slice(1), "compose"]);
+    expect(ids(pauses(ROUND.length))).toEqual([...ROUND.slice(1), "world"]);
   });
 
   it("still take turns in a browser that keeps nothing", async () => {

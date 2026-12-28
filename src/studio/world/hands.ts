@@ -1,5 +1,6 @@
 import { grooveIn, GROOVES, type GrooveId } from "../../compose/inspire";
 import { currentTo } from "../../compose/journeys";
+import { melodyOf, mirrorOf } from "../../compose/melody";
 import { passages } from "../../compose/perform";
 import { cellSize, editSection, layersOf, setMode, writeNotes, type Piece, type Wheel } from "../../compose/piece";
 import { barOf } from "../../compose/rhythm";
@@ -30,12 +31,8 @@ export function move(piece: Piece, hold: Hold, by: number): Piece {
       const chord = piece.sections[piece.tide[passage].section].chords[bar];
       return raiseHill(piece, passage, bar, rungOf(during(piece, passage).mode, chord) + by);
     }
-    case "bird": {
-      // A note is moved through what its group does to the theme.
-      const { section, cell } = hold.bird;
-      const { apart, index, notes } = sourceOf(piece, hold.bird);
-      return writeNotes(piece, section, apart, shifted(notes, index, piece.sections[section].path[cell].mirror ? -by : by));
-    }
+    case "bird":
+      return leadBird(piece, hold.bird, by);
     case "note": {
       const { section } = piece.tide[hold.passage];
       const { theme, path } = piece.sections[section];
@@ -43,9 +40,7 @@ export function move(piece: Piece, hold: Hold, by: number): Piece {
       return writeNotes(piece, section, hold.apart, shifted(notes, hold.index, by));
     }
     case "group":
-      return editSection(piece, piece.tide[hold.passage].section, ({ path }) => ({
-        path: path.map((each, index) => (index === hold.cell ? { ...each, shift: between(each.shift + by, -7, 7) } : each))
-      }));
+      return shiftGroup(piece, piece.tide[hold.passage].section, hold.cell, by);
     case "water":
       return setPassage(piece, hold.passage, { level: between(piece.tide[hold.passage].level + by, 1, Math.max(1, layersOf(piece).length)) });
     case "wheel": {
@@ -97,6 +92,33 @@ export function rungOf(mode: Mode, chord: Chord): number {
   const same = rungs.findIndex((each) => sameChord(each, chord));
   return same < 0 ? rungs.findIndex(({ degree }) => degree === chord.degree) : same;
 }
+
+/** How far from its aim a bird may be written, for its chord to bring it as near as it can. */
+const AROUND = [0, 1, -1, 2, -2, 3, -3];
+
+/**
+ * Leads a bird so many steps from where it is heard. It is written through what its group does to the
+ * theme, and lands as near as its chord lets it: never the other way, at worst on the next note that suits.
+ */
+function leadBird(piece: Piece, bird: Flyer, by: number): Piece {
+  const { passage, section, cell, note, step } = bird;
+  const { apart, index, notes } = sourceOf(piece, bird);
+  const { mirror } = piece.sections[section].path[cell];
+  let [best, missed] = [piece, Infinity];
+  for (const more of by === 0 ? [] : AROUND) {
+    const written = shifted(notes, index, mirror ? -by - more : by + more);
+    let tried = writeNotes(piece, section, apart, written);
+    // In a mirror, moving the highest note would move all the others: the group makes up for it.
+    if (mirror) tried = shiftGroup(tried, section, cell, mirrorOf(notes) - mirrorOf(written));
+    const heard = melodyOf(during(tried, passage), tried.sections[section]).filter((each) => each.cell === cell)[note].step;
+    const miss = Math.abs(heard - step - by);
+    if ((heard - step) * by > 0 && miss <= Math.abs(by) + 1 && miss < missed) [best, missed] = [tried, miss];
+  }
+  return best;
+}
+
+const shiftGroup = (piece: Piece, section: number, cell: number, by: number): Piece =>
+  editSection(piece, section, ({ path }) => ({ path: path.map((each, index) => (index === cell ? { ...each, shift: between(each.shift + by, -7, 7) } : each)) }));
 
 /** Puts another chord under a hill. Its colour stays, if it had one. */
 function raiseHill(piece: Piece, passage: number, bar: number, rung: number): Piece {
