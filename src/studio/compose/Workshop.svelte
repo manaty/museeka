@@ -74,6 +74,8 @@
   $: section = land ? piece.tide[passage].section : Math.min(section, piece.sections.length - 1);
   $: if (cell !== null && !piece.sections[section].path[cell]?.own) cell = null;
   $: starts = passages(piece);
+  /** A piece that has lost a passage is a shorter loop. */
+  $: place = mod(place, starts.at(-1)!);
   /** In a land, most gestures work on one passage, in its own light. */
   $: near = land && !isWhole(gesture);
   $: lit = near ? during(piece, passage) : piece;
@@ -112,7 +114,7 @@
 
   function turnTo(next: Gesture | null, to: Parameters<Approach>[1] = {}) {
     const before = passage;
-    if (land && isWhole(shown)) passage = shown === "tide" ? chosen : passageAt(piece, mod(place, starts.at(-1)!));
+    if (land && isWhole(shown)) passage = shown === "tide" ? chosen : passageAt(piece, place);
     passage = to.passage ?? passage;
     if (isWhole(shown) !== isWhole(next)) {
       const there = isWhole(next) ? before : passage;

@@ -119,13 +119,14 @@ const AROUND = [0, 1, -1, 2, -2, 3, -3];
 function leadBird(piece: Piece, bird: Flyer, by: number): Piece {
   const { passage, section, cell, note, step } = bird;
   const { apart, index, notes } = sourceOf(piece, bird);
-  const { mirror } = piece.sections[section].path[cell];
+  const { mirror, shift } = piece.sections[section].path[cell];
   let [best, missed] = [piece, Infinity];
   for (const more of by === 0 ? [] : AROUND) {
     const written = shifted(notes, index, mirror ? -by - more : by + more);
-    let tried = writeNotes(piece, section, apart, written);
-    // In a mirror, moving the highest note would move all the others: the group makes up for it.
-    if (mirror) tried = shiftGroup(tried, section, cell, mirrorOf(notes) - mirrorOf(written));
+    // In a mirror, moving the highest note would move all the others: the group makes up for it, as far as it can go.
+    const back = mirror ? mirrorOf(notes) - mirrorOf(written) : 0;
+    if (Math.abs(shift + back) > 7) continue;
+    const tried = shiftGroup(writeNotes(piece, section, apart, written), section, cell, back);
     const heard = melodyOf(during(tried, passage), tried.sections[section]).filter((each) => each.cell === cell)[note].step;
     const miss = Math.abs(heard - step - by);
     if ((heard - step) * by > 0 && miss <= Math.abs(by) + 1 && miss < missed) [best, missed] = [tried, miss];

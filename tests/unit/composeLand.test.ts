@@ -315,9 +315,15 @@ describe("A hand on the land", () => {
     const piece = editSection({ ...village, magnet: false }, 0, () => ({ span: 1, theme, path: [{ shift: 0 }, { shift: 0, mirror: true }, { shift: 0 }, { shift: 0 }] }));
     const flight = (each: Piece) => scoreOf(each).melody.filter(({ passage, cell }) => passage === 0 && cell === 1).map(({ step }) => step);
     expect(flight(piece)).toEqual([4, 2, 0, 3]);
-    const lowest = scoreOf(piece).melody.find(({ cell, note }) => cell === 1 && note === 2)!;
-    expect(flight(move(piece, { kind: "bird", bird: lowest }, -2))).toEqual([4, 2, -2, 3]);
-    expect(flight(move(piece, { kind: "bird", bird: lowest }, 1))).toEqual([4, 2, 1, 3]);
+    const lowest = (each: Piece) => scoreOf(each).melody.find(({ cell, note }) => cell === 1 && note === 2)!;
+    expect(flight(move(piece, { kind: "bird", bird: lowest(piece) }, -2))).toEqual([4, 2, -2, 3]);
+    expect(flight(move(piece, { kind: "bird", bird: lowest(piece) }, 1))).toEqual([4, 2, 1, 3]);
+    // Even where the group has no room left to make up for it.
+    for (const shift of [-7, 7]) {
+      const far = editSection(piece, 0, ({ path }) => ({ path: path.map((cell) => (cell.mirror ? { ...cell, shift } : cell)) }));
+      const others = (each: Piece) => flight(each).filter((_, note) => note !== 2);
+      for (const by of [-3, -1, 1, 3]) expect(others(move(far, { kind: "bird", bird: lowest(far) }, by)), `${shift} ${by}`).toEqual(others(far));
+    }
   });
 
   it("wakes at least one part with the water, and never more than there are", () => {

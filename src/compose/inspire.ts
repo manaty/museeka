@@ -323,7 +323,7 @@ const TOUCHES: Partial<Record<Gesture, (piece: Piece, section: number) => Piece[
     const last = path.length - 1;
     return [
       swap(path, last, { ...path[last], rest: undefined, ending: "answer" }),
-      ...seats.filter((at) => !path[at].rest).map((at) => swap(path, at, { ...path[at], shift: path[at].shift + 1 })),
+      ...seats.filter((at) => !path[at].rest).map((at) => swap(path, at, { ...path[at], shift: 1 })),
       ...seats.map((at) => swap(path, at, { shift: 0, ending: path[at].ending }))
     ].map((path) => editSection(piece, section, () => ({ path })));
   },

@@ -93,6 +93,25 @@ test("a world with nothing in it grows whole by itself, changes its setting, the
   await expect(page.getByTestId("take-kit")).toBeVisible();
 });
 
+test("what has grown can be undone from its last passage, and the land goes on", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", ({ message }) => errors.push(message));
+  await enter(page, "blank-ocean");
+  const before = await spoken(page, "hill-2");
+  const passages = page.locator("[data-testid^=go-]");
+  await page.getByTestId("grow").click();
+  await expect.poll(() => passages.count()).toBeGreaterThan(2);
+  await passages.last().click();
+  await expect(passages.last()).toHaveAttribute("aria-current", "true");
+  await page.getByTestId("undo").click();
+  await expect(passages).toHaveCount(1);
+  await expect(passages).toHaveAttribute("aria-current", "true");
+  expect(await spoken(page, "hill-2")).toBe(before);
+  await drag(page, "hill-2", [0, -40]);
+  expect(await spoken(page, "hill-2")).not.toBe(before);
+  expect(errors).toEqual([]);
+});
+
 test("the same piece is a world, or seven drawings", async ({ page }) => {
   await page.goto("/studio/#/compose");
   await page.getByTestId("scene-cave").click();
@@ -121,6 +140,15 @@ test("with a keyboard alone, one goes from hill to hill, moves them, and comes c
   expect(Number(await value(page, "hill-2"))).toBe(before + 2 * way[1]);
   await page.getByTestId("undo").click();
   expect(Number(await value(page, "hill-2"))).toBe(before);
+  await hill(2).focus();
+  // The rhythm one has written comes back, one arrow after another.
+  const wheel = page.getByTestId("land-wheel");
+  const rhythm = (await spoken(page, "land-wheel"))!;
+  await wheel.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(wheel).not.toHaveAttribute("aria-valuetext", rhythm);
+  await page.keyboard.press("ArrowLeft");
+  await expect(wheel).toHaveAttribute("aria-valuetext", rhythm);
   await hill(2).focus();
   await page.keyboard.press("Enter");
   await expect.poll(() => gesture(page)).toBe("journey");
