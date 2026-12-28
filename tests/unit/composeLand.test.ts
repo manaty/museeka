@@ -14,6 +14,7 @@ import { handlesIn } from "../../src/studio/world/handles";
 import { calledTo, echoOf, move, rhythmsOf, rungOf, shine, sourceOf } from "../../src/studio/world/hands";
 import { Landscape, lift } from "../../src/studio/world/landscape";
 import { closing, placeAt, reach, seen, type Lens } from "../../src/studio/world/lens";
+import { Pace } from "../../src/studio/world/pace";
 import { rungsOf, scoreOf } from "../../src/studio/world/score";
 import { Signs } from "../../src/studio/world/signs";
 
@@ -345,6 +346,42 @@ describe("What is heard in a land", () => {
   });
 });
 
+describe("The pace of the pictures", () => {
+  /** Some seconds on a machine: what a picture costs the script and each dot costs the painting, and how often the screen can change. */
+  function machine({ script = 0.004, dots = 0.002, screen = 1 / 60 }) {
+    const pace = new Pace(2);
+    let [seconds, images] = [0, 0];
+    for (let waited = screen; seconds < 12; waited += screen, seconds += screen) {
+      if (!pace.due(waited)) continue;
+      const busy = script + dots * pace.density ** 2;
+      const late = Math.max(waited, Math.ceil(busy / screen) * screen);
+      pace.learn(late, script);
+      seconds += late - waited;
+      waited = 0;
+      if (seconds > 8) images++;
+    }
+    return { density: pace.density, rate: Math.round(images / 4) };
+  }
+
+  it("changes nothing on a machine that follows", () => {
+    expect(machine({})).toEqual({ density: 2, rate: 60 });
+  });
+
+  it("paints fewer dots when they are what takes time", () => {
+    const { density, rate } = machine({ dots: 0.008 });
+    expect(density).toBeLessThan(2);
+    expect(rate).toBeGreaterThanOrEqual(30);
+  });
+
+  it("gives the dots back when the screen itself is slow", () => {
+    expect(machine({ screen: 1 / 30 })).toEqual({ density: 2, rate: 30 });
+  });
+
+  it("paints thirty pictures in a second when the script takes most of its time", () => {
+    expect(machine({ script: 0.014, dots: 0 })).toEqual({ density: 2, rate: 30 });
+  });
+});
+
 /** Paper that refuses what a real one would, or would silently leave blank. */
 function paper(canvas: HTMLCanvasElement) {
   const check = (name: string, values: unknown[]) => {
@@ -386,9 +423,14 @@ function paper(canvas: HTMLCanvasElement) {
 
 describe("The painters of the seven worlds", () => {
   const sheets = new WeakMap<HTMLCanvasElement, ReturnType<typeof paper>>();
+  let created: Array<ReturnType<typeof paper>> = [];
   beforeEach(() => {
+    created = [];
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
-      if (!sheets.has(this)) sheets.set(this, paper(this));
+      if (!sheets.has(this)) {
+        sheets.set(this, paper(this));
+        created.push(sheets.get(this)!);
+      }
       return sheets.get(this) as never;
     });
   });
@@ -416,6 +458,28 @@ describe("The painters of the seven worlds", () => {
     for (const mode of MODES) expect(paint({ ...village, mode }, world, null, PAGES.computer, 21.4).sheet.strokes).toBeGreaterThan(200);
     for (const gesture of LOOKS) for (const now of [null, 60.2]) paint(ocean, world, gesture, now ? PAGES.phone : PAGES.lying, now);
     paint(startPiece("blank", ""), world, null, PAGES.computer, null);
+  });
+
+  it("turn a little planet in one piece, and paint again only what sounds", () => {
+    for (const world of WORLDS) {
+      const canvas = document.createElement("canvas");
+      const landscape = new Landscape(canvas);
+      const strokes = () => created.reduce((sum, sheet) => sum + sheet.strokes, 0);
+      landscape.resize(PAGES.phone.width, PAGES.phone.height, 1);
+      const turn = (piece: Piece, now: number) => {
+        const before = strokes();
+        const score = village === piece ? home : scoreOf(piece);
+        const shot = aim(score, piece, lookAt(piece, "loop", 0, now), PAGES.phone);
+        landscape.draw(piece, score, { world, shot, passage: 0, heard: presenceIn(piece, "loop", 0), spin: 0, rolling: 1, place: 0 }, now, 3, 1);
+        return strokes() - before;
+      };
+      const home = scoreOf(village);
+      const [first, second] = [turn(village, 20), turn(village, 20.5)];
+      expect(second, world).toBeLessThan(first / 4);
+      // A change is seen at once, and so is the other side of the hills.
+      expect(turn(move(village, { kind: "hill", passage: 0, bar: 1 }, 2), 21), world).toBeGreaterThan(first / 2);
+      expect(turn(village, 60), world).toBeGreaterThan(first / 2);
+    }
   });
 
   it("know what a finger points at", () => {

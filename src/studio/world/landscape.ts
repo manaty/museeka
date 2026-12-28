@@ -64,6 +64,18 @@ export type Target =
   | { kind: "hill"; hill: number }
   | { kind: "water"; passage: number };
 
+/** What a land is made of while one image is painted. */
+type Life = {
+  skin: Skin;
+  world: WorldId;
+  score: Score;
+  /** How strongly something struck at a step still sounds. */
+  ringing: (at: number, length: number, fade: number) => number;
+  presence: (part: PartId, passage: number) => number;
+};
+/** All of it, or only what makes no sound, or only what does. */
+type Share = "all" | "asleep" | "sounding";
+
 /** The distance between two steps of a loop, the shorter way round. */
 const apart = (from: number, to: number, total: number) => mod(from - to + total / 2, total) - total / 2;
 
@@ -83,6 +95,10 @@ export class Landscape {
   private lights: number[] = [];
   private reliefs = new Map<string, Relief>();
   private guide = 1;
+  /** A little planet turns in one piece: it is painted on a sheet of its own, only once as long as nothing about it changes. */
+  private globe: { ctx: CanvasRenderingContext2D; life: Life; turn: number; signs: number[] } | null = null;
+  /** The time it was when the land closed on itself: nothing moves by itself on the sheet. */
+  private asleep = 0;
   private width = 0;
   private height = 0;
   private density = 1;
@@ -253,12 +269,30 @@ export class Landscape {
       const glow = Math.max(0, ...(score.bars[index].pad ?? []).map(({ at, length }) => ringing(at, length, 3)));
       halo(easel, seen(lens, (place + 0.5) * bar, top * 0.9), easel.unit * (75 + glow * 45), blend(color, WHITE, 0.35), presence("pad", hills[index].passage) * (0.16 + glow * 0.5));
     }
-    for (let place = first; place <= last; place++) {
-      const index = mod(place, count);
-      const mound: Mound = { ...this.hills[index], name: `${world} ${hills[index].name} ${index}`, step: (place + 0.5) * bar, relief: this.shapes[index], tension: hills[index].tension };
-      skin.hill(easel, mound);
-    }
+    const life: Life = { skin, world, score, ringing, presence };
+    if (shot.bend < 1) {
+      this.asleep = clock;
+      this.people(easel, life, "all");
+    } else this.turn(easel, life, dot ? 2 / dot : Math.max(2, this.density));
+    this.firefly(easel, score, now, resting, presence, seconds);
+    this.wheel(easel, skin, piece, score, shot.wheel, now, spin, rolling);
+  }
 
+  /** Everything that lives on the land and over it. */
+  private people(easel: Easel, life: Life, share: Share) {
+    const { skin, world, score, ringing, presence } = life;
+    const { bar, from, to } = easel;
+    const { hills, total } = score;
+    const count = hills.length;
+    const [first, last] = [Math.floor(from / bar) - 1, Math.ceil(to / bar) + 1];
+    if (share !== "sounding") {
+      // From left to right.
+      for (let place = first; place <= last; place++) {
+        const index = mod(place, count);
+        const mound: Mound = { ...this.hills[index], name: `${world} ${hills[index].name} ${index}`, step: (place + 0.5) * bar, relief: this.shapes[index], tension: hills[index].tension };
+        skin.hill(easel, mound);
+      }
+    }
     const sparks = (part: "cascade" | "bass" | "drums", paint: Skin["bloom"], fade: number) => {
       for (let place = first; place <= last; place++) {
         const index = mod(place, count);
@@ -266,22 +300,53 @@ export class Landscape {
         const lap = Math.floor(place / count) * total;
         for (const { at, length, midi } of score.bars[index][part] ?? []) {
           const drum = part === "drums";
+          const glow = share === "asleep" ? 0 : ringing(at, drum ? 0.4 : length, fade) * awake;
+          if (share === "sounding" && glow < 0.01) continue;
           const pitch = drum ? ({ [DRUMS.low]: 0, [DRUMS.bright]: 0.45, [DRUMS.wood]: 0.7 }[midi] ?? 1) : between(part === "bass" ? (midi - 28) / 30 : (midi - 45) / 50, 0, 1);
           const color = drum ? blend(EMBER, WHITE, pitch * 0.5) : hue(mod(midi, 12), 0.8, 0.14);
-          const spark: Spark = { step: at + lap, length, pitch, color, glow: ringing(at, drum ? 0.4 : length, fade) * awake, awake };
-          paint(easel, spark);
+          paint(easel, { step: at + lap, length, pitch, color, glow, awake });
         }
       }
     };
     sparks("cascade", skin.bloom, 3);
-    skin.tide(easel);
+    if (share !== "sounding") skin.tide(easel);
     sparks("bass", skin.deep, 4);
     sparks("drums", skin.drop, 2.5);
+    this.flock(easel, life, "counter", share);
+    this.flock(easel, life, "melody", share);
+  }
 
-    this.flock(easel, skin, score.counter, 0.62, ({ passage }) => presence("counter", passage), ringing, total);
-    this.flock(easel, skin, score.melody, 1, ({ passage }) => presence("melody", passage), ringing, total);
-    this.firefly(easel, score, now, resting, presence, seconds);
-    this.wheel(easel, skin, piece, score, shot.wheel, now, spin, rolling);
+  /** A little planet, as it was painted once, then all that sounds on it now. */
+  private turn(easel: Easel, life: Life, density: number) {
+    const { ctx, lens, sun } = easel;
+    const radius = 1 / lens.curve;
+    const heart = { x: lens.x, y: lens.y + radius };
+    const reach = radius + lens.rise * 2.3;
+    const turn = lens.step * lens.scale * lens.curve;
+    /** Half a dot, or a shade of colour, does not show. */
+    const signs = [
+      density, reach / 100, lens.rise / 100, sun.x / 2000, ...this.lights, ...this.levels, ...this.woken.values(),
+      ...this.hills.flatMap(({ height, color, home }) => [height, home, ...color])
+    ];
+    const old = this.globe;
+    const same =
+      old && old.life.world === life.world && old.life.score === life.score && old.signs.length === signs.length &&
+      old.signs.every((sign, index) => Math.abs(sign - signs[index]) < 0.004);
+    // The sun lights one side of each hill: the sheet does not turn far before it is painted again.
+    if (!same || Math.abs(old.turn - turn) > 0.1) {
+      const sheet = old?.ctx ?? document.createElement("canvas").getContext("2d")!;
+      sheet.canvas.width = sheet.canvas.height = Math.ceil(reach * 2 * density);
+      sheet.setTransform(density, 0, 0, density, (reach - heart.x) * density, (reach - heart.y) * density);
+      this.people({ ...easel, ctx: sheet, time: this.asleep }, life, "asleep");
+      this.globe = { ctx: sheet, life, turn, signs };
+    }
+    const { ctx: sheet, turn: painted } = this.globe!;
+    ctx.save();
+    ctx.translate(heart.x, heart.y);
+    ctx.rotate(painted - turn);
+    ctx.drawImage(sheet.canvas, -reach, -reach, reach * 2, reach * 2);
+    ctx.restore();
+    this.people(easel, life, "sounding");
   }
 
   private sky(easel: Easel, skin: Skin, pulse: number) {
@@ -313,17 +378,16 @@ export class Landscape {
   }
 
   /** The notes of a melody, that fly in groups. */
-  private flock(
-    easel: Easel, skin: Skin, line: Flyer[], share: number, awake: (note: Flyer) => number,
-    ringing: (at: number, length: number, fade: number) => number, total: number
-  ) {
+  private flock(easel: Easel, { skin, score, ringing, presence }: Life, part: "melody" | "counter", who: Share) {
     const { ctx, lens, light, unit, from, to, hair } = easel;
+    const [line, { total }, share] = [score[part], score, part === "melody" ? 1 : 0.62];
+    const awake = ({ passage }: Flyer) => presence(part, passage);
     const night = 1 - light.day;
     for (let lap = Math.floor(from / total); lap <= Math.floor(to / total); lap++) {
       const near = line.filter(({ at, length }) => at + lap * total < to && at + length + lap * total > from);
       // The wind that carries each group.
       ctx.lineWidth = Math.max(hair, unit * 0.5 * share);
-      for (let index = 1; index < near.length; index++) {
+      for (let index = 1; index < near.length && who !== "sounding"; index++) {
         const [a, b] = [near[index - 1], near[index]];
         if (a.cell !== b.cell || a.passage !== b.passage) continue;
         ctx.strokeStyle = css(blend(light.low, WHITE, 0.6), 0.34 * share * mix(0.25, 1, awake(a)));
@@ -337,7 +401,8 @@ export class Landscape {
       }
       for (const note of near) {
         const woke = awake(note);
-        const glow = ringing(note.at, note.length, 2) * woke;
+        const glow = who === "asleep" ? 0 : ringing(note.at, note.length, 2) * woke;
+        if (who === "sounding" && glow < 0.01) continue;
         const start = note.at + lap * total;
         const point = seen(lens, start, lift(note.step));
         const color = blend(hue(note.pitch, mix(0.6, 0.82, night), 0.16), WHITE, glow * 0.55);

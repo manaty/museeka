@@ -17,6 +17,7 @@
   import { echoOf, move, shine, sourceOf, type Echo, type Grip } from "./hands";
   import { Landscape, lift, settle } from "./landscape";
   import { placeAt, seen } from "./lens";
+  import { Pace } from "./pace";
   import { scoreOf } from "./score";
   import { beside, RUNG, Signs, summitOf } from "./signs";
 
@@ -56,7 +57,8 @@
   const signs = new Signs();
   /** The page, and the part of it nothing covers. */
   let [wide, high, width, height] = [0, 0, 0, 0];
-  let density = Math.min(2, window.devicePixelRatio || 1);
+  const pace = new Pace(Math.min(2, window.devicePixelRatio || 1));
+  let { density } = pace;
 
   let frame = 0;
   let shot: Shot | null = null;
@@ -135,19 +137,17 @@
     leaving.animate([{ opacity: 1 }, { opacity: 0 }], { duration: still ? 1 : 900, easing: "ease-in-out", fill: "forwards" });
   }
 
-  /** How often the pictures come late. */
-  let late = 0;
-
   function loop(time: number) {
     frame = requestAnimationFrame(loop);
-    const seconds = Math.min(0.1, Math.max(0, time / 1000 - before));
+    const seconds = Math.min(0.25, Math.max(0, time / 1000 - before));
+    if (!pace.due(seconds)) return;
     before = time / 1000;
     if (!landscape || !width || !height || !wide) return;
     if (!still) clock += seconds;
-    // A machine that cannot follow paints fewer dots.
-    late = mix(late, seconds > 0.024 ? 1 : 0, 0.03);
-    if (late > 0.7 && density > 1) [density, late] = [Math.max(1, density - 0.5), 0];
+    const start = performance.now();
     paint(landscape, seconds);
+    pace.learn(seconds, (performance.now() - start) / 1000);
+    density = pace.density;
   }
 
   function paint(landscape: Landscape, seconds: number) {
