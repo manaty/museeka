@@ -13,6 +13,8 @@ export function removeStone(scene: IslandScene, id: string): IslandScene {
 
 /** Any closer, and no flight could touch one stone without brushing the other. */
 const ELBOW_ROOM = 3;
+/** Stones that sing for two different fireflies only have to stand side by side. */
+const SIDE_BY_SIDE = 1.8;
 
 /**
  * Where a stone ends up when put down at (x, z): as far off the ground as before.
@@ -21,7 +23,7 @@ const ELBOW_ROOM = 3;
 export function standAt({ terrain, soundObjects, visualObjects }: IslandScene, stone: SoundObject, x: number, z: number): Vec3 | null {
   if (landHeight(x, z, terrain) < 0.25) return null;
   if (landmarksOf(visualObjects).some((building) => Math.hypot(building.x - x, building.z - z) < building.radius)) return null;
-  const crowded = soundObjects.some(({ id, transform: { position } }) => id !== stone.id && Math.hypot(position[0] - x, position[2] - z) < ELBOW_ROOM);
+  const crowded = soundObjects.some(({ id, singsFor, transform: { position } }) => id !== stone.id && Math.hypot(position[0] - x, position[2] - z) < (singsFor === stone.singsFor ? ELBOW_ROOM : SIDE_BY_SIDE));
   if (crowded) return null;
   const [oldX, oldY, oldZ] = stone.transform.position;
   const y = terrainGroundY(x, z, terrain) + oldY - terrainGroundY(oldX, oldZ, terrain);

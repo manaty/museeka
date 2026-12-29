@@ -392,8 +392,11 @@ export class AudioEngine {
     this.permissivePeakGuard = value;
   }
 
-  /** `lateBy`: seconds since this moment happened, when a frame covers several. */
-  update(objects: SoundObject[], encounters: Encounter[], elapsed: number, lateBy = 0) {
+  /**
+   * `lateBy`: seconds since this moment happened, when a frame covers several.
+   * `firefly` tells apart those that fly together: each touches objects on its own.
+   */
+  update(objects: SoundObject[], encounters: Encounter[], elapsed: number, lateBy = 0, firefly = 0) {
     if (!this.started) {
       return;
     }
@@ -405,10 +408,11 @@ export class AudioEngine {
       const encounter = encounterById.get(object.id);
       if (!encounter) continue;
 
+      const touch = `${firefly} ${object.id}`;
       if (object.trigger.mode === "continuous") {
-        this.updateContinuous(object, encounter);
+        this.updateContinuous(touch, object, encounter);
       } else {
-        this.updateTriggered(object, encounter, elapsed);
+        this.updateTriggered(touch, object, encounter, elapsed);
       }
     }
 
@@ -447,14 +451,14 @@ export class AudioEngine {
     return synth;
   }
 
-  private updateContinuous(object: SoundObject, encounter: Encounter) {
+  private updateContinuous(touch: string, object: SoundObject, encounter: Encounter) {
     const params = this.mappedParams(object, encounter);
     const volume = Math.max(0, Math.min(1, params.volume ?? encounter.field.intensity));
-    let voice = this.continuousVoices.get(object.id);
+    let voice = this.continuousVoices.get(touch);
 
     if (!voice) {
       voice = { synth: createInstrument(object.audio.instrument, this.output), notes: this.notesForGenerator(object.audio), activeNotes: [], active: false, everTriggered: false };
-      this.continuousVoices.set(object.id, voice);
+      this.continuousVoices.set(touch, voice);
     }
 
     voice.synth.volume.value = Tone.gainToDb(Math.max(0.0001, volume * 0.28));
@@ -475,11 +479,11 @@ export class AudioEngine {
     }
   }
 
-  private updateTriggered(object: SoundObject, encounter: Encounter, elapsed: number) {
-    let state = this.triggerStates.get(object.id);
+  private updateTriggered(touch: string, object: SoundObject, encounter: Encounter, elapsed: number) {
+    let state = this.triggerStates.get(touch);
     if (!state) {
       state = restingTrigger();
-      this.triggerStates.set(object.id, state);
+      this.triggerStates.set(touch, state);
     }
     const guard = this.permissivePeakGuard ? FREE_GUARD : PATH_GUARD;
     if (stepTrigger(state, object.trigger, encounter.field.intensity, elapsed, guard)) this.sing(object, encounter);

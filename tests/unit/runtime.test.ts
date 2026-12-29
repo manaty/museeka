@@ -1,10 +1,14 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { evaluateField, fieldReach } from "../../src/core/fields";
-import type { Encounter, IslandScene, SoundObject } from "../../src/core/types";
+import { samplePathAtTime } from "../../src/core/path";
+import type { Encounter, InstrumentId, IslandScene, MusicEvent, SoundObject } from "../../src/core/types";
+import { generateSceneFromScores } from "../../src/generation/sceneGenerator";
 import { MuseekaRuntime } from "../../src/runtime/MuseekaRuntime";
 
 const heard: string[] = [];
+/** What each firefly was told about: its number and the object. */
+let told = new Set<string>();
 
 // The real engine needs a Web Audio context; what matters here is what it is told.
 vi.mock("../../src/audio/AudioEngine", () => ({
@@ -15,19 +19,20 @@ vi.mock("../../src/audio/AudioEngine", () => ({
     takeNotes() {
       return [];
     }
-    update(_objects: SoundObject[], encounters: Encounter[], time: number) {
+    update(objects: SoundObject[], encounters: Encounter[], time: number, _lateBy: number, firefly: number) {
       for (const { objectId, field } of encounters) {
         if (field.intensity > 0) heard.push(`${time.toFixed(2)} ${objectId} ${field.intensity.toFixed(6)}`);
       }
+      for (const { id } of objects) told.add(`${firefly} ${id}`);
     }
   }
 }));
 
 const scene = JSON.parse(readFileSync("public/data/museeka_demo_scene.json", "utf8")) as IslandScene;
 
-function play(framesPerSecond: number, seconds: number): string[] {
+function play(framesPerSecond: number, seconds: number, island = scene): string[] {
   heard.length = 0;
-  const runtime = new MuseekaRuntime(scene);
+  const runtime = new MuseekaRuntime(island);
   runtime.setPlaying(true);
   for (let frame = 0; frame < framesPerSecond * seconds; frame += 1) runtime.update(1 / framesPerSecond);
   return [...heard];
@@ -64,6 +69,46 @@ describe("MuseekaRuntime", () => {
     };
     expect(turn(0.2)).toBeCloseTo(0.3, 6);
     expect(turn(0.01)).toBeCloseTo(0.3, 6);
+  });
+});
+
+describe("several fireflies", () => {
+  const instruments: InstrumentId[] = ["flute", "piano", "cello"];
+  const events = instruments.flatMap((instrument, part) =>
+    Array.from({ length: 16 }, (_, index): MusicEvent => ({
+      id: `${instrument}_${index}`, time: index / 2 + part / 10, duration: 0.3, kind: "note", notes: [`${"CDEFGAB"[(index * 3 + part) % 7]}${5 - part}`], velocity: 0.8, channel: part, instrument
+    }))
+  );
+  const { scene: island } = generateSceneFromScores([{ id: "trio", name: "Trio", duration: 9, tempo: 120, events }], { seed: 3, meta: { name: "", author: "", description: "" } });
+
+  it("each listen to their own objects, the same at any frame rate", () => {
+    const [{ instrument, companions = [] }] = island.paths;
+    const reference = play(50, 9, island);
+    for (const rate of [12, 144]) expect(play(rate, 9, island)).toEqual(reference);
+    told = new Set();
+    play(50, 9, island);
+    const flock = [instrument, ...companions.map((companion) => companion.instrument)];
+    expect(new Set(flock)).toEqual(new Set(instruments));
+    const touched = [...told].map((line) => line.split(" ") as [string, string]);
+    for (const [firefly, id] of touched) expect(island.soundObjects.find((stone) => stone.id === id)!.singsFor).toBe(flock[Number(firefly)]);
+    expect(new Set(touched.map(([, id]) => id)).size).toBe(island.soundObjects.length);
+  });
+
+  it("are all shown where they are, and wait while the visitor flies alone", () => {
+    const runtime = new MuseekaRuntime(island);
+    runtime.setPlaying(true);
+    for (let frame = 0; frame < 60; frame += 1) runtime.update(1 / 60);
+    const { time, player, companions } = runtime.update(0);
+    expect(player.position).toEqual(samplePathAtTime(island.paths[0], time));
+    island.paths[0].companions!.forEach((companion, index) => expect(companions[index].position).toEqual(samplePathAtTime({ ...island.paths[0], ...companion }, time)));
+
+    for (const { id, transform } of island.soundObjects) {
+      heard.length = 0;
+      runtime.setMode("path");
+      runtime.setMode("freefly", { position: transform.position, yaw: 0, pitch: 0 });
+      expect(runtime.update(0.02).companions).toEqual([]);
+      expect(heard.some((line) => line.includes(` ${id} `))).toBe(true);
+    }
   });
 });
 

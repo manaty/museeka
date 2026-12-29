@@ -5,9 +5,10 @@ import { FLIGHT_LIMITS } from "./flight";
 import { Island, landmarksOf } from "./landscape";
 import { compareProduced } from "./scoreCompare";
 import { simulateParcours } from "./scoreSimulator";
+import { weaveFlock, type Flight } from "./flock";
 import { buildStone, shapeOf, stoneIds, type NoteLooks } from "./stones";
-import { stopsOf, type Stop } from "./stops";
-import { weaveSong } from "./weaver";
+import { linesOf, stopsIn, type Line, type Stop } from "./stops";
+import { weaveSong, type Weave } from "./weaver";
 
 export type IslandOptions = {
   /** Same songs and same seed: same island. */
@@ -32,34 +33,43 @@ const TERRAIN = { type: "simple_island", radius: 96, heightScale: 10 } as const;
 const TEMPLE: [number, number] = [0, 0];
 const SPRING: [number, number] = [6, -34];
 
-/** Land one stone needs, in square metres. */
+/** Land one stone needs, in square metres; less in a group, whose fireflies pass each other's stones in silence. */
 const LAND_PER_STONE = 46;
+const LAND_IN_GROUP = 20;
+/** The least such an island can do with. */
+const CROWDED = 14;
 
 /**
  * Builds one island on which every score can be played by its own flight. Songs
  * are woven one after the other: each reuses the stones it finds and avoids the
  * rest, and no new stone is raised in the way of an earlier song.
+ *
+ * A song with several instruments has a firefly for each, and they fly together.
+ * Every firefly then has stones of its own, and makes only those sing.
  */
 export function generateSceneFromScores(scores: MusicScore[], { seed = 12345, meta, terrain: shape, looks, facing, onProgress }: IslandOptions = {}): SceneGenerationResult {
   const terrain: Terrain = { ...TERRAIN, ...shape, seed };
-  const songs = scores.map((score) => ({ score, stops: stopsOf(score) })).filter(({ stops }) => stops.length > 0);
-  if (songs.length === 0) throw new Error("There are no notes to place on the island.");
-
   const visualObjects = buildings(terrain);
   const island = new Island(terrain, landmarksOf(visualObjects));
-  const sectors = shareIsland(songs.map(({ stops }) => stops), island, facing);
-  const work = songs.reduce((sum, { stops }) => sum + stops.length, 0);
+  const room = (Math.PI * island.shore ** 2) / CROWDED / scores.length;
+  const songs = scores.map((score) => ({ score, lines: linesOf(score, room) })).filter(({ lines }) => lines.length > 0);
+  if (songs.length === 0) throw new Error("There are no notes to place on the island.");
+
+  const together = songs.some(({ lines }) => lines.length > 1);
+  const sectors = shareIsland(songs.map(({ lines }) => lines), island, facing);
+  const work = songs.reduce((sum, { lines }) => sum + stopsIn(lines), 0);
   let done = 0;
-  const flights = songs.map(({ score, stops }, song) => {
-    const flight = weaveSong(stops, island, {
+  const flocks = songs.map(({ score, lines }, song): Array<Weave & Partial<Flight>> => {
+    const options = {
       seed: seed * 7919 + song * 104729,
       duration: score.duration,
-      shapeOf: ({ sound }) => shapeOf(sound),
+      shapeOf: ({ sound }: Stop) => shapeOf(sound),
       sector: sectors[song],
-      onProgress: (share) => onProgress?.((done + share * stops.length) / work)
-    });
-    done += stops.length;
-    return flight;
+      onProgress: (share: number) => onProgress?.((done + share * stopsIn(lines)) / work)
+    };
+    const flock = together ? weaveFlock(lines, island, options) : [weaveSong(lines[0].stops, island, options)];
+    done += stopsIn(lines);
+    return flock;
   });
 
   const octaves = new Set(songs.flatMap(({ score }) => score.events.flatMap((event) => event.notes.map((note) => Math.floor(noteNameToMidi(note) / 12)))));
@@ -68,21 +78,26 @@ export function generateSceneFromScores(scores: MusicScore[], { seed = 12345, me
   const idFor = stoneIds();
   const soundObjects = island.songs.stones.map((stone) => buildStone(stone, idFor(stone.stop.sound), register, looks));
 
-  const paths: Path3D[] = songs.map(({ score }, song) => ({
-    id: score.id.replace(/_/g, "-"),
-    name: score.name,
-    duration: flights[song].duration,
-    mode: "flying",
-    speedScale: 1,
-    constraints: { ...FLIGHT_LIMITS, maxCurvature: 4 },
-    points: flights[song].points,
-    interpolation: "hermite"
-  }));
+  const paths = songs.map(({ score }, song): Path3D => {
+    const [{ duration, points, instrument }, ...others] = flocks[song];
+    return {
+      id: score.id.replace(/_/g, "-"),
+      name: score.name,
+      duration,
+      mode: "flying",
+      speedScale: 1,
+      constraints: { ...FLIGHT_LIMITS, maxCurvature: 4 },
+      points,
+      interpolation: "hermite",
+      ...(instrument && { instrument }),
+      ...(others.length > 0 && { companions: others.map((other) => ({ instrument: other.instrument!, points: other.points })) })
+    };
+  });
 
-  const plans = songs.map(({ score, stops }, song): FoldingPlan => ({
+  const plans = songs.map(({ score, lines }, song): FoldingPlan => ({
     scoreId: score.id,
     pathId: paths[song].id,
-    reuseRate: 1 - flights[song].stones.length / stops.length,
+    reuseRate: 1 - flocks[song].reduce((sum, { stones }) => sum + stones.length, 0) / stopsIn(lines),
     analysis: compareProduced(score, simulateParcours(paths[song], soundObjects, terrain).produced)
   }));
 
@@ -128,10 +143,11 @@ function buildings(terrain: Terrain): IslandScene["visualObjects"] {
  * a finished song can be seen in one look. Songs with sounds in common sit side
  * by side, where one can borrow the other's stones.
  */
-function shareIsland(songs: Stop[][], { shore }: Island, facing?: number): Array<{ bearing: number; halfWidth: number }> {
-  const sounds = songs.map((stops) => new Set(stops.map(({ sound }) => sound.key)));
+function shareIsland(songs: Line[][], { shore }: Island, facing?: number): Array<{ bearing: number; halfWidth: number }> {
+  const sounds = songs.map((lines) => new Set(lines.flatMap(({ stops }) => stops.map(({ sound }) => sound.key))));
   const landPerRadian = 0.4 * shore ** 2;
-  const widths = songs.map((stops, song) => Math.max(0.9, (Math.min(stops.length, sounds[song].size * 1.5 + 6) * LAND_PER_STONE) / landPerRadian));
+  const landFor = (lines: Line[], song: number) => (lines.length > 1 ? stopsIn(lines) * LAND_IN_GROUP : Math.min(stopsIn(lines), sounds[song].size * 1.5 + 6) * LAND_PER_STONE);
+  const widths = songs.map((lines, song) => Math.max(0.9, landFor(lines, song) / landPerRadian));
   const total = widths.reduce((sum, width) => sum + width, 0);
   const squeeze = Math.min(1, (Math.PI * 2) / total);
   const gap = Math.max(0, Math.PI * 2 - total) / songs.length;

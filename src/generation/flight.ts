@@ -104,8 +104,8 @@ export function fly({ from, to, start, duration, leaving, arriving }: Course, { 
   const slopeTo = ground.slope(to.x, to.z);
   const rising = slopeFrom[0] * leaving[0] + slopeFrom[1] * leaving[1];
   const landing = slopeTo[0] * arriving[0] + slopeTo[1] * arriving[1];
-  // Longer waits leap higher, as anything thrown would.
-  const leap = Math.min(5, 0.9 * duration * duration);
+  // Longer waits leap higher, as anything thrown would. At rest it just glides.
+  const leap = from.aloft || to.aloft ? 0 : Math.min(5, 0.9 * duration * duration);
   let hop = leap;
   for (let i = 1; i < steps; i += 1) {
     const lack = samples[i * 3 + 1] - hermite(from.y, rising, to.y, landing, duration, i / steps);

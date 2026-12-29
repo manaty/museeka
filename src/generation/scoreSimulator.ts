@@ -2,7 +2,7 @@ import type { AudioGenerator, Encounter, InstrumentId, IslandScene, MappingOutpu
 import { computeEncounter, ENCOUNTER_STEP } from "../core/encounter";
 import { fieldReach } from "../core/fields";
 import { evaluateMapping } from "../core/mappings";
-import { aboveGround, samplePathState } from "../core/path";
+import { aboveGround, canSing, flightsOf, samplePathState } from "../core/path";
 import { restingTrigger, stepTrigger } from "../core/trigger";
 import { midiToNoteName, noteNameToMidi } from "../music/notes";
 
@@ -24,7 +24,6 @@ export type SimulationResult = {
   pathId: string;
   duration: number;
   produced: ProducedNote[];
-  sampleCount: number;
 };
 
 function mappedParams(object: SoundObject, encounter: Encounter): Partial<Record<MappingOutput, number>> {
@@ -152,8 +151,14 @@ function emitDroneOff(object: SoundObject, time: number, produced: ProducedNote[
   }
 }
 
-/** Flies `path` over the island and writes down every note its objects sing. */
+/** Flies `path` over the island, with all its fireflies, and writes down every note the objects sing. */
 export function simulateParcours(path: Path3D, objects: SoundObject[], terrain: IslandScene["terrain"]): SimulationResult {
+  const produced = flightsOf(path).flatMap((flight) => simulateFlight(flight, objects.filter((object) => canSing(flight, object)), terrain));
+  produced.sort((a, b) => a.time - b.time || a.midi - b.midi);
+  return { pathId: path.id, duration: path.duration, produced };
+}
+
+function simulateFlight(path: Path3D, objects: SoundObject[], terrain: IslandScene["terrain"]): ProducedNote[] {
   const listeners = objects.map((object) => ({ object, reach: fieldReach(object.field), state: restingTrigger(), near: false, sustained: false, sung: false }));
   const produced: ProducedNote[] = [];
   const totalSteps = Math.ceil(path.duration / SIM_DT) + 1;
@@ -200,13 +205,5 @@ export function simulateParcours(path: Path3D, objects: SoundObject[], terrain: 
   for (const { object, sustained } of listeners) {
     if (sustained) emitDroneOff(object, path.duration, produced);
   }
-
-  produced.sort((a, b) => a.time - b.time || a.midi - b.midi);
-
-  return {
-    pathId: path.id,
-    duration: path.duration,
-    produced,
-    sampleCount: totalSteps
-  };
+  return produced;
 }

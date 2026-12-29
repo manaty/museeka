@@ -35,7 +35,7 @@ export class PlaybackController {
     this.previousTime = this.time;
   }
 
-  update(dt: number): PlayerState {
+  update(dt: number) {
     this.previousTime = this.time;
 
     if (this.playing) {
@@ -45,12 +45,11 @@ export class PlaybackController {
         this.playing = false;
       }
     }
-
-    return samplePathState(this.path, this.time, this.previousTime);
   }
 
-  getState(): PlayerState {
-    return samplePathState(this.path, this.time, this.previousTime);
+  /** Where a firefly of the song is now. */
+  getState(path = this.path): PlayerState {
+    return samplePathState(path, this.time, this.previousTime);
   }
 
   getTime() {

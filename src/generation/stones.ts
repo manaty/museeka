@@ -121,7 +121,8 @@ export function buildStone(stone: Stone, id: string, register: (midi: number) =>
     trigger,
     audio,
     mappings: [LOUDNESS, { input: "encounter.approachSpeed", output: "brightness", curve: { type: "exponential", k: 1.4 }, range: [audio.generator === "note" ? 0.3 : 0.25, 1] }],
-    visual: { model: look.model, color: look.color, activeGlow: true }
+    visual: { model: look.model, color: look.color, activeGlow: true },
+    ...(stone.singsFor && { singsFor: stone.singsFor })
   };
 }
 

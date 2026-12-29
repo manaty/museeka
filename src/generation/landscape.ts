@@ -1,5 +1,5 @@
 import { terrainGroundY } from "../core/terrain";
-import type { IslandScene, Terrain } from "../core/types";
+import type { InstrumentId, IslandScene, Terrain } from "../core/types";
 import type { Stop } from "./stops";
 
 /** Centre of every stone's field: the height of the opening in an arch. */
@@ -12,6 +12,8 @@ export type Spot = {
   /** A firefly inside these radii makes the stone sing; a safety margin is included. */
   across: number;
   up: number;
+  /** Only a place in the air, where a firefly passes while it rests. */
+  aloft?: boolean;
 };
 
 export type Stone = Spot & {
@@ -21,6 +23,8 @@ export type Stone = Spot & {
   /** Direction of the first flight through it, in radians. */
   heading: number;
   stop: Stop;
+  /** The one firefly that makes it sing, where several fly together. */
+  singsFor?: InstrumentId;
 };
 
 export type Box = { x0: number; x1: number; z0: number; z1: number };
@@ -139,19 +143,57 @@ export function passesThrough(air: ArrayLike<number>, x: number, y: number, z: n
 /** Where stones stand, as shares of the island's radius: off the summit and clear of the waves. */
 const SUMMIT = 20 / 96;
 const SHORE = 76 / 96;
+/** How far a song may stray into its neighbours' land for free. */
+const BORDER = 12;
+
+/** Slice of the island a song prefers, in radians. */
+export type Sector = { bearing: number; halfWidth: number };
+
+/** The bulk of a stone, which fireflies of other instruments fly around without making it sing. */
+export const BODY = { across: 1.2, up: 1.4 };
 
 /** The land, its buildings and every song already woven on it. */
 export class Island {
   readonly ground: Ground;
+  /** Every stone and all the air flown through. */
   readonly songs = new Layer();
+  /** The stones again, only as large as they look. */
+  readonly bodies = new Layer();
   readonly radius: number;
   readonly summit: number;
   readonly shore: number;
+  private readonly voices = new Map<InstrumentId, Layer>();
 
   constructor(terrain: Terrain, readonly landmarks: Landmark[]) {
     this.ground = new Ground(terrain);
     this.radius = terrain.radius;
     this.summit = terrain.radius * SUMMIT;
     this.shore = terrain.radius * SHORE;
+  }
+
+  /** What matters to one firefly's music: the stones of its instrument, or all of them when it plays alone. */
+  voice(instrument?: InstrumentId): Layer {
+    if (!instrument) return this.songs;
+    let layer = this.voices.get(instrument);
+    if (!layer) this.voices.set(instrument, (layer = new Layer()));
+    return layer;
+  }
+
+  /** What a spot costs whoever flies there: shore, summit and other songs' land. `margin` keeps that much further from the first two. */
+  placeCost(x: number, z: number, { bearing, halfWidth }: Sector, margin = 0): number {
+    const radius = Math.hypot(x, z);
+    const angle = Math.atan2(x, z) - bearing;
+    const turn = Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)));
+    const abroad = Math.max(0, Math.max(0, turn - halfWidth) * radius - BORDER);
+    return Math.max(0, radius - (this.shore - 8 - margin)) * 0.12 + Math.max(0, this.summit + 6 + margin - radius) * 0.08 + Math.min(2.5, abroad * 0.05);
+  }
+
+  /** Raises the stones of a finished flight. */
+  settle(stones: Stone[], air: Float32Array[], instrument?: InstrumentId) {
+    for (const layer of new Set([this.songs, this.voice(instrument)])) {
+      for (const stone of stones) layer.addStone(stone);
+      for (const samples of air) layer.addAir(samples);
+    }
+    if (instrument) for (const stone of stones) this.bodies.addStone({ ...stone, ...BODY });
   }
 }

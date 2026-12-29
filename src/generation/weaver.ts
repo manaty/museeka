@@ -1,7 +1,8 @@
 import { ENCOUNTER_STEP } from "../core/encounter";
-import type { PathPoint, Vec3 } from "../core/types";
+import type { InstrumentId, PathPoint, Vec3 } from "../core/types";
 import { fly, type Airspace, type Course, type Drift, type Leg } from "./flight";
-import { Layer, passesThrough, STONE_HEIGHT, type Box, type Island, type Stone } from "./landscape";
+import type { Guide, Mark } from "./guide";
+import { BODY, Layer, passesThrough, STONE_HEIGHT, type Box, type Island, type Sector, type Spot, type Stone } from "./landscape";
 import { createSeededRandom, type Random } from "./random";
 import type { Stop } from "./stops";
 
@@ -22,12 +23,24 @@ const LEAD = ENCOUNTER_STEP;
 /** Shortest leg, in listening steps. */
 const MIN_TICKS = 7;
 
+/** Seconds a flight goes on after its last stone. */
+export const AFTERWARDS = 0.8;
+
+// Flying with others.
+/** Stones stand up to this far from the middle of the group, in metres, and as near as `COSY` for free. */
+const NEARBY = 6.5;
+const COSY = 4;
+/** As much room as is ever kept between the stones of two instruments. */
+const NEIGHBOURS = 2.6;
+/** Height at rest, in metres above the ground: out of the reach of every stone. */
+const ALOFT = 4.5;
+/** Seconds between two turns of it. */
+const TURN = 0.9;
+
 // The land, in metres.
 const GENTLE_SLOPE = 0.4;
 const SPACING = 3.5;
 const ROOMY = 6;
-/** How far a song may stray into its neighbours' land for free. */
-const BORDER = 12;
 
 // The search.
 const BEAM = 12;
@@ -46,6 +59,8 @@ const RETURN_NOTICE = 10;
 
 // Turns.
 const MIN_SPEED = 2.5;
+/** Ways to swing from open air into the first stone, and from the last one out again, in degrees. */
+const SWINGS = [0, 25, -25, 50, -50, 80, -80, 120, -120, 180];
 /** Turns sharper than this swing out to one side. */
 const HAIRPIN = (130 * Math.PI) / 180;
 /** 0 crosses a stone slowly like a thrown ball, 1 at full speed like a wheel. */
@@ -54,14 +69,23 @@ const ROUNDNESS = 0.7;
 /** How close a pass must be for a given sound, and how soon it can sound again. */
 export type StoneShape = { across: number; up: number; cooldown: number };
 
+/** The group a firefly flies with. */
+export type Company = {
+  guide: Guide;
+  /** Where it circles while it rests, in radians. */
+  seat: number;
+};
+
 export type WeaveOptions = {
   /** Changes every random choice, so each attempt is a different flight. */
   seed: number;
   /** Length of the piece, in seconds. */
   duration: number;
   shapeOf: (stop: Stop) => StoneShape;
-  /** Slice of the island this song prefers, in radians. */
-  sector: { bearing: number; halfWidth: number };
+  sector: Sector;
+  /** What this firefly plays, on an island where each has its own stones and passes the others in silence. */
+  instrument?: InstrumentId;
+  company?: Company;
   onProgress?: (share: number) => void;
 };
 
@@ -77,24 +101,42 @@ export type Weave = {
 };
 
 /** How picky the search is; it only lowers its standards when nothing else fits. */
-type Care = { spacing: number; topSpeed: number; headings: number[]; desperate: boolean };
+type Care = {
+  spacing: number;
+  /** Room between the stones of two instruments, which never sing for the same firefly. */
+  neighbours: number;
+  topSpeed: number;
+  headings: number[];
+  /** Go around the stones of other instruments too, though they stay silent. */
+  polite: boolean;
+  desperate: boolean;
+};
 
 const ALL_ROUND = Array.from({ length: 72 }, (_, index) => ((index % 24) * 15 + 180) % 360);
-const CALM: Care = { spacing: SPACING, topSpeed: 19, headings: [0, 18, -18, 38, -38, 62, -62, 92, -92, 130, -130, 175], desperate: false };
-const KEEN: Care = { spacing: 3, topSpeed: 23, headings: ALL_ROUND, desperate: false };
-const DESPERATE: Care = { spacing: 1.2, topSpeed: Infinity, headings: ALL_ROUND, desperate: true };
+const CALM: Care = { spacing: SPACING, neighbours: NEIGHBOURS, topSpeed: 19, headings: [0, 18, -18, 38, -38, 62, -62, 92, -92, 130, -130, 175], polite: true, desperate: false };
+const KEEN: Care = { spacing: 3, neighbours: 2, topSpeed: 23, headings: ALL_ROUND, polite: false, desperate: false };
+const DESPERATE: Care = { spacing: 1.2, neighbours: 1.2, topSpeed: Infinity, headings: ALL_ROUND, polite: false, desperate: true };
+
+/** A place in the air where a flight changes course, and its ground velocity there. */
+type Turn = Spot & { time: number; drift: Drift };
+
+/** A straight stretch of a way: its mean ground velocity, and how long it lasts. */
+type Stretch = { drift: Drift; time: number };
+
+/** How to get from one stone to the next: straight there, or after some time aloft with the others. */
+type Way = { turns: Turn[]; first: Stretch; last: Stretch };
 
 /** One flight still in the running, as a chain of moments back to the start. */
 type Branch = {
   parent: Branch | null;
-  /** Last finished leg. It arrives at the stone before `stone`, whose way out was still open. */
-  leg: Leg | null;
+  /** Last finished way. It arrives at the stone before `stone`, whose way out was still open. */
+  legs: Leg[];
   stone: Stone;
   isNew: boolean;
   /** Ground velocity through the previous stone. */
   through: Drift;
-  /** Mean ground velocity from there to `stone`. */
-  toward: Drift;
+  /** From there to `stone`. */
+  way: Way;
   cost: number;
   /** Every stone touched, in order. */
   trail: Stone[];
@@ -102,25 +144,26 @@ type Branch = {
   recent: Stone[];
 };
 
-type Option = Pick<Branch, "stone" | "isNew" | "through" | "toward" | "cost"> & { branch: Branch };
+type Option = Pick<Branch, "stone" | "isNew" | "through" | "way" | "cost"> & { branch: Branch };
 
-/** Weaves a song several times and settles the flight that needs the least. */
+const NOWHERE: Way = { turns: [], first: { drift: [0, 0], time: 1 }, last: { drift: [0, 0], time: 1 } };
+
+/** Weaves a song several times and settles the flight that needs the least. In a group, the first that has everything will do. */
 export function weaveSong(stops: Stop[], island: Island, options: WeaveOptions): Weave {
   const attempts = stops.length > 240 ? 2 : 4;
   let best: Weave | null = null;
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
+  for (let attempt = 0; attempt < attempts && !(options.company && best?.compromises === 0); attempt += 1) {
     const onProgress = (share: number) => options.onProgress?.((attempt + share) / attempts);
     const weave = new Weaver(stops, island, { ...options, seed: options.seed + attempt * 15485863, onProgress }).weave();
     if (!best || weave.cost < best.cost) best = weave;
   }
-  for (const stone of best!.stones) island.songs.addStone(stone);
-  for (const { samples } of best!.legs) island.songs.addAir(samples);
+  island.settle(best!.stones, best!.legs.map(({ samples }) => samples), options.instrument);
   return best!;
 }
 
 class Weaver {
   /** When the firefly is closest to each stone, on the grid everyone listens to. */
-  private readonly times: number[] = [];
+  private readonly times: number[];
   private readonly shapes: StoneShape[];
   private readonly echoes: Array<Echo | null>;
   private readonly random: Random;
@@ -129,40 +172,36 @@ class Weaver {
   private readonly drawn = new Layer();
   private sharedPast: Branch | null = null;
   private compromises = 0;
+  /** Stones already there that this firefly can make sing, and the air it cannot raise more in. */
+  private readonly voice: Layer;
 
   constructor(private readonly stops: Stop[], private readonly island: Island, private readonly options: WeaveOptions) {
-    let tick = -MIN_TICKS;
-    for (const { time } of stops) {
-      tick = Math.max(0, tick + MIN_TICKS, Math.round((time - LEAD) / ENCOUNTER_STEP));
-      this.times.push(tick * ENCOUNTER_STEP);
-    }
+    this.times = timesOf(stops);
+    this.voice = island.voice(options.instrument);
     this.shapes = stops.map(options.shapeOf);
     this.echoes = findEchoes(stops);
     this.random = createSeededRandom(options.seed);
-    this.reach = Math.max(...this.shapes.map(({ across }) => across), ...island.songs.stones.map(({ across }) => across));
+    this.reach = Math.max(...this.shapes.map(({ across }) => across), ...this.voice.stones.map(({ across }) => across));
   }
 
   weave(): Weave {
     const best = this.search();
-    const { stops, times } = this;
-    const last = stops.length - 1;
+    const { times } = this;
+    const { company } = this.options;
+    const last = times.length - 1;
     const stones = [...this.drawn.stones, ...best.recent];
     const legs: Leg[] = [];
-    for (let branch: Branch | null = best; branch; branch = branch.parent) if (branch.leg) legs.unshift(branch.leg);
-    if (last > 0) {
-      const leaving = last === 1 ? best.toward : best.through;
-      const closing: Course = { from: best.trail[last - 1], to: best.stone, start: times[last - 1], duration: times[last] - times[last - 1], leaving, arriving: best.toward };
-      legs.push(this.flyOrForce(closing, best));
-    }
+    for (let branch: Branch | null = best; branch; branch = branch.parent) legs.unshift(...branch.legs);
+    if (last > 0) legs.push(...this.flyOrForce([this.course(best.trail[last - 1], best.stone, last, best.way, last === 1 ? best.way.first.drift : best.through, best.way.last.drift)], best));
 
     const { bearing } = this.options.sector;
     const opening: Drift = legs.length > 0 ? ground(legs[0].velocityFrom) : [Math.cos(bearing) * 6, -Math.sin(bearing) * 6];
     const ending: Drift = legs.length > 0 ? ground(legs[legs.length - 1].velocityTo) : opening;
-    const duration = Math.max(this.options.duration, times[last] + 0.8);
+    const duration = Math.max(this.options.duration, times[last] + AFTERWARDS);
     const first = best.trail[0];
     const runUp = times[0] > 0 && times[0] <= 0.3;
-    if (times[0] > 0.3) legs.unshift(this.flyFromSky(first, opening, times[0], best));
-    legs.push(this.flyToSky(best.stone, ending, times[last], duration - times[last], best));
+    if (times[0] > 0.3) legs.unshift(...(company ? this.flyFromOthers(first, opening, times[0], best) : this.flyFromSky(first, opening, times[0], best)));
+    legs.push(...(company ? this.flyToOthers(best.stone, ending, times[last], duration, best) : this.flyToSky(best.stone, ending, times[last], duration, best)));
 
     const points: PathPoint[] = [];
     const add = (t: number, p: Vec3, v: Vec3) => points.push({ t: rounded(t), p: p.map(rounded) as Vec3, v: v.map(rounded) as Vec3 });
@@ -221,7 +260,7 @@ class Weaver {
     for (let branch: Branch | null = shared; branch && branch !== this.sharedPast; branch = branch.parent) fresh.unshift(branch);
     for (const branch of fresh) {
       if (branch.isNew) this.drawn.addStone(branch.stone);
-      if (branch.leg) this.drawn.addAir(branch.leg.samples);
+      for (const { samples } of branch.legs) this.drawn.addAir(samples);
       branch.trail = []; // later flights have their own
     }
     const filed = fresh.filter(({ isNew }) => isNew).length;
@@ -230,55 +269,53 @@ class Weaver {
   }
 
   private beginnings(): Branch[] {
-    const { bearing, halfWidth } = this.options.sector;
+    const { sector: { bearing, halfWidth }, company } = this.options;
     const branches: Branch[] = [];
-    const begin = (stone: Stone, isNew: boolean, cost: number) =>
-      branches.push({ parent: null, leg: null, stone, isNew, through: [0, 0], toward: [0, 0], cost, trail: [stone], recent: isNew ? [stone] : [] });
-    for (const stone of this.island.songs.withKey(this.stops[0].sound.key)) begin(stone, false, this.placeCost(stone.x, stone.z) - SHARED_BONUS);
+    const begin = (stone: Stone, isNew: boolean, cost: number) => {
+      const apart = this.apart(stone, 0);
+      if (apart !== null) branches.push({ parent: null, legs: [], stone, isNew, through: [0, 0], way: NOWHERE, cost: cost + apart, trail: [stone], recent: isNew ? [stone] : [] });
+    };
+    for (const stone of this.voice.withKey(this.stops[0].sound.key)) begin(stone, false, this.placeCost(stone.x, stone.z) - SHARED_BONUS);
     for (let attempt = 0; attempt < 300 && branches.length < BEAM; attempt += 1) {
       // Look in the song's own land first, then ever further around.
       const angle = bearing + (this.random() - 0.5) * (halfWidth * 1.4 + attempt / 50);
-      const radius = this.island.radius * (0.375 + this.random() * 0.27);
-      const x = Math.sin(angle) * radius;
-      const z = Math.cos(angle) * radius;
-      const site = this.siteCost(x, z, 0, null, CALM);
+      const [x, z] = company ? this.nearby(company, 0, angle) : around([0, 0], angle, this.island.radius * (0.375 + this.random() * 0.27));
+      const site = this.siteCost(x, z, 0, null, company && attempt > 150 ? KEEN : CALM);
       if (site !== null) begin(this.raise(x, z, 0, angle + Math.PI / 2), true, 1 + site + this.placeCost(x, z));
     }
     if (branches.length === 0) {
-      const radius = this.island.radius / 2;
-      begin(this.raise(Math.sin(bearing) * radius, Math.cos(bearing) * radius, 0, bearing), true, 1);
+      const [x, z] = company ? company.guide.at(this.times[0]) : around([0, 0], bearing, this.island.radius / 2);
+      begin(this.raise(x, z, 0, bearing), true, 1);
     }
     return branches;
   }
 
   /** The best `width` ways to carry on to moment `k`. */
   private extend(beam: Branch[], k: number, width: number, care: Care): Branch[] {
-    const { times } = this;
     const next: Branch[] = [];
     const arrivals = new Map<Stone, number>();
     const options = beam.flatMap((branch) => this.optionsFrom(branch, k, care)).sort((a, b) => a.cost - b.cost);
-    for (const { branch, stone, isNew, through, toward, cost } of options) {
+    for (const { branch, stone, isNew, through, way, cost } of options) {
       if (next.length >= width && cost > next[next.length - 1].cost) break;
       const arrived = arrivals.get(stone) ?? 0;
       if (arrived >= PER_TARGET) continue;
-      const airspace = this.airspace(branch, isNew ? stone : null);
-      let leg: Leg | null = null;
+      const airspace = this.airspace(branch, care.polite, isNew ? stone : null);
+      let legs: Leg[] | null = [];
       if (k >= 2) {
-        const leaving = k === 2 ? branch.toward : branch.through;
-        leg = fly({ from: branch.trail[k - 2], to: branch.stone, start: times[k - 2], duration: times[k - 1] - times[k - 2], leaving, arriving: through }, airspace, care.desperate);
-        if (!leg) continue;
+        const leaving = k === 2 ? branch.way.first.drift : branch.through;
+        legs = this.fly(this.course(branch.trail[k - 2], branch.stone, k - 1, branch.way, leaving, through), airspace, care.desperate);
+        if (!legs) continue;
       }
       // Make sure the way ahead is open too, or this branch is a dead end.
-      const ahead: Course = { from: branch.stone, to: stone, start: times[k - 1], duration: times[k] - times[k - 1], leaving: through, arriving: toward };
-      if (!care.desperate && !fly(ahead, airspace)) continue;
+      if (!care.desperate && !this.fly(this.course(branch.stone, stone, k, way, through, way.last.drift), airspace)) continue;
       next.push({
         parent: branch,
-        leg,
+        legs,
         stone,
         isNew,
         through,
-        toward,
-        cost: cost + (leg?.strain ?? 0),
+        way,
+        cost: legs.reduce((sum, { strain }) => sum + strain, cost),
         trail: [...branch.trail, stone],
         recent: isNew ? [...branch.recent, stone] : branch.recent
       });
@@ -291,23 +328,28 @@ class Weaver {
 
   private optionsFrom(branch: Branch, k: number, care: Care): Option[] {
     const { times, stops, random } = this;
+    const { company } = this.options;
     const { sound } = stops[k];
     const here = branch.stone;
     const gap = times[k] - times[k - 1];
     const options: Option[] = [];
 
     const consider = (stone: Stone, isNew: boolean, base: number) => {
-      const toward: Drift = [(stone.x - here.x) / gap, (stone.z - here.z) / gap];
-      const speed = Math.hypot(...toward);
-      if (speed > care.topSpeed) return;
-      let through = toward;
-      let cost = branch.cost + base + this.placeCost(stone.x, stone.z) * 0.5 + this.lateness(branch, stone, k) + 0.1 * Math.max(0, (speed - 11) / 4) ** 2;
+      const way = this.wayTo(here, stone, k);
+      const { drift } = way.first;
+      const speed = Math.hypot(...drift);
+      if (speed > care.topSpeed || Math.hypot(...way.last.drift) > care.topSpeed) return;
+      const apart = this.apart(stone, k);
+      if (apart === null) return;
+      let through = drift;
+      let cost = branch.cost + base + apart + this.placeCost(stone.x, stone.z) * 0.5 + this.lateness(branch, stone, k) + 0.1 * Math.max(0, (speed - 11) / 4) ** 2;
       if (k >= 2) {
-        through = crossing(branch, toward, times[k - 1] - times[k - 2], gap);
-        const straightness = (branch.toward[0] * toward[0] + branch.toward[1] * toward[1]) / Math.max(0.01, Math.hypot(...branch.toward) * speed);
+        const { last, turns } = branch.way;
+        through = crossing(last, turns.length > 0 ? turns[turns.length - 1].drift : branch.through, way.first);
+        const straightness = (last.drift[0] * drift[0] + last.drift[1] * drift[1]) / Math.max(0.01, Math.hypot(...last.drift) * speed);
         cost += 0.22 * (1 - straightness);
       }
-      options.push({ branch, stone, isNew, through, toward, cost });
+      options.push({ branch, stone, isNew, through, way, cost });
     };
 
     const ready = (stone: Stone) => {
@@ -317,18 +359,27 @@ class Weaver {
     };
     for (const stone of branch.recent) if (stone.key === sound.key && ready(stone)) consider(stone, false, 0);
     for (const stone of this.drawn.withKey(sound.key)) if (ready(stone)) consider(stone, false, 0);
-    for (const stone of this.island.songs.withKey(sound.key)) if (ready(stone)) consider(stone, false, -SHARED_BONUS);
+    for (const stone of this.voice.withKey(sound.key)) if (ready(stone)) consider(stone, false, -SHARED_BONUS);
 
+    const settle = ([x, z]: Drift, heading: number) => {
+      const site = this.siteCost(x, z, k, branch, care);
+      if (site !== null) consider(this.raise(x, z, k, heading), true, 1 + site);
+    };
     // Fresh spots, mostly ahead.
-    const course = k >= 2 ? Math.atan2(...branch.toward) : Math.atan2(here.x, here.z) + Math.PI / 2;
+    const course = k >= 2 ? Math.atan2(...branch.way.last.drift) : Math.atan2(here.x, here.z) + Math.PI / 2;
     const stride = Math.min(14, Math.max(SPACING + 0.2, 6.5 * gap + 1.4));
     for (const turn of care.headings) {
       const heading = course + ((turn + (random() - 0.5) * 16) * Math.PI) / 180;
       const distance = Math.max(care.spacing + 0.05, stride * (0.8 + random() * 0.5));
-      const x = here.x + Math.sin(heading) * distance;
-      const z = here.z + Math.cos(heading) * distance;
-      const site = this.siteCost(x, z, k, branch, care);
-      if (site !== null) consider(this.raise(x, z, k, heading), true, 1 + site);
+      settle(around([here.x, here.z], heading, distance), heading);
+    }
+    // And some around the others, wherever they are by then, or as far on the way there as one can get.
+    if (company) {
+      for (const turn of care.headings) {
+        const [x, z] = this.nearby(company, k, course + ((turn + (random() - 0.5) * 30) * Math.PI) / 180);
+        const heading = Math.atan2(x - here.x, z - here.z);
+        settle(around([here.x, here.z], heading, Math.min(Math.hypot(x - here.x, z - here.z), Math.max(care.spacing + 0.05, 12 * gap * (0.8 + random() * 0.5)))), heading);
+      }
     }
     return options;
   }
@@ -347,15 +398,22 @@ class Weaver {
 
   // ─── Places ──────────────────────────────────────────────────────────────
 
-  /** What a spot costs whoever flies there: shore, summit and other songs' land. */
   private placeCost(x: number, z: number): number {
-    const { bearing, halfWidth } = this.options.sector;
-    const { shore, summit } = this.island;
-    const radius = Math.hypot(x, z);
-    const angle = Math.atan2(x, z) - bearing;
-    const turn = Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)));
-    const abroad = Math.max(0, Math.max(0, turn - halfWidth) * radius - BORDER);
-    return Math.max(0, radius - (shore - 8)) * 0.12 + Math.max(0, summit + 6 - radius) * 0.08 + Math.min(2.5, abroad * 0.05);
+    return this.island.placeCost(x, z, this.options.sector);
+  }
+
+  /** A spot within reach of the group, where it is at moment `k`. */
+  private nearby({ guide }: Company, k: number, angle: number): Drift {
+    return around(guide.at(this.times[k]), angle, NEARBY * Math.sqrt(this.random()));
+  }
+
+  /** What it costs to be this far from the others, or null if it is too far. */
+  private apart({ x, z }: Stone, k: number): number | null {
+    const { company } = this.options;
+    if (!company) return 0;
+    const [middleX, middleZ] = company.guide.at(this.times[k]);
+    const away = Math.hypot(middleX - x, middleZ - z);
+    return away > NEARBY ? null : 0.04 * Math.max(0, away - COSY) ** 2;
   }
 
   /** Cost of raising a stone here, or null if it would be in the way. A desperate search pays instead. */
@@ -364,9 +422,14 @@ class Weaver {
     if (Math.hypot(x, z) > shore) return null;
     for (const landmark of landmarks) if (Math.hypot(landmark.x - x, landmark.z - z) < landmark.radius + 2) return null;
     let room = ROOMY;
-    for (const stone of this.stonesWithin(branch, { x0: x - ROOMY, x1: x + ROOMY, z0: z - ROOMY, z1: z + ROOMY })) room = Math.min(room, Math.hypot(stone.x - x, stone.z - z));
+    for (const stone of this.stonesWithin(this.voice, branch, { x0: x - ROOMY, x1: x + ROOMY, z0: z - ROOMY, z1: z + ROOMY })) room = Math.min(room, Math.hypot(stone.x - x, stone.z - z));
     if (room < care.spacing) return null;
-    const blocked = this.flownThrough(x, land.at(x, z) + STONE_HEIGHT, z, k, branch);
+    const y = land.at(x, z) + STONE_HEIGHT;
+    if (this.options.instrument) {
+      for (const stone of this.island.songs.stonesWithin({ x0: x - NEIGHBOURS, x1: x + NEIGHBOURS, z0: z - NEIGHBOURS, z1: z + NEIGHBOURS })) if (Math.hypot(stone.x - x, stone.z - z) < care.neighbours) return null;
+      if (care.polite && this.island.songs.flownThrough(x, y, z, BODY.across, BODY.up)) return null;
+    }
+    const blocked = this.flownThrough(x, y, z, k, branch);
     if (blocked && !care.desperate) return null;
     const steepness = Math.hypot(...land.slope(x, z));
     return (blocked ? 4 : 0) + (ROOMY - room) * 0.12 + Math.max(0, steepness - GENTLE_SLOPE) * 2;
@@ -375,71 +438,161 @@ class Weaver {
   /** Would a stone here sing for a flight that is already drawn? */
   private flownThrough(x: number, y: number, z: number, k: number, branch: Branch | null): boolean {
     const { across, up } = this.shapes[k];
-    if (this.island.songs.flownThrough(x, y, z, across, up) || this.drawn.flownThrough(x, y, z, across, up)) return true;
+    if (this.voice.flownThrough(x, y, z, across, up) || this.drawn.flownThrough(x, y, z, across, up)) return true;
     for (let past = branch; past && past !== this.sharedPast; past = past.parent) {
-      if (!past.leg) continue;
-      const { box, samples } = past.leg;
-      if (x < box.x0 - across || x > box.x1 + across || z < box.z0 - across || z > box.z1 + across) continue;
-      if (passesThrough(samples, x, y, z, across, up)) return true;
+      for (const { box, samples } of past.legs) {
+        if (x < box.x0 - across || x > box.x1 + across || z < box.z0 - across || z > box.z1 + across) continue;
+        if (passesThrough(samples, x, y, z, across, up)) return true;
+      }
     }
     return false;
   }
 
-  private stonesWithin(branch: Branch | null, box: Box): Stone[] {
-    const found = [...this.island.songs.stonesWithin(box), ...this.drawn.stonesWithin(box)];
+  private stonesWithin(standing: Layer, branch: Branch | null, box: Box): Stone[] {
+    const found = [...standing.stonesWithin(box), ...this.drawn.stonesWithin(box)];
     for (const stone of branch?.recent ?? []) if (stone.x > box.x0 && stone.x < box.x1 && stone.z > box.z0 && stone.z < box.z1) found.push(stone);
     return found;
   }
 
   private raise(x: number, z: number, k: number, heading: number): Stone {
     const stop = this.stops[k];
-    return { key: stop.sound.key, x, y: this.island.ground.at(x, z) + STONE_HEIGHT, z, ...this.shapes[k], length: stop.sound.length, heading, stop };
+    return { key: stop.sound.key, x, y: this.island.ground.at(x, z) + STONE_HEIGHT, z, ...this.shapes[k], length: stop.sound.length, heading, stop, singsFor: this.options.instrument };
   }
 
   // ─── Flying ──────────────────────────────────────────────────────────────
 
-  private airspace(branch: Branch, planned: Stone | null = null): Airspace {
-    const { ground: land, landmarks } = this.island;
+  /** Everything a flight has to miss. `polite` ones also go around stones that would stay silent. */
+  private airspace(branch: Branch, polite: boolean, planned: Stone | null = null): Airspace {
+    const { ground: land, landmarks, bodies } = this.island;
+    const { instrument } = this.options;
     return {
       ground: land,
       landmarks,
       reach: this.reach,
-      stonesWithin: (box) => (planned ? [...this.stonesWithin(branch, box), planned] : this.stonesWithin(branch, box))
+      stonesWithin: (box) => {
+        const found = this.stonesWithin(this.voice, branch, box);
+        if (planned) found.push(planned);
+        if (polite && instrument) for (const body of bodies.stonesWithin(box)) if (body.singsFor !== instrument) found.push(body);
+        return found;
+      }
     };
   }
 
-  private flyOrForce(course: Course, branch: Branch): Leg {
-    return fly(course, this.airspace(branch)) ?? fly(course, this.airspace(branch), true)!;
+  /** The way to a stone as a chain of courses, turning where the others are when there is time to. */
+  private course(from: Stone, to: Stone, k: number, { turns }: Way, leaving: Drift, arriving: Drift): Course[] {
+    return chain(from, to, this.times[k - 1], this.times[k], turns, leaving, arriving);
+  }
+
+  private wayTo(here: Stone, stone: Stone, k: number): Way {
+    const [start, end] = [this.times[k - 1], this.times[k]];
+    const turns = this.turnsBetween({ ...here, time: start }, { ...stone, time: end }, start, end);
+    const [next, before] = [turns[0] ?? { ...stone, time: end }, turns[turns.length - 1] ?? { ...here, time: start }];
+    return { turns, first: stretch(here, next, next.time - start), last: stretch(before, stone, end - before.time) };
+  }
+
+  /** Where a firefly turns with the others between two moments; nowhere when it is alone, or has no time for it. */
+  private turnsBetween(before: Mark | null, after: Mark | null, start: number, end: number): Turn[] {
+    if (!this.options.company) return [];
+    const steps = Math.round((end - start) / ENCOUNTER_STEP);
+    const parts = Math.ceil((end - start) / TURN);
+    return Array.from({ length: Math.max(0, parts - 1) }, (_, index) => this.turnAt(start + Math.round(((index + 1) * steps) / parts) * ENCOUNTER_STEP, before, after));
+  }
+
+  private turnAt(time: number, before: Mark | null, after: Mark | null): Turn {
+    const { guide, seat } = this.options.company!;
+    const [x, z] = guide.aloft(time, before, after, seat);
+    const [x0, z0] = guide.aloft(time - ENCOUNTER_STEP, before, after, seat);
+    const [x1, z1] = guide.aloft(time + ENCOUNTER_STEP, before, after, seat);
+    const drift: Drift = [(x1 - x0) / (2 * ENCOUNTER_STEP), (z1 - z0) / (2 * ENCOUNTER_STEP)];
+    return { x, y: this.island.ground.at(x, z) + ALOFT, z, across: 0.01, up: 0.01, aloft: true, time, drift };
+  }
+
+  /** Flies a whole way, or none of it. */
+  private fly(courses: Course[], airspace: Airspace, force = false): Leg[] | null {
+    const legs: Leg[] = [];
+    for (const course of courses) {
+      const leg = fly(course, airspace, force);
+      if (!leg || (!force && this.options.company?.guide.loses(leg))) return null;
+      legs.push(leg);
+    }
+    return legs;
+  }
+
+  /** The first of these ways that can be flown, or the first of all as well as it can be. */
+  private flyOrForce(ways: Course[][], branch: Branch): Leg[] {
+    for (const polite of [true, false]) {
+      for (const way of ways) {
+        const legs = this.fly(way, this.airspace(branch, polite));
+        if (legs) return legs;
+      }
+    }
+    if (this.options.company) this.compromises += 1;
+    return this.fly(ways[0], this.airspace(branch, false), true)!;
+  }
+
+  /** Comes from among the others to the first stone. */
+  private flyFromOthers(stone: Stone, arriving: Drift, time: number, branch: Branch): Leg[] {
+    const mark = { ...stone, time };
+    const turns = [this.turnAt(0, null, mark), ...this.turnsBetween(null, mark, 0, time)];
+    const last = turns.length - 1;
+    const ways = [turns, ...this.swings(turns[last], mark, arriving).map((swing) => [...turns.slice(0, last), swing])];
+    return this.flyOrForce(ways.map(([first, ...rest]) => chain(first, stone, 0, time, rest, first.drift, arriving)), branch);
+  }
+
+  /** Goes back among the others after the last stone. */
+  private flyToOthers(stone: Stone, leaving: Drift, time: number, duration: number, branch: Branch): Leg[] {
+    const mark = { ...stone, time };
+    const turns = [...this.turnsBetween(mark, null, time, duration), this.turnAt(duration, mark, null)];
+    const ways = [turns, ...this.swings(turns[0], mark, leaving).map((swing) => [swing, ...turns.slice(1)])];
+    return this.flyOrForce(ways.map((way) => chain(stone, way[way.length - 1], time, duration, way.slice(0, -1), leaving, way[way.length - 1].drift)), branch);
+  }
+
+  /** Other places for the turn next to a stone, so that the stone is flown through in one easy curve. */
+  private swings(turn: Turn, { x, z, time }: Mark, [vx, vz]: Drift): Turn[] {
+    const speed = Math.hypot(vx, vz);
+    const away = Math.sign(turn.time - time) * Math.min(6, speed * Math.abs(turn.time - time) * 0.6);
+    return SWINGS.map((degrees) => {
+      const angle = Math.atan2(vx, vz) + (degrees * Math.PI) / 180;
+      const spot = around([x, z], angle, away);
+      return { ...turn, x: spot[0], y: this.island.ground.at(...spot) + ALOFT, z: spot[1], drift: around([0, 0], angle, speed * 0.6) };
+    });
   }
 
   /** Comes down from open sky to the first stone. */
-  private flyFromSky(stone: Stone, arriving: Drift, duration: number, branch: Branch): Leg {
+  private flyFromSky(stone: Stone, arriving: Drift, duration: number, branch: Branch): Leg[] {
     return this.throughSky(stone, arriving, duration, -1, branch, (sky, leaving) => ({ from: sky, to: stone, start: 0, duration, leaving, arriving }));
   }
 
   /** Leaves the last stone for open sky. */
-  private flyToSky(stone: Stone, leaving: Drift, start: number, duration: number, branch: Branch): Leg {
+  private flyToSky(stone: Stone, leaving: Drift, start: number, end: number, branch: Branch): Leg[] {
+    const duration = end - start;
     return this.throughSky(stone, leaving, duration, 1, branch, (sky, arriving) => ({ from: stone, to: sky, start, duration, leaving, arriving }));
   }
 
   /** Looks for a spot of sky that can be reached without touching anything. */
-  private throughSky(stone: Stone, [vx, vz]: Drift, duration: number, side: 1 | -1, branch: Branch, courseTo: (sky: Stone, drift: Drift) => Course): Leg {
+  private throughSky(stone: Stone, [vx, vz]: Drift, duration: number, side: 1 | -1, branch: Branch, courseTo: (sky: Stone, drift: Drift) => Course): Leg[] {
     const speed = Math.hypot(vx, vz);
-    const courses = [0, 25, -25, 50, -50, 80, -80, 120, -120, 180].map((turn) => {
-      const angle = Math.atan2(vx, vz) + (turn * Math.PI) / 180;
+    const ways = SWINGS.map((degrees) => {
+      const angle = Math.atan2(vx, vz) + (degrees * Math.PI) / 180;
       const distance = side * Math.min(12, Math.max(2, speed * duration * 0.6));
       const x = stone.x + Math.sin(angle) * distance;
       const z = stone.z + Math.cos(angle) * distance;
       const y = Math.max(stone.y, this.island.ground.at(x, z) + STONE_HEIGHT) + Math.min(9, 1.5 + duration * 4);
       const drift = Math.min(3, speed * 0.4);
-      return courseTo({ ...stone, x, y, z, across: 0.01, up: 0.01 }, [Math.sin(angle) * drift, Math.cos(angle) * drift]);
+      return [courseTo({ ...stone, x, y, z, across: 0.01, up: 0.01 }, [Math.sin(angle) * drift, Math.cos(angle) * drift])];
     });
-    for (const course of courses) {
-      const leg = fly(course, this.airspace(branch));
-      if (leg) return leg;
-    }
-    return fly(courses[0], this.airspace(branch), true)!;
+    return this.flyOrForce(ways, branch);
   }
+}
+
+const around = ([x, z]: Drift, angle: number, away: number): Drift => [x + Math.sin(angle) * away, z + Math.cos(angle) * away];
+const stretch = (from: Spot, to: Spot, time: number): Stretch => ({ drift: [(to.x - from.x) / time, (to.z - from.z) / time], time });
+
+function chain(from: Spot, to: Spot, start: number, end: number, turns: Turn[], leaving: Drift, arriving: Drift): Course[] {
+  const spots = [from, ...turns, to];
+  const times = [start, ...turns.map(({ time }) => time), end];
+  const drifts = [leaving, ...turns.map(({ drift }) => drift), arriving];
+  return spots.slice(1).map((spot, index) => ({ from: spots[index], to: spot, start: times[index], duration: times[index + 1] - times[index], leaving: drifts[index], arriving: drifts[index + 1] }));
 }
 
 const rounded = (value: number) => Math.round(value * 1000) / 1000;
@@ -448,9 +601,10 @@ const ground = ([x, , z]: Vec3): Drift => [x, z];
 /**
  * How to cross a stone between two legs: along the parabola through all three,
  * at close to the speed of a circle. A sharp turn becomes a round swing, and a
- * repeated pair of stones becomes an orbit.
+ * repeated pair of stones becomes an orbit. `through` is the velocity the first
+ * leg began with.
  */
-function crossing({ toward: [ax, az], through }: Branch, [bx, bz]: Drift, before: number, after: number): Drift {
+function crossing({ drift: [ax, az], time: before }: Stretch, through: Drift, { drift: [bx, bz], time: after }: Stretch): Drift {
   const came = Math.hypot(ax, az);
   const angle = Math.atan2(ax * bz - az * bx, ax * bx + az * bz);
   let x = (after * ax + before * bx) / (after + before);
@@ -476,24 +630,29 @@ function crossing({ toward: [ax, az], through }: Branch, [bx, bz]: Drift, before
 type Echo = { from: number; start: boolean };
 
 function findEchoes(stops: Stop[]): Array<Echo | null> {
-  const count = stops.length;
-  const echoes: Array<Echo | null> = new Array(count).fill(null);
-  const lengths = new Int32Array(count);
-  let after = new Int32Array(count + 1);
-  for (let k = count - 1; k >= 0; k -= 1) {
-    const here = new Int32Array(count + 1);
+  const lengths = new Int32Array(stops.length);
+  let after = new Int32Array(stops.length + 1);
+  const found: Array<number | null> = new Array(stops.length).fill(null);
+  for (let k = stops.length - 1; k >= 0; k -= 1) {
+    const here = new Int32Array(stops.length + 1);
     for (let j = 0; j < k; j += 1) {
       if (stops[j].sound.key !== stops[k].sound.key) continue;
       here[j] = 1 + after[j + 1];
       if (here[j] >= lengths[k]) {
         lengths[k] = here[j];
-        echoes[k] = { from: j, start: false };
+        found[k] = j;
       }
     }
     after = here;
   }
-  echoes.forEach((echo, k) => {
-    if (echo) echo.start = lengths[k] >= MIN_ECHO && echoes[k - 1]?.from !== echo.from - 1;
+  return found.map((from, k) => (from === null ? null : { from, start: lengths[k] >= MIN_ECHO && found[k - 1] !== from - 1 }));
+}
+
+/** Puts every moment on the grid everyone listens to, no closer than the shortest leg. */
+export function timesOf(stops: Array<{ time: number }>): number[] {
+  let tick = -MIN_TICKS;
+  return stops.map(({ time }) => {
+    tick = Math.max(0, tick + MIN_TICKS, Math.round((time - LEAD) / ENCOUNTER_STEP));
+    return tick * ENCOUNTER_STEP;
   });
-  return echoes;
 }
