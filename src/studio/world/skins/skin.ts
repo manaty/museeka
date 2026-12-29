@@ -60,7 +60,7 @@ export type Skin = {
 
 /** The wheel of the rhythm: everything around it is drawn in radii of it, from its middle. */
 export type Roll = {
-  /** How far it has turned, in turns. */
+  /** How far it has rolled, in turns, the way one goes. */
   turn: number;
   /** The step of the music, 0 in silence. */
   now: number;

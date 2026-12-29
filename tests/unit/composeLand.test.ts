@@ -12,9 +12,11 @@ import { trace, type ThemeNote } from "../../src/compose/theme";
 import { during } from "../../src/compose/tide";
 import { PARTS } from "../../src/compose/voices";
 import { moveTo } from "../../src/compose/worlds";
+import type { Point } from "../../src/studio/compose/drawing";
 import { passageAt, presenceIn, programmeIn, sameMoment, sample } from "../../src/studio/compose/listening";
 import { pullOf } from "../../src/studio/compose/telling";
 import { words } from "../../src/studio/compose/words";
+import { Axle } from "../../src/studio/world/axle";
 import { aim, courseIn, glide, seatOf, type Look } from "../../src/studio/world/camera";
 import { HALF } from "../../src/studio/world/easel";
 import { handlesIn } from "../../src/studio/world/handles";
@@ -145,6 +147,102 @@ describe("The camera", () => {
     for (let image = 0; image < 200; image++) moving = glide(moving, shot(4, "loop"), 0.1, score.total);
     expect(moving.bend).toBe(1);
     expect(moving.lens.curve).toBeCloseTo(closing(score.total, moving.lens.scale), 8);
+  });
+});
+
+describe("The wheel", () => {
+  const [BAR, TOTAL] = [16, 512];
+  const PICTURE = 0.13; // steps of the music between two pictures
+  const range = (count: number) => Array.from({ length: count }, (_, index) => index);
+
+  it("rolls once a bar with the music, forward, with what sounds at the top", () => {
+    const axle = new Axle();
+    for (const picture of range(280)) {
+      const [now, before] = [picture * PICTURE, axle.turn];
+      axle.follow(now + 6, now, BAR, 0.1);
+      expect(axle.turn).toBeGreaterThanOrEqual(before);
+      expect(axle.turn).toBeCloseTo(now / BAR, 6);
+    }
+  });
+
+  it("goes with the land in silence, forward and back", () => {
+    const axle = new Axle();
+    for (const picture of range(101)) axle.follow(20 + (picture / 100) * BAR, null, BAR, 1);
+    expect(axle.turn).toBeCloseTo(1, 6);
+    for (const picture of range(151)) axle.follow(20 + BAR - (picture / 100) * BAR, null, BAR, 1);
+    expect(axle.turn).toBeCloseTo(-0.5, 6);
+  });
+
+  /** Plays from a step while the land glides after the music. In no picture may the wheel jump, nor go against the land. */
+  function play(axle: Axle, eye: number, from: number, pictures: number) {
+    for (const picture of range(pictures)) {
+      const [turn, step, now] = [axle.turn, eye, from + picture * PICTURE];
+      eye += (now + 6 - eye) * 0.04;
+      axle.follow(eye, now, BAR, 0.1);
+      const [wheel, land] = [axle.turn - turn, (eye - step) / BAR];
+      expect(Math.abs(wheel), `picture ${picture} from ${from}`).toBeLessThan(0.03);
+      if (Math.abs(land) > 0.001) expect(wheel * land, `picture ${picture} from ${from}`).toBeGreaterThanOrEqual(0);
+    }
+    return { eye, now: from + (pictures - 1) * PICTURE };
+  }
+  /** How far what sounds is from the top, in turns. */
+  const awry = (axle: Axle, now: number) => mod(axle.turn - now / BAR + 0.5, 1) - 0.5;
+
+  it("goes the way of the land when the music jumps, until what sounds is at the top", () => {
+    for (const there of [300, 85, 79, 76, 72, 40, 3]) {
+      const axle = new Axle();
+      const { eye } = play(axle, 70, 64, 80);
+      const { now } = play(axle, eye, there, 200);
+      expect(awry(axle, now), `${there}`).toBeCloseTo(0, 2);
+    }
+  });
+
+  it("goes back with the land to the beginning of the bar, where the music starts again", () => {
+    for (const stop of [66, 69, 72, 75, 79]) {
+      const axle = new Axle();
+      let { eye } = play(axle, 6, 0, Math.round(stop / PICTURE));
+      for (const _ of range(60)) axle.follow((eye += (stop + 6 - eye) * 0.04), null, BAR, 0.1); // the land stops gently, and the wheel with it
+      const { now } = play(axle, eye, 64, 160);
+      expect(awry(axle, now), `${stop}`).toBeCloseTo(0, 2);
+    }
+  });
+
+  it("comes back to the music once a hand lets it go, and stays where it is left in silence", () => {
+    for (const pull of [0.25, -0.25]) {
+      const axle = new Axle();
+      const { eye, now } = play(axle, 6, 0, 40);
+      for (const picture of range(20)) {
+        axle.turn += pull / 20;
+        axle.follow(eye, now + picture * PICTURE, BAR, 0);
+      }
+      expect(awry(axle, now + 19 * PICTURE)).toBeCloseTo(pull, 6);
+      const { now: later } = play(axle, eye, now + 20 * PICTURE, 160);
+      expect(awry(axle, later)).toBeCloseTo(0, 2);
+      axle.follow(eye, null, BAR, 1);
+      const rest = axle.turn;
+      axle.turn += pull;
+      axle.follow(eye, null, BAR, 1);
+      expect(axle.turn).toBeCloseTo(rest + pull, 6);
+    }
+  });
+
+  it("never runs so fast that its spokes seem to go backwards", () => {
+    const axle = new Axle();
+    axle.follow(20, null, BAR, 1);
+    axle.follow(20 + 8 * BAR, null, BAR, 1);
+    expect(axle.turn).toBeCloseTo(1 / 12 / 3, 6); // a third of the way to the next blade
+  });
+
+  it("does not stumble when the piece comes back to its beginning", () => {
+    const axle = new Axle();
+    axle.follow(TOTAL - 1, TOTAL - PICTURE * 4, BAR, 1);
+    for (const _ of range(60)) axle.follow(TOTAL - 1, TOTAL - PICTURE * 4, BAR, 1);
+    for (const picture of range(12)) {
+      const before = axle.turn;
+      axle.follow(TOTAL - 1 + picture * PICTURE, mod(TOTAL + (picture - 3) * PICTURE, TOTAL), BAR, 0.1);
+      expect(axle.turn - before).toBeGreaterThanOrEqual(0);
+      expect(axle.turn - before).toBeLessThan(0.012);
+    }
   });
 });
 
@@ -574,7 +672,17 @@ function paper(canvas: HTMLCanvasElement) {
   };
   let strokes = 0;
   const written: Array<{ text: string; x: number; y: number }> = [];
-  const state: Record<string, unknown> = { canvas, written, globalAlpha: 1, imageSmoothingEnabled: true };
+  /** The middle of each circle, on the page, whichever way the sheet is turned when it is drawn. */
+  const circles: Point[] = [];
+  const state: Record<string, unknown> = { canvas, written, circles, globalAlpha: 1, imageSmoothingEnabled: true };
+  let turned = [1, 0, 0, 1, 0, 0];
+  const kept: Array<typeof turned> = [];
+  const turns: Record<string, (...values: number[]) => typeof turned> = {
+    translate: (x, y) => [1, 0, 0, 1, x, y],
+    scale: (x, y) => [x, 0, 0, y, 0, 0],
+    rotate: (angle) => [Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), 0, 0]
+  };
+  const onPage = (x: number, y: number, [a, b, c, d, e, f] = turned) => ({ x: a * x + c * y + e, y: b * x + d * y + f });
   const sheet = new Proxy(state, {
     get(_, name: string) {
       if (name in state) return state[name];
@@ -585,6 +693,15 @@ function paper(canvas: HTMLCanvasElement) {
         check(name, values);
         if (name === "fill" || name === "stroke" || name === "fillRect" || name === "drawImage") strokes++;
         if (name === "fillText") written.push({ text: values[0] as string, x: values[1] as number, y: values[2] as number });
+        if (name === "arc") circles.push(onPage(values[0] as number, values[1] as number));
+        if (name === "save") kept.push(turned);
+        if (name === "restore") turned = kept.pop() ?? turned;
+        if (name === "setTransform") turned = values as number[];
+        if (name in turns) {
+          const [a, b, c, d, e, f] = turns[name](...(values as number[]));
+          const [along, down, middle] = [onPage(a, b, [...turned.slice(0, 4), 0, 0]), onPage(c, d, [...turned.slice(0, 4), 0, 0]), onPage(e, f)];
+          turned = [along.x, along.y, down.x, down.y, middle.x, middle.y];
+        }
         if (name.startsWith("create")) return gradient;
       };
     },
@@ -594,7 +711,7 @@ function paper(canvas: HTMLCanvasElement) {
       return true;
     }
   });
-  return sheet as unknown as CanvasRenderingContext2D & { strokes: number; written: typeof written };
+  return sheet as unknown as CanvasRenderingContext2D & { strokes: number; written: typeof written; circles: Point[] };
 }
 
 describe("The painters of the seven worlds", () => {
@@ -623,7 +740,7 @@ describe("The painters of the seven worlds", () => {
     for (let image = 0; image < 3; image++) {
       sheets.get(canvas)!.written.length = 0; // what is written on the last image stays
       shot = glide(shot, aim(score, during(piece, passage), lookAt(piece, gesture, passage, now ?? 0), frame), [0, 0.5, 1][image], score.total);
-      landscape.draw(piece, score, { world, shot, passage, heard: presenceIn(piece, gesture, passage), spin: 0.2, rolling: 1, place: 3 }, now, 7 + image * 1.7, 0.3);
+      landscape.draw(piece, score, { world, shot, passage, heard: presenceIn(piece, gesture, passage), turn: 0.2, rolling: 1, place: 3 }, now, 7 + image * 1.7, 0.3);
       const grips = handlesIn(piece, score, gesture === "wheel" ? null : gesture, passage, null);
       const { grip } = grips[(image * 5) % grips.length];
       signs.draw({ easel: landscape.easel!, frame, piece, score, shot, gesture, passage, chosen: 0, cell: null, grip, held: image > 0, hand: image > 1 ? { x: 80, y: 90 } : null, near: shot.lens.step }, 1);
@@ -638,6 +755,34 @@ describe("The painters of the seven worlds", () => {
     for (const gesture of [null, "light", "tide", "loop"] as const) paint(ocean, world, gesture, { width: 1000, height: 120 }, 60.2);
   });
 
+  it("roll their wheel the way one goes over the land, and with the ground at the heart of a little planet", () => {
+    // A single pebble, that sounds at the third step of each bar.
+    const alone = Object.fromEntries(Object.entries(village.wheel).map(([ring, lanes]) => [ring, lanes.map((_, step) => (ring === "low" && step === 2 ? 0 : null))]));
+    const piece = { ...village, wheel: alone as Piece["wheel"] };
+    const score = scoreOf(piece);
+    /** Where the pebble is around its axle, and where a hill of the land stands. */
+    const look = (gesture: Gesture | null, now: number) => {
+      const canvas = document.createElement("canvas");
+      const landscape = new Landscape(canvas);
+      landscape.resize(PAGES.computer.width, PAGES.computer.height, 1);
+      const shot = aim(score, piece, lookAt(piece, gesture, 0, now), PAGES.computer);
+      const axle = new Axle();
+      for (let picture = 0; picture < 99; picture++) axle.follow(shot.lens.step, now, score.bar, 1);
+      landscape.draw(piece, score, { world: "ocean", shot, passage: 0, heard: presenceIn(piece, gesture, 0), turn: axle.turn, rolling: 1, place: 0 }, now, 3, 1);
+      const around = sheets.get(canvas)!.circles.map(({ x, y }) => ({ x: x - shot.wheel.x, y: y - shot.wheel.y }));
+      const pebble = around.filter(({ x, y }) => Math.hypot(x, y) > 1).at(-1)!; // its rings are drawn around the axle
+      return { ...pebble, hill: seen(shot.lens, 8, 0.5).x };
+    };
+    for (const gesture of [null, "loop"] as const) {
+      const [sounds, later] = [look(gesture, 2), look(gesture, 3)];
+      expect(sounds.x, `${gesture}`).toBeCloseTo(0, 6);
+      expect(sounds.y, `${gesture}`).toBeLessThan(-10);
+      expect(later.hill, `${gesture}`).toBeLessThan(sounds.hill); // the land goes by to the left
+      if (gesture === "loop") expect(later.x).toBeLessThan(-5);
+      else expect(later.x).toBeGreaterThan(5);
+    }
+  });
+
   it("turn a little planet in one piece, and paint again only what sounds", () => {
     for (const world of WORLDS) {
       const canvas = document.createElement("canvas");
@@ -648,7 +793,7 @@ describe("The painters of the seven worlds", () => {
         const before = strokes();
         const score = village === piece ? home : scoreOf(piece);
         const shot = aim(score, piece, lookAt(piece, "loop", 0, now), PAGES.phone);
-        landscape.draw(piece, score, { world, shot, passage: 0, heard: presenceIn(piece, "loop", 0), spin: 0, rolling: 1, place: 0 }, now, 3, 1);
+        landscape.draw(piece, score, { world, shot, passage: 0, heard: presenceIn(piece, "loop", 0), turn: 0, rolling: 1, place: 0 }, now, 3, 1);
         return strokes() - before;
       };
       const home = scoreOf(village);
@@ -707,7 +852,7 @@ describe("The painters of the seven worlds", () => {
       const landscape = new Landscape(canvas);
       landscape.resize(frame.width, frame.height, 1);
       const shot = aim(score, blank, lookAt(blank, null, 0, at * score.total), frame);
-      landscape.draw(blank, score, { world: "ocean", shot, passage: 0, heard: presenceIn(blank, null, 0), spin: 0, rolling: 1, place: 0 }, null, 3, 1);
+      landscape.draw(blank, score, { world: "ocean", shot, passage: 0, heard: presenceIn(blank, null, 0), turn: 0, rolling: 1, place: 0 }, null, 3, 1);
       const [from, to] = [0, frame.width].map((x) => placeAt(shot.lens, { x, y: 0 }).step);
       expect(to - from).toBeGreaterThan(score.total);
       const { written } = sheets.get(canvas)!;
@@ -733,7 +878,7 @@ describe("The painters of the seven worlds", () => {
     const landscape = new Landscape(canvas);
     landscape.resize(frame.width, frame.height, 1);
     const shot = aim(score, blank, lookAt(blank, "tide", 0), frame);
-    landscape.draw(blank, score, { world: "ocean", shot, passage: 0, heard: presenceIn(blank, "tide", 0), spin: 0, rolling: 1, place: 0 }, null, 3, 1);
+    landscape.draw(blank, score, { world: "ocean", shot, passage: 0, heard: presenceIn(blank, "tide", 0), turn: 0, rolling: 1, place: 0 }, null, 3, 1);
     const { written } = sheets.get(canvas)!;
     const poleWith = (grip: Grip | null, near: number) => {
       written.length = 0;

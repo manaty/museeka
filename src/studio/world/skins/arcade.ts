@@ -1,3 +1,4 @@
+import { mod } from "../../../compose/theory";
 import { mix } from "../../compose/drawing";
 import { blend, css, hex, type Rgb } from "../color";
 import { carved, HALF, halo, once, snap, trace, type Easel } from "../easel";
@@ -281,17 +282,17 @@ export const arcade: Skin = {
     ctx.fillStyle = css(NIGHT);
     ctx.fillRect(7, -3, 6, 6);
     ctx.fillStyle = css(CYAN);
-    for (const [x, y] of Math.floor(-turn * 12) & 1 ? [[8, -1], [11, 0]] : [[9, -2], [10, 1]]) ctx.fillRect(x, y, 1, 1);
+    for (const [x, y] of Math.floor(turn * 12) & 1 ? [[8, -1], [11, 0]] : [[9, -2], [10, 1]]) ctx.fillRect(x, y, 1, 1);
   },
 
-  /** The road, that goes by. */
-  wake({ ctx, light, time }) {
+  /** The road, that goes by as the wheel rolls. */
+  wake({ ctx, light }, { turn }) {
     // From one end of the picture to the other, however wide it is.
     ctx.fillStyle = css(blend(light.sea, NIGHT, 0.6));
     ctx.fillRect(-60, 0.98, 120, 0.72);
     ctx.fillStyle = css(CYAN);
     for (const y of [0.98, 1.65]) ctx.fillRect(-60, y, 120, 0.05);
     ctx.fillStyle = css(PINK);
-    for (let dash = 0; dash < 86; dash++) ctx.fillRect(dash * 1.4 - 60 - ((time * 2.6) % 1.4), 1.3, 0.7, 0.08);
+    for (let dash = 0; dash < 86; dash++) ctx.fillRect(dash * 1.4 - 60 - mod(turn * 2 * Math.PI, 1.4), 1.3, 0.7, 0.08);
   }
 };
