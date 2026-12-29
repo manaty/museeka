@@ -13,8 +13,8 @@ import { linesOf, stopsIn } from "../../src/generation/stops";
 import { buildCameraRail, sampleCameraRail } from "../../src/graphics/cameraRail";
 import { lightOf } from "../../src/graphics/palette";
 import { parseMidiArrayBuffer } from "../../src/music/midi";
-import { checkIsland, transcribe } from "../../src/studio/island/check";
-import { moveStone, standAt } from "../../src/studio/island/edits";
+import { checkIsland, placeOf, transcribe } from "../../src/studio/island/check";
+import { moveStone, removeStone, standAt } from "../../src/studio/island/edits";
 import { readIsland, writeIsland } from "../../src/studio/island/files";
 import { firefliesFor, growIsland, type Creation } from "../../src/studio/island/grow";
 import { instrumentIds } from "../../src/ui/names";
@@ -141,6 +141,27 @@ describe("a song for several instruments", () => {
       const to = Array.from({ length: 24 }, (_, turn) => standAt(grown.scene, stone(id), x + Math.cos(turn) * 4, z + Math.sin(turn) * 4)).find((spot) => spot !== null)!;
       const scene = moveStone(grown.scene, id, to);
       expect(checkIsland({ ...grown, scene }).canon.problems).toEqual([]);
+    }
+  });
+
+  it.each(TRIO)("lets the firefly of the %s go with the last of its objects", (instrument) => {
+    const scene = grown.scene.soundObjects.filter(({ singsFor }) => singsFor === instrument).reduce((left, { id }) => removeStone(left, id), grown.scene);
+    const others = TRIO.filter((other) => other !== instrument);
+    expect(flightsOf(scene.paths[0]).map((flight) => flight.instrument).sort()).toEqual(others);
+    expect(voicesOf(scene.paths[0], scene.soundObjects).map((voice) => voice.instrument).sort()).toEqual(others);
+    const { problems } = checkIsland({ ...grown, scene }).canon;
+    expect(new Set(problems.map(({ kind, instrument: who }) => `${kind} ${who}`))).toEqual(new Set([`missing ${instrument}`]));
+  });
+
+  it("shows where a note is missing, whoever was to play it", () => {
+    for (const instrument of TRIO) {
+      for (const { id, transform } of grown.scene.soundObjects.filter(({ singsFor }) => singsFor === instrument).slice(0, 5)) {
+        const scene = removeStone(grown.scene, id);
+        for (const problem of checkIsland({ ...grown, scene }).canon.problems) {
+          const [x, , z] = placeOf(problem, scene.paths[0], scene.soundObjects);
+          expect(Math.hypot(x - transform.position[0], z - transform.position[2])).toBeLessThan(3);
+        }
+      }
     }
   });
 

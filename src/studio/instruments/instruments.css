@@ -55,7 +55,7 @@
   }
 
   .voices .figures li {
-    grid-template-columns: min(34vw, 132px) minmax(0, 1fr);
+    grid-template-columns: min(28vw, 132px) minmax(0, 1fr);
     column-gap: 18px;
   }
 

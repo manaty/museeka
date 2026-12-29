@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { allowSound } from "../../audio/AudioEngine";
-  import { samplePathAtTime } from "../../core/path";
   import type { InstrumentId, IslandScene, SoundObject, SoundObjectVisual, Terrain, Vec3 } from "../../core/types";
   import { voicesOf } from "../../core/voices";
   import { MuseekaRenderer, RISE_SECONDS } from "../../graphics/MuseekaRenderer";
@@ -9,8 +8,9 @@
   import { parseMidiFile } from "../../music/midi";
   import { MuseekaRuntime } from "../../runtime/MuseekaRuntime";
   import { t } from "../../ui/i18n";
+  import { instrumentName } from "../../ui/names";
   import { formatTime, noteLabel, trackInfo } from "../../ui/tracks";
-  import { notesOf, type Problem, type SongCheck } from "../island/check";
+  import { notesOf, placeOf, type Problem, type SongCheck } from "../island/check";
   import { changeStone, lookAlike, moveStone, removeStone, standAt, voiced } from "../island/edits";
   import { keepCreation, loadCreation, readIsland, writeIsland } from "../island/files";
   import { firefliesFor, type Creation, type Recipe } from "../island/grow";
@@ -244,13 +244,13 @@
   }
 
   /** Stops a second before something goes wrong and looks at the place, so that play tells the rest. */
-  function goTo({ time: at, stone }: Problem) {
+  function goTo(problem: Problem) {
     if (!scene || !song) return;
     stop();
-    runtime?.seek(Math.max(0, at - 1));
+    runtime?.seek(Math.max(0, problem.time - 1));
     renderer?.setShot("orbit");
-    select(stone ?? null);
-    renderer?.lookAt(samplePathAtTime(song, at));
+    select(problem.stone ?? null);
+    renderer?.lookAt(placeOf(problem, song, scene.soundObjects));
   }
 
   function select(id: string | null) {
@@ -521,7 +521,7 @@
           {#if check.problems.length > 0}
             <ul>
               {#each check.problems.slice(0, SHOWN_PROBLEMS) as problem}
-                <li><button on:click={() => goTo(problem)}><time>{formatTime(problem.time)}</time>{names(problem.notes)} <em>{words[problem.kind]}</em></button></li>
+                <li><button on:click={() => goTo(problem)}><time>{formatTime(problem.time)}</time>{names(problem.notes)}{#if song.instrument}<small>{instrumentName(problem.instrument)}</small>{/if} <em>{words[problem.kind]}</em></button></li>
               {/each}
             </ul>
             {#if check.problems.length > SHOWN_PROBLEMS}<p class="aside">{words.andMore(check.problems.length - SHOWN_PROBLEMS)}</p>{/if}

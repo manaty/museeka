@@ -32,7 +32,7 @@
 </script>
 
 <h1>{words.ask}</h1>
-<p class="aside" data-testid="ask-hint">{words.askHint(fireflies)}</p>
+<p class="aside" aria-live="polite" data-testid="ask-hint">{words.askHint(fireflies)}</p>
 
 <ul class="songs" data-testid="song-choices">
   {#each library as { id, track, score, composed } (id)}

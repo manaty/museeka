@@ -2,11 +2,13 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { terrainGroundY } from "../../src/core/terrain";
-import type { IslandScene, Vec3 } from "../../src/core/types";
+import type { IslandScene, PlayerState, Vec3 } from "../../src/core/types";
 import { buildCameraRail, sampleCameraRail } from "../../src/graphics/cameraRail";
+import type { ParticleSystem } from "../../src/graphics/effects";
+import { Firefly } from "../../src/graphics/firefly";
 import { InstancedField } from "../../src/graphics/InstancedField";
 import { modelGeometry, type ModelId } from "../../src/graphics/models";
-import { createMood, duskMood, pitchClassHue, pitchClassOf } from "../../src/graphics/palette";
+import { createMood, duskMood, lightOf, pitchClassHue, pitchClassOf } from "../../src/graphics/palette";
 import { SCULPTURES } from "../../src/graphics/sculptures";
 
 const scene = JSON.parse(readFileSync("public/data/museeka_demo_scene.json", "utf8")) as IslandScene;
@@ -48,6 +50,11 @@ describe("palette", () => {
     }
   });
 
+  it.each(["#000000", "#1a237e", "#5a0b0b", "#0b3d0b"])("finds a light for what is as dark as %s", (color) => {
+    const { r, g, b } = lightOf(color);
+    expect(0.2126 * r + 0.7152 * g + 0.0722 * b).toBeGreaterThan(0.17);
+  });
+
   it("moves from day to night without jumps", () => {
     let previous = duskMood(0, createMood()).lightIntensity;
     for (let progress = 0.01; progress <= 1; progress += 0.01) {
@@ -56,6 +63,22 @@ describe("palette", () => {
       previous = lightIntensity;
     }
     expect(duskMood(0.5, createMood()).disc).toBe(0); // the sun and moon swap places unseen
+  });
+});
+
+describe("a firefly among others", () => {
+  it("draws its whole ribbon in the colour it wears, even one chosen in the middle of the song", () => {
+    const [path] = scene.paths;
+    const firefly = new Firefly(path, { glow: new THREE.Texture(), among: true });
+    const flyTo = (time: number) => firefly.fly({ position: [0, 9, 0], time } as PlayerState, time, 0.1, { emit() {} } as unknown as ParticleSystem);
+    const inked = () => firefly.ribbon.mesh.geometry.getAttribute("aColor");
+    const [red, blue] = [new THREE.Color("#ff0000"), new THREE.Color("#0000ff")];
+    firefly.wear(red);
+    flyTo(5);
+    expect(new THREE.Color().fromBufferAttribute(inked(), 0)).toEqual(red);
+    firefly.wear(blue);
+    flyTo(5.1);
+    for (const point of [0, 50, 200]) expect(new THREE.Color().fromBufferAttribute(inked(), point)).toEqual(blue);
   });
 });
 

@@ -1,32 +1,38 @@
-<script lang="ts">
+<script context="module" lang="ts">
   import type { Voice } from "../../core/voices";
-  import { lightOf } from "../../graphics/palette";
   import { createPortraits } from "../../graphics/portraits";
+
+  /** Drawn once each, however often the list comes and goes. */
+  const portraits = new Map<string, string>();
+  const lookOf = ({ model, color }: Voice) => `${model} ${color}`;
+
+  function portraitsOf(voices: Voice[]): string[] {
+    const missing = voices.filter((voice) => !portraits.has(lookOf(voice)));
+    if (missing.length > 0) {
+      const studio = createPortraits();
+      for (const voice of missing) portraits.set(lookOf(voice), studio.draw(voice.model, voice.color));
+      studio.dispose();
+    }
+    return voices.map((voice) => portraits.get(lookOf(voice))!);
+  }
+</script>
+
+<script lang="ts">
+  import { lightOf } from "../../graphics/palette";
   import { instrumentName, shapeName } from "../../ui/names";
   import { words } from "./words";
 
   export let voices: Voice[];
 
-  let pictures: Record<string, string> = {};
-  const lookOf = ({ model, color }: Voice) => `${model} ${color}`;
-
-  $: draw(voices.filter((voice) => !pictures[lookOf(voice)]));
-
-  function draw(missing: Voice[]) {
-    if (missing.length === 0) return;
-    const portraits = createPortraits();
-    const drawn = missing.map((voice) => [lookOf(voice), portraits.draw(voice.model, voice.color)]);
-    portraits.dispose();
-    pictures = { ...pictures, ...Object.fromEntries(drawn) };
-  }
+  $: pictures = portraitsOf(voices);
 </script>
 
 <p class="aside">{words.voices(voices.length)}</p>
 <ul class="flock" data-testid="voices">
-  {#each voices as voice (voice.instrument)}
-    <li style={`--voice: #${lightOf(voice.color).getHexString()}`}>
-      <img src={pictures[lookOf(voice)]} alt={shapeName(voice.model)} width="52" height="52" />
-      {instrumentName(voice.instrument)}
+  {#each voices as { instrument, model, color }, index (instrument)}
+    <li style={`--voice: #${lightOf(color).getHexString()}`}>
+      <img src={pictures[index]} alt={shapeName(model)} width="52" height="52" />
+      {instrumentName(instrument)}
     </li>
   {/each}
 </ul>

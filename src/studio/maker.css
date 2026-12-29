@@ -213,10 +213,13 @@
   text-align: left;
 }
 
-.maker .verdict em {
-  margin-left: auto;
+.maker .verdict :is(em, small) {
   color: var(--ink-soft);
   font-style: normal;
+}
+
+.maker .verdict em {
+  margin-left: auto;
 }
 
 .maker .flock {
@@ -269,6 +272,11 @@
 
 .maker .stone .round {
   margin: -6px -8px 0 0;
+}
+
+/* Room for the longest name. */
+.maker .stone .options {
+  grid-template-columns: 3fr 2fr;
 }
 
 .maker .hover {

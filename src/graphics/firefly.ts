@@ -56,8 +56,9 @@ export class Firefly {
     this.figure.add(this.halo, this.heart, sprite("#fff3cf", 1.8, 0.7, false));
   }
 
-  /** Changes what it glows in between two notes. */
+  /** Changes what it glows in between two notes, and the ribbon drawn so far. */
   wear(color: THREE.Color) {
+    if (!color.equals(this.rest)) this.ribbon.repaint();
     this.rest = color;
     this.color.copy(color);
     this.heart.material.color.set("#fffbe8").lerp(color, 0.6);

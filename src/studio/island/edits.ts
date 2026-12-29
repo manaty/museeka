@@ -1,4 +1,5 @@
-import type { AudioGenerator, InstrumentId, IslandScene, SoundObject, Vec3 } from "../../core/types";
+import { flightsOf } from "../../core/path";
+import type { AudioGenerator, InstrumentId, IslandScene, Path3D, SoundObject, Vec3 } from "../../core/types";
 import { landHeight, terrainGroundY } from "../../core/terrain";
 import { landmarksOf } from "../../generation/landscape";
 import { rerouteFlights } from "../../generation/reroute";
@@ -13,8 +14,18 @@ export function lookAlike(one: SoundObject, other: SoundObject): boolean {
   return [one, other].every(({ audio }) => audio.generator === "note" && audio.instrument === one.audio.instrument);
 }
 
+/** Takes a stone away, and with the last of an instrument the firefly that has nothing left to make sing. */
 export function removeStone(scene: IslandScene, id: string): IslandScene {
-  return { ...scene, soundObjects: scene.soundObjects.filter((stone) => stone.id !== id) };
+  const { singsFor } = scene.soundObjects.find((stone) => stone.id === id) ?? {};
+  const soundObjects = scene.soundObjects.filter((stone) => stone.id !== id);
+  if (!singsFor || soundObjects.some((stone) => stone.singsFor === singsFor)) return { ...scene, soundObjects };
+  return { ...scene, soundObjects, paths: scene.paths.map((path) => without(path, singsFor)) };
+}
+
+/** The same song without the firefly of an instrument, unless no other flies there. */
+function without(path: Path3D, instrument: InstrumentId): Path3D {
+  const [lead, ...others] = flightsOf(path).filter((flight) => flight.instrument !== instrument);
+  return lead ? { ...lead, companions: others.map(({ instrument, points }) => ({ instrument: instrument!, points })) } : path;
 }
 
 /** Any closer, and no flight could touch one stone without brushing the other. */

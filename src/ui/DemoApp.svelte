@@ -5,7 +5,7 @@
   import type { InstrumentId, IslandScene, Path3D } from "../core/types";
   import { voicesOf } from "../core/voices";
   import { MuseekaRenderer } from "../graphics/MuseekaRenderer";
-  import { lightOf } from "../graphics/palette";
+  import { glowColorFor, lightOf } from "../graphics/palette";
   import { MuseekaRuntime, type RuntimeMode, type RuntimeSnapshot } from "../runtime/MuseekaRuntime";
   import type { InputDriver } from "../runtime/inputs/InputDriver";
   import { PointerLockDriver } from "../runtime/inputs/PointerLockDriver";
@@ -93,7 +93,7 @@
   $: path = paths.find((candidate) => candidate.id === selectedPathId) ?? null;
   $: info = path ? trackInfo(path) : { title: "", composer: "" };
   $: voices = (scene && path ? voicesOf(path, scene.soundObjects) : []).map((voice) => ({ ...voice, color: `#${lightOf(voice.color).getHexString()}` }));
-  $: singsFor = new Map(scene?.soundObjects.map((stone) => [stone.id, stone.singsFor]));
+  $: stones = new Map(scene?.soundObjects.map((stone) => [stone.id, stone]));
   $: nextPath = paths.length > 1 ? neighbour(paths, selectedPathId, 1) : null;
   $: invitationLeft = 1 - (finaleFor - INVITE_AFTER_SECONDS) / INVITE_SECONDS;
   $: inviting = phase === "finale" && !invitationClosed && invitationLeft > 0 && invitationLeft <= 1;
@@ -183,10 +183,11 @@
     for (const event of next.notes) {
       noteCount += event.notes.length;
       awakeStones.add(event.objectId);
-      const voice = voices.find(({ instrument }) => instrument === singsFor.get(event.objectId));
-      if (voice) sungBy = { ...sungBy, [voice.instrument]: (sungBy[voice.instrument] ?? 0) + 1 };
+      const stone = stones.get(event.objectId);
+      const singer = stone?.singsFor;
+      if (singer) sungBy = { ...sungBy, [singer]: (sungBy[singer] ?? 0) + 1 };
       const label = noteLabel(event.notes[0] ?? "");
-      if (label) sungNotes = [...sungNotes.slice(-5), { key: noteKey++, ...label, voice: voice?.color }];
+      if (label) sungNotes = [...sungNotes.slice(-5), { key: noteKey++, ...label, voice: singer && `#${glowColorFor(stone).getHexString()}` }];
     }
   }
 
@@ -212,6 +213,7 @@
     noteCount = 0;
     awakeStones = new Set();
     sungNotes = [];
+    sungBy = {};
     runtime.setPlaying(false);
     runtime.setPath(selectedPathId);
     renderer.setSelectedPath(selectedPathId);
@@ -316,6 +318,7 @@
 
   function leaveFreeFly() {
     detachDriver();
+    sungBy = {};
     runtime?.setMode("path");
     mode = "path";
   }

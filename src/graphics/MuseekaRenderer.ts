@@ -1011,17 +1011,17 @@ export class MuseekaRenderer {
 
   /** Calls the fireflies of the selected song, each with the ribbon it draws. */
   private rebuildPath() {
-    const before = this.flock;
+    const before = this.flights.map(({ instrument }, index) => ({ instrument, firefly: this.flock[index] }));
     const path = this.selectedPath;
     this.flights = path ? flightsOf(path) : [];
     this.flock = this.flights.map((flight, index) => new Firefly(flight, { glow: this.glow, among: flight.instrument !== undefined, size: this.room, phase: index * 2.4 }));
     this.dressFlock();
-    before.forEach((firefly, index) => {
-      this.flock[index]?.ribbon.repaintFrom(firefly.ribbon);
+    for (const { instrument, firefly } of before) {
+      this.flock[this.flights.findIndex((flight) => flight.instrument === instrument)]?.ribbon.repaintFrom(firefly.ribbon);
       this.flockGroup.remove(firefly.figure);
       this.scene3d.remove(firefly.ribbon.mesh);
       firefly.dispose();
-    });
+    }
     for (const { figure, ribbon } of this.flock) {
       this.flockGroup.add(figure);
       this.scene3d.add(ribbon.mesh);

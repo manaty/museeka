@@ -549,7 +549,7 @@
   100% { opacity: 0; }
 }
 
-/* Who plays, each in the colour of its firefly. It sits on the player, and comes down when that fades. */
+/* Who plays, each in the colour of its firefly. It sits on the player, comes down when that fades and makes way for its lists. */
 .voices {
   --player: 104px;
   position: absolute;
@@ -570,8 +570,12 @@
   pointer-events: none;
 }
 
-.demo.idle .voices {
+.demo.idle .voices:has(+ .player:not(:focus-within)) {
   transform: translateY(var(--player));
+}
+
+.voices:has(+ .player .popover) {
+  visibility: hidden;
 }
 
 .voices li {
@@ -585,6 +589,9 @@
   height: 9px;
   border-radius: 50%;
   background: var(--voice);
+}
+
+.voices .lit {
   animation: flare 900ms ease-out;
 }
 
@@ -595,8 +602,16 @@
 
 .finale .voices {
   position: static;
+  z-index: auto;
   justify-content: center;
   margin-top: 14px;
+}
+
+/* Beside an invitation, not under it. */
+@media (min-aspect-ratio: 1) {
+  .finale .voices {
+    max-width: clamp(200px, 100vw - 2 * (var(--card) + var(--edge) + 14px), 540px);
+  }
 }
 
 /* ── Free fly ────────────────────────────────────────────────────────── */
@@ -645,6 +660,7 @@
 /* ── Finale ──────────────────────────────────────────────────────────── */
 
 .finale {
+  --card: clamp(320px, 25vw, 400px);
   position: absolute;
   inset: 0;
   display: flex;
@@ -667,6 +683,7 @@
 
 @media (max-height: 480px) {
   .finale {
+    --card: clamp(168px, 26vw, 230px);
     padding: max(14vh, 58px) var(--edge) 12px;
   }
 
@@ -737,7 +754,7 @@
   position: absolute;
   right: var(--edge);
   bottom: max(34px, 5vh);
-  width: clamp(320px, 25vw, 400px);
+  width: var(--card);
   overflow: hidden;
   border-radius: 22px;
   background: var(--panel);
@@ -946,7 +963,6 @@
   .invitation {
     right: 12px;
     bottom: 66px;
-    width: clamp(168px, 26vw, 230px);
     border-radius: 16px;
   }
 
@@ -1064,7 +1080,8 @@
   }
 
   .caption,
-  .sung span {
+  .sung span,
+  .voices .lit {
     animation: none;
   }
 }

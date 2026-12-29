@@ -346,6 +346,11 @@ export class SongRibbon {
     this.uniforms.uHead.value = before.uniforms.uHead.value;
   }
 
+  /** Has it inked again from the start, in the colour of the next stretch. */
+  repaint() {
+    this.painted = 0;
+  }
+
   /** Extends the ribbon to `time`, inking the new stretch in `color`. */
   advance(time: number, color: THREE.Color) {
     const target = Math.min(this.count, Math.floor((time / this.duration) * (this.count - 1)) + 2);

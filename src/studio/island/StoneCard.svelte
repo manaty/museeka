@@ -24,7 +24,7 @@
 <section class="stone" data-testid="stone-card">
   <header>
     <h2 style={stone.singsFor && `--voice: #${glowColorFor(stone).getHexString()}`}>
-      {#each labels as { name, hue }}<span style={`--hue: ${hue}`}>{name}</span>{:else}{words.drum}{/each}
+      {#each labels as { name, hue }}<span style={`--hue: ${hue}`}>{name}</span>{:else}<span>{words.drum}</span>{/each}
     </h2>
     <button class="round" on:click={onClose} aria-label={words.close}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
