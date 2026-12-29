@@ -1,4 +1,4 @@
-import { terrainGroundY } from "../core/terrain";
+import { landHeight } from "../core/terrain";
 import type { InstrumentId, IslandScene, Terrain } from "../core/types";
 import type { Stop } from "./stops";
 
@@ -12,8 +12,8 @@ export type Spot = {
   /** A firefly inside these radii makes the stone sing; a safety margin is included. */
   across: number;
   up: number;
-  /** Only a place in the air, where a firefly passes while it rests. */
-  aloft?: boolean;
+  /** Only a place in the air, where a firefly passes while it rests: how fast it goes up there, in m/s. */
+  climb?: number;
 };
 
 export type Stone = Spot & {
@@ -41,33 +41,39 @@ export function landmarksOf(buildings: Array<Pick<IslandScene["visualObjects"][n
   return buildings.flatMap(({ kind, transform }) => (BUILDINGS[kind] ? { x: transform.position[0], z: transform.position[2], ...BUILDINGS[kind] } : []));
 }
 
-/** Terrain height, baked on a one metre grid: the search asks for it constantly. */
+/** Terrain height, baked on a grid of a metre or less: the search asks for it constantly. */
 export class Ground {
+  private readonly step: number;
   private readonly size: number;
   private readonly half: number;
   private readonly heights: Float32Array;
 
   constructor(terrain: Terrain) {
-    this.half = Math.ceil(terrain.radius) + 8;
-    this.size = this.half * 2 + 1;
+    const { radius, relief } = terrain;
+    // Every point someone sculpted is on the grid too: a peak in between would be missed.
+    const cell = relief ? (2 * radius) / (relief.size - 1) : 1;
+    this.step = cell / Math.ceil(cell);
+    this.half = radius + Math.ceil(8 / this.step) * this.step;
+    this.size = Math.round((2 * this.half) / this.step) + 1;
     this.heights = new Float32Array(this.size * this.size);
     for (let row = 0; row < this.size; row += 1) {
       for (let column = 0; column < this.size; column += 1) {
-        this.heights[row * this.size + column] = terrainGroundY(column - this.half, row - this.half, terrain);
+        this.heights[row * this.size + column] = landHeight(column * this.step - this.half, row * this.step - this.half, terrain);
       }
     }
   }
 
   at(x: number, z: number): number {
-    const column = Math.min(this.size - 1.001, Math.max(0, x + this.half));
-    const row = Math.min(this.size - 1.001, Math.max(0, z + this.half));
+    const column = Math.min(this.size - 1.001, Math.max(0, (x + this.half) / this.step));
+    const row = Math.min(this.size - 1.001, Math.max(0, (z + this.half) / this.step));
     const c = Math.floor(column);
     const r = Math.floor(row);
     const u = column - c;
     const v = row - r;
     const i = r * this.size + c;
     const h = this.heights;
-    return (h[i] * (1 - u) + h[i + 1] * u) * (1 - v) + (h[i + this.size] * (1 - u) + h[i + this.size + 1] * u) * v;
+    // Where the land goes under, the water is what one flies over.
+    return Math.max(0, (h[i] * (1 - u) + h[i + 1] * u) * (1 - v) + (h[i + this.size] * (1 - u) + h[i + this.size + 1] * u) * v);
   }
 
   slope(x: number, z: number): [number, number] {

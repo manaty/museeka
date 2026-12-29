@@ -6,10 +6,11 @@ import { terrainGroundY } from "../../src/core/terrain";
 import type { InstrumentId, MusicEvent, Path3D } from "../../src/core/types";
 import { voicesOf } from "../../src/core/voices";
 import { parseIslandScene } from "../../src/data/schema";
+import { FLIGHT_LIMITS } from "../../src/generation/flight";
 import { LEASH } from "../../src/generation/guide";
 import { simulateParcours } from "../../src/generation/scoreSimulator";
 import { usualLook } from "../../src/generation/stones";
-import { linesOf, stopsIn } from "../../src/generation/stops";
+import { joined, linesOf, stopsIn, stopsOf } from "../../src/generation/stops";
 import { buildCameraRail, sampleCameraRail } from "../../src/graphics/cameraRail";
 import { lightOf } from "../../src/graphics/palette";
 import { parseMidiArrayBuffer } from "../../src/music/midi";
@@ -17,6 +18,7 @@ import { checkIsland, placeOf, transcribe } from "../../src/studio/island/check"
 import { moveStone, removeStone, standAt } from "../../src/studio/island/edits";
 import { readIsland, writeIsland } from "../../src/studio/island/files";
 import { firefliesFor, growIsland, type Creation } from "../../src/studio/island/grow";
+import { sculpt, terrainOf, USUAL_LAND, type Brush } from "../../src/studio/land/land";
 import { instrumentIds } from "../../src/ui/names";
 
 function songFrom(file: string, id: string) {
@@ -43,6 +45,27 @@ beforeAll(() => {
 
 const stone = (id: string) => grown.scene.soundObjects.find((candidate) => candidate.id === id)!;
 
+/** How a group flies over its island: metres between those furthest apart, metres above the sea and the ground, and metres a second. */
+function measure({ scene }: Creation) {
+  const seen = { widest: 0, highest: 0, lowest: Infinity, fastest: 0 };
+  for (const path of scene.paths) {
+    const flights = flightsOf(path);
+    let before = flights.map((flight) => samplePathAtTime(flight, 0));
+    for (let time = 0; time <= path.duration; time += 0.02) {
+      const places = flights.map((flight) => samplePathAtTime(flight, time));
+      places.forEach(([x, y, z], index) => {
+        for (const other of places) seen.widest = Math.max(seen.widest, Math.hypot(x - other[0], z - other[2]));
+        const [x0, y0, z0] = before[index];
+        seen.fastest = Math.max(seen.fastest, Math.hypot(x - x0, y - y0, z - z0) / 0.02);
+        seen.highest = Math.max(seen.highest, y);
+        seen.lowest = Math.min(seen.lowest, y - terrainGroundY(x, z, scene.terrain));
+      });
+      before = places;
+    }
+  }
+  return seen;
+}
+
 /** From 0 for the same colour to 1.7 from black to white. */
 function apart(one: string, other: string): number {
   const [a, b] = [one, other].map((color) => new THREE.Color(color).convertLinearToSRGB());
@@ -61,12 +84,7 @@ describe("a song for several instruments", () => {
   });
 
   it("keeps its fireflies together from the first second to the last", () => {
-    const flights = flightsOf(song);
-    let widest = 0;
-    for (let time = 0; time <= song.duration; time += 0.02) {
-      const places = flights.map((flight) => samplePathAtTime(flight, time));
-      for (const a of places) for (const b of places) widest = Math.max(widest, Math.hypot(a[0] - b[0], a[2] - b[2]));
-    }
+    const { widest } = measure(grown);
     expect(widest).toBeLessThanOrEqual(LEASH);
     expect(widest).toBeGreaterThan(3); // they do not fly on top of each other either
   });
@@ -112,6 +130,14 @@ describe("a song for several instruments", () => {
   it("finds room for everyone on a small island", () => {
     const small = growIsland({ songs: [canon], recipe: { songs: ["canon"], length: 80, sound: "original", seed: 1 }, terrain: { radius: 46 } });
     expect(checkIsland(small).canon.problems).toEqual([]);
+  });
+
+  it("starts without a rush, even when the music starts at once", () => {
+    const events = (["cello", "piano", "violin", "flute", "pluck"] as const).flatMap((instrument, part) => Array.from({ length: 8 }, (_, i) => note(instrument, 0.1 + i / 2, `${"CDEFGAB"[(i * 3 + part * 2) % 7]}4`)));
+    const quick = { id: "quick", name: "Quick", duration: 4.6, tempo: 120, events };
+    const island = growIsland({ songs: [quick], recipe: { songs: ["quick"], length: null, sound: "original", seed: 1 } });
+    expect(checkIsland(island).quick.problems).toEqual([]);
+    expect(measure(island).fastest).toBeLessThan(FLIGHT_LIMITS.maxSpeed);
   });
 
   it("comes back to the same objects when the music does", () => {
@@ -183,6 +209,39 @@ describe("a song for several instruments", () => {
   });
 });
 
+describe("a group on land someone sculpted", () => {
+  /** The smallest island, with a mountain raised at each of these places. */
+  const raised = (places: Array<[number, number]>, brush: Pick<Brush, "reach" | "strength">) =>
+    terrainOf(places.reduce((land, place) => sculpt(land, { tool: "raise", ...brush }, place, 0, 4), { ...USUAL_LAND, radius: 40 }));
+
+  it("goes around the mountains rather than over them", () => {
+    const terrain = raised([[0, 22], [19, -11], [-19, -11]], { reach: 12, strength: 5 });
+    const island = growIsland({ songs: [canon], recipe: { songs: ["canon"], length: 30, sound: "original", seed: 1 }, terrain });
+    expect(checkIsland(island).canon.problems).toEqual([]);
+    expect(measure(island).highest).toBeLessThan(38);
+  });
+
+  // Nothing is flat there. Fireflies got stuck, dived into the ground or left everything to one object.
+  it.each([
+    [14, 3, 12, 25],
+    [12, 4, 10, 3],
+    [12, 4, 10, 43]
+  ])("finds its way among %i mountains, at %i notes a second", (mountains, pace, seconds, seed) => {
+    const terrain = raised(Array.from({ length: mountains }, (_, i) => [Math.sin(i * 2.4) * (8 + (i % 4) * 6), Math.cos(i * 2.4) * (8 + (i % 4) * 6)]), { reach: 9, strength: 8 });
+    const part = (instrument: InstrumentId, count: number, timeOf: (i: number) => number, step: number, octave: number) =>
+      Array.from({ length: count }, (_, i) => note(instrument, timeOf(i), `${"CDEFGAB"[(i * step) % 7]}${octave}`)).filter(({ time }) => time <= seconds + 0.6);
+    const events = [...part("flute", 60, (i) => 0.5 + i / pace, 3, 5), ...part("cello", 3, (i) => 1 + i * 5.5, 2, 2), ...part("piano", 2, (i) => 2 + i * 9, 1, 4)];
+    const peaks = { id: "peaks", name: "Peaks", duration: Math.max(...events.map(({ time }) => time)) + 1, tempo: 120, events };
+    const island = growIsland({ songs: [peaks], recipe: { songs: ["peaks"], length: null, sound: "original", seed }, terrain });
+    expect(checkIsland(island).peaks.problems).toEqual([]);
+    const { widest, lowest } = measure(island);
+    expect(widest).toBeLessThanOrEqual(LEASH);
+    expect(lowest).toBeGreaterThan(1);
+    const spans = island.scene.soundObjects.map(({ audio }) => (audio.generator === "phrase" ? Math.max(...audio.notes.map(({ dt }) => dt)) : 0));
+    expect(Math.max(...spans)).toBeLessThan(3);
+  });
+});
+
 describe("how many fireflies a choice of songs needs", () => {
   const solo = { id: "solo", name: "Solo", duration: 40, tempo: 120, events: [note("flute", 0), note("flute", 1), note("cello", 35)] };
 
@@ -246,6 +305,14 @@ describe("taking a song apart", () => {
     expect(stopsIn(lines) / 30).toBeLessThanOrEqual(10.5);
     const heard = lines.flatMap(({ stops }) => stops.map(({ sound: { audio } }) => (audio.generator === "phrase" ? audio.notes.length : 1)));
     expect(heard.reduce((sum, count) => sum + count)).toBe(hurried.length);
+  });
+
+  it("can leave two moments in a row to one object, that plays them in rhythm", () => {
+    const [first, second] = stopsOf({ events: [note("piano", 1, "C4"), note("piano", 1.1, "E4"), note("piano", 2.5, "G4")] });
+    const both = joined(first, second);
+    expect(both.time).toBe(1);
+    expect(both.events.map(({ time }) => time)).toEqual([1, 1.1, 2.5]);
+    expect(both.sound.audio).toMatchObject({ generator: "phrase", instrument: "piano", notes: [{ note: "C4", dt: 0 }, { note: "E4", dt: expect.closeTo(0.1) }, { note: "G4", dt: 1.5 }] });
   });
 
   it("leaves each instrument at least one object, however little room there is", () => {

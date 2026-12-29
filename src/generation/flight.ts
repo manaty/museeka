@@ -49,17 +49,42 @@ export type Airspace = {
   stonesWithin: (box: Box) => Spot[];
 };
 
+/** How far step `i` of a flight is from the heart of a stone: less than 1 is close enough to make it sing. */
+const depth = (samples: Float32Array, i: number, { x, y, z, across, up }: Spot) => ((samples[i * 3] - x) ** 2 + (samples[i * 3 + 2] - z) ** 2) / across ** 2 + ((samples[i * 3 + 1] - y) / up) ** 2;
+
+/** Does a leg come back within reach of the stone it left, or leave the one it has reached, and make it sing twice? */
+export function turnsBack({ from, to, samples }: Leg): boolean {
+  const last = samples.length / 3 - 1;
+  return [from, to].some((end) => {
+    let furthest = 0;
+    for (let step = 1; step < last; step += 1) {
+      const away = depth(samples, end === from ? step : last - step, end);
+      if (away < Math.min(1, furthest)) return true;
+      furthest = Math.max(furthest, away);
+    }
+    return false;
+  });
+}
+
 const smooth = (u: number) => u * u * (3 - 2 * u);
 /** How much of a hop has been climbed at step `i`: none at the ends, all in the middle. */
 const hopShare = (i: number, steps: number) => smooth(1 - Math.abs((2 * i) / steps - 1));
 
+/** How freely a leg may be flown. */
+export type Manner = {
+  /** Times the usual speed. */
+  haste?: number;
+  /** Flies it whatever comes, as well as it can. */
+  force?: boolean;
+  /** Then leaps up to this many metres to miss the stones on its way, however little time there is. */
+  wildHop?: number;
+};
+
 /**
  * The flight between two stones: a smooth curve on the map, lifted just enough
- * to clear hills and every other stone. Null when it cannot be flown; `force`
- * flies it anyway, as well as it can, leaping up to `wildHop` metres to miss the
- * stones on its way however little time there is.
+ * to clear hills and every other stone. Null when it cannot be flown.
  */
-export function fly({ from, to, start, duration, leaving, arriving }: Course, { ground, landmarks, reach, stonesWithin }: Airspace, force = false, wildHop = 0): Leg | null {
+export function fly({ from, to, start, duration, leaving, arriving }: Course, { ground, landmarks, reach, stonesWithin }: Airspace, { haste = 1, force = false, wildHop = 0 }: Manner = {}): Leg | null {
   const steps = Math.max(2, Math.round(duration / ENCOUNTER_STEP));
   const samples = new Float32Array((steps + 1) * 3);
 
@@ -100,12 +125,12 @@ export function fly({ from, to, start, duration, leaving, arriving }: Course, { 
   }
 
   // Cross each stone along the slope it stands on, and hop in between.
-  const slopeFrom = ground.slope(from.x, from.z);
-  const slopeTo = ground.slope(to.x, to.z);
-  const rising = slopeFrom[0] * leaving[0] + slopeFrom[1] * leaving[1];
-  const landing = slopeTo[0] * arriving[0] + slopeTo[1] * arriving[1];
+  const alongSlope = ({ x, z }: Spot, [vx, vz]: Drift) => ground.slope(x, z)[0] * vx + ground.slope(x, z)[1] * vz;
+  const rising = from.climb ?? alongSlope(from, leaving);
+  const landing = to.climb ?? alongSlope(to, arriving);
   // Longer waits leap higher, as anything thrown would. At rest it just glides.
-  const leap = from.aloft || to.aloft ? 0 : Math.min(5, 0.9 * duration * duration);
+  const resting = from.climb !== undefined || to.climb !== undefined;
+  const leap = resting ? 0 : Math.min(5, 0.9 * duration * duration);
   let hop = leap;
   for (let i = 1; i < steps; i += 1) {
     const lack = samples[i * 3 + 1] - hermite(from.y, rising, to.y, landing, duration, i / steps);
@@ -114,7 +139,7 @@ export function fly({ from, to, start, duration, leaving, arriving }: Course, { 
     if (share >= 0.02) hop = Math.max(hop, lack / share);
     else if (lack > 0.12 && !force) return null;
   }
-  const highest = Math.max(leap, (MAX_CLIMB * duration * duration) / 24);
+  const highest = Math.max(leap, (MAX_CLIMB * haste ** 2 * duration * duration) / 24);
   if (hop > highest) {
     if (!force) return null;
     hop = Math.min(hop, Math.max(highest, wildHop));
@@ -123,7 +148,7 @@ export function fly({ from, to, start, duration, leaving, arriving }: Course, { 
 
   // A stone sings at the first closest pass, so come straight in without overshooting.
   for (let i = steps - 1, nearer = 0; i > 0 && !force; i -= 1) {
-    const away = ((samples[i * 3] - to.x) ** 2 + (samples[i * 3 + 2] - to.z) ** 2) / to.across ** 2 + ((samples[i * 3 + 1] - to.y) / to.up) ** 2;
+    const away = depth(samples, i, to);
     if (away > 1) break;
     if (away < nearer) return null;
     nearer = away;
@@ -144,7 +169,7 @@ export function fly({ from, to, start, duration, leaving, arriving }: Course, { 
   const [az0, az1] = pull("z", leaving[1], arriving[1]);
   const climb = (24 * hop) / (duration * duration);
   const hardest = Math.max(Math.hypot(ax0, ay0 + climb, az0), Math.hypot(ax1, ay1 + climb, az1));
-  if (!force && (fastest > FLIGHT_LIMITS.maxSpeed - 0.5 || hardest > FLIGHT_LIMITS.maxAcceleration - 10)) return null;
+  if (!force && (fastest > FLIGHT_LIMITS.maxSpeed * haste - 0.5 || hardest > FLIGHT_LIMITS.maxAcceleration * haste ** 2 - 10)) return null;
 
   const speedHalfway = (axis: "x" | "y" | "z", v0: number, v1: number) => (1.5 * (to[axis] - from[axis])) / duration - 0.25 * (v0 + v1);
   return {

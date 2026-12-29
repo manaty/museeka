@@ -11,8 +11,8 @@ export type Sound = {
   length: number;
 };
 
-/** A moment of the music the firefly has to touch. */
-export type Stop = { time: number; sound: Sound };
+/** A moment of the music the firefly has to touch, and what it plays of the song. */
+export type Stop = { time: number; sound: Sound; events: MusicEvent[] };
 
 /** One instrument of a song, with the moments its firefly has to touch. */
 export type Line = { instrument: InstrumentId; stops: Stop[] };
@@ -93,6 +93,11 @@ function mergedSound(events: MusicEvent[]): Sound {
   return phraseSound(notes.sort((a, b) => a.dt - b.dt), lead);
 }
 
+const stopOf = (events: MusicEvent[]): Stop => ({ time: events[0].time, sound: events.length === 1 ? soundOf(events[0]) : mergedSound(events), events });
+
+/** One stop that plays, in rhythm, what two in a row did. */
+export const joined = (first: Stop, second: Stop): Stop => stopOf([...first.events, ...second.events]);
+
 /**
  * Takes a song apart, one line for each instrument. Where many of them hurry at
  * once, each stone plays a little more, until there is room for all. `room` is
@@ -133,7 +138,7 @@ export function stopsOf(part: Pick<MusicScore, "events">, gap = MIN_STOP_GAP): S
     const start = events[index].time;
     const together = [events[index]];
     for (index += 1; index < events.length && events[index].time - start < gap; index += 1) together.push(events[index]);
-    stops.push({ time: start, sound: together.length === 1 ? soundOf(together[0]) : mergedSound(together) });
+    stops.push(stopOf(together));
   }
   return stops;
 }
