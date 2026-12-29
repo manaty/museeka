@@ -109,6 +109,11 @@ describe("a song for several instruments", () => {
     expect(furthest).toBeLessThan(0.95);
   });
 
+  it("finds room for everyone on a small island", () => {
+    const small = growIsland({ songs: [canon], recipe: { songs: ["canon"], length: 80, sound: "original", seed: 1 }, terrain: { radius: 46 } });
+    expect(checkIsland(small).canon.problems).toEqual([]);
+  });
+
   it("comes back to the same objects when the music does", () => {
     const part = (start: number, steps: number[]) =>
       steps.flatMap((step, index) => [

@@ -36,6 +36,8 @@ const SPRING: [number, number] = [6, -34];
 /** Land one stone needs, in square metres; less in a group, whose fireflies pass each other's stones in silence. */
 const LAND_PER_STONE = 46;
 const LAND_IN_GROUP = 20;
+/** However large the island, more stones than this would slow a phone down. */
+const MOST_IN_GROUP = 900;
 
 /**
  * Builds one island on which every score can be played by its own flight. Songs
@@ -49,7 +51,7 @@ export function generateSceneFromScores(scores: MusicScore[], { seed = 12345, me
   const terrain: Terrain = { ...TERRAIN, ...shape, seed };
   const visualObjects = buildings(terrain);
   const island = new Island(terrain, landmarksOf(visualObjects));
-  const room = (Math.PI * island.shore ** 2) / LAND_IN_GROUP / scores.length;
+  const room = Math.min(MOST_IN_GROUP, (Math.PI * island.shore ** 2) / LAND_IN_GROUP) / scores.length;
   const songs = scores.map((score) => ({ score, lines: linesOf(score, room) })).filter(({ lines }) => lines.length > 0);
   if (songs.length === 0) throw new Error("There are no notes to place on the island.");
 
