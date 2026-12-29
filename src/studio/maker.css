@@ -219,6 +219,28 @@
   font-style: normal;
 }
 
+.maker .voices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 4px 12px;
+  margin: -10px 0 0;
+  padding: 0;
+  line-height: 1.2;
+  list-style: none;
+}
+
+.maker .voices li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Each object in the light of its firefly. */
+.maker .voices img {
+  flex: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--voice) 42%, transparent), transparent);
+}
+
 .maker .stone {
   display: grid;
   gap: 14px;
@@ -242,7 +264,7 @@
 }
 
 .maker .stone h2 span {
-  color: hsl(var(--hue) 90% 76%);
+  color: var(--voice, hsl(var(--hue) 90% 76%));
 }
 
 .maker .stone .round {

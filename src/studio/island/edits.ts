@@ -7,6 +7,12 @@ export function changeStone(scene: IslandScene, id: string, change: (stone: Soun
   return { ...scene, soundObjects: scene.soundObjects.map((stone) => (stone.id === id ? change(stone) : stone)) };
 }
 
+/** Whether two stones are meant to look the same: those of one firefly, or else the notes of one instrument. */
+export function lookAlike(one: SoundObject, other: SoundObject): boolean {
+  if (one.singsFor) return one.singsFor === other.singsFor;
+  return [one, other].every(({ audio }) => audio.generator === "note" && audio.instrument === one.audio.instrument);
+}
+
 export function removeStone(scene: IslandScene, id: string): IslandScene {
   return { ...scene, soundObjects: scene.soundObjects.filter((stone) => stone.id !== id) };
 }

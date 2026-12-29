@@ -9,7 +9,7 @@ export type Recipe = {
   songs: string[];
   /** Seconds kept of each song; null keeps it whole. */
   length: number | null;
-  /** One instrument for every part, or those written in the file. */
+  /** One instrument for every part, or those written in the file, each with its firefly. */
   sound: InstrumentId | "original";
   seed: number;
 };
@@ -22,6 +22,13 @@ export type Creation = {
 };
 
 export type GrowOrder = { songs: MusicScore[]; recipe: Recipe } & Pick<IslandOptions, "terrain" | "looks">;
+
+/** How many fireflies these songs need: as many as the one with the most instruments has. */
+export function firefliesFor(songs: MusicScore[], { sound, length }: Pick<Recipe, "sound" | "length">): number {
+  if (sound !== "original") return Math.min(1, songs.length);
+  const instruments = songs.map((song) => new Set(keepOpening(song, length ?? Infinity).events.map(({ instrument }) => instrument)));
+  return Math.max(0, ...instruments.map(({ size }) => size));
+}
 
 export function growIsland({ songs, recipe, terrain, looks }: GrowOrder, onProgress?: (share: number) => void): Creation {
   const { length, sound, seed } = recipe;

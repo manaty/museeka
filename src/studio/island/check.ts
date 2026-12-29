@@ -1,6 +1,7 @@
 import type { MusicEvent, MusicScore, SoundObject } from "../../core/types";
 import { compareProduced } from "../../generation/scoreCompare";
 import { simulateParcours, type ProducedNote } from "../../generation/scoreSimulator";
+import { namesOf } from "../../generation/stones";
 import { midiToNoteName, noteNameToMidi } from "../../music/notes";
 import type { Creation } from "./grow";
 
@@ -62,9 +63,7 @@ function countVisits(heard: ProducedNote[], stones: SoundObject[]): Record<strin
 
 /** Names of the notes a stone sings, in order and spelled with sharps; none for a drum. */
 export function notesOf(audio: SoundObject["audio"]): string[] {
-  if (audio.generator === "percussion") return [];
-  const names = audio.generator === "note" ? [audio.baseNote] : audio.generator === "phrase" ? audio.notes.map(({ note }) => note) : audio.notes;
-  return names.map((name) => midiToNoteName(noteNameToMidi(name)));
+  return namesOf(audio).map((name) => midiToNoteName(noteNameToMidi(name)));
 }
 
 /** What the island plays today, written down as the music to keep to. */

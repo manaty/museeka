@@ -1,4 +1,4 @@
-import type { FoldingPlan, GenerationReport, IslandScene, MusicScore, Path3D, Terrain, Vec3 } from "../core/types";
+import type { FoldingPlan, GenerationReport, InstrumentId, IslandScene, MusicEvent, MusicScore, Path3D, Terrain, Vec3 } from "../core/types";
 import { terrainGroundY } from "../core/terrain";
 import { noteNameToMidi } from "../music/notes";
 import { FLIGHT_LIMITS } from "./flight";
@@ -72,11 +72,13 @@ export function generateSceneFromScores(scores: MusicScore[], { seed = 12345, me
     return flock;
   });
 
-  const octaves = new Set(songs.flatMap(({ score }) => score.events.flatMap((event) => event.notes.map((note) => Math.floor(noteNameToMidi(note) / 12)))));
-  const [lowest, highest] = [Math.min(...octaves), Math.max(...octaves)];
-  const register = (midi: number) => ((Math.floor(midi / 12) - lowest) / Math.max(1, highest - lowest)) * 2 - 1;
+  const events = songs.flatMap(({ score }) => score.events);
+  const registers = new Map<InstrumentId | undefined, (midi: number) => number>();
+  for (const { singsFor } of island.songs.stones) {
+    if (!registers.has(singsFor)) registers.set(singsFor, registerOf(singsFor ? events.filter(({ instrument }) => instrument === singsFor) : events));
+  }
   const idFor = stoneIds();
-  const soundObjects = island.songs.stones.map((stone) => buildStone(stone, idFor(stone.stop.sound), register, looks));
+  const soundObjects = island.songs.stones.map((stone) => buildStone(stone, idFor(stone.stop.sound), registers.get(stone.singsFor)!, looks));
 
   const paths = songs.map(({ score }, song): Path3D => {
     const [{ duration, points, instrument }, ...others] = flocks[song];
@@ -118,6 +120,14 @@ export function generateSceneFromScores(scores: MusicScore[], { seed = 12345, me
   };
 
   return { scene, reports: plans.map(({ scoreId, pathId }) => ({ scoreId, pathId, clusters: [] })), plans };
+}
+
+/** Tells how high a note is among some music, from -1 for its lowest octave to +1 for its highest; 0 when there is only one. */
+function registerOf(events: MusicEvent[]): (midi: number) => number {
+  const octaves = events.flatMap(({ notes }) => notes.map((note) => Math.floor(noteNameToMidi(note) / 12)));
+  const lowest = octaves.reduce((low, octave) => Math.min(low, octave), Infinity);
+  const highest = octaves.reduce((high, octave) => Math.max(high, octave), -Infinity);
+  return (midi) => (highest > lowest ? ((Math.floor(midi / 12) - lowest) / (highest - lowest)) * 2 - 1 : 0);
 }
 
 function buildings(terrain: Terrain): IslandScene["visualObjects"] {

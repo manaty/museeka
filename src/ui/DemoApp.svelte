@@ -2,8 +2,10 @@
   import { onDestroy, onMount } from "svelte";
   import { hasKeptIsland } from "../data/keptIsland";
   import { loadOwnIsland, loadScene } from "../data/loadScene";
-  import type { IslandScene, Path3D } from "../core/types";
+  import type { InstrumentId, IslandScene, Path3D } from "../core/types";
+  import { voicesOf } from "../core/voices";
   import { MuseekaRenderer } from "../graphics/MuseekaRenderer";
+  import { lightOf } from "../graphics/palette";
   import { MuseekaRuntime, type RuntimeMode, type RuntimeSnapshot } from "../runtime/MuseekaRuntime";
   import type { InputDriver } from "../runtime/inputs/InputDriver";
   import { PointerLockDriver } from "../runtime/inputs/PointerLockDriver";
@@ -14,13 +16,15 @@
   import { nextInvitation, rememberInvitation, type Invitation } from "./invitations";
   import StudioInvitation from "./StudioInvitation.svelte";
   import { formatTime, noteLabel, trackInfo } from "./tracks";
+  import Voices from "./Voices.svelte";
 
   // Set HTML lang so screen readers and CSS selectors get the right locale.
   document.documentElement.lang = locale;
 
   type Phase = "welcome" | "playing" | "finale";
   type DriverKey = "pointerlock" | "drag" | "click" | "joystick";
-  type SungNote = { key: number; name: string; hue: number };
+  /** Written in the colour its stone lit up in: that of the note, or of the instrument among several. */
+  type SungNote = { key: number; name: string; hue: number; voice?: string };
 
   const baseUrl = import.meta.env.BASE_URL;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -71,6 +75,7 @@
   let noteKey = 0;
   let noteCount = 0;
   let awakeStones = new Set<string>();
+  let sungBy: Partial<Record<InstrumentId, number>> = {};
 
   let caption = "";
   let captionLeft = 0;
@@ -87,6 +92,8 @@
   $: paths = scene?.paths ?? [];
   $: path = paths.find((candidate) => candidate.id === selectedPathId) ?? null;
   $: info = path ? trackInfo(path) : { title: "", composer: "" };
+  $: voices = (scene && path ? voicesOf(path, scene.soundObjects) : []).map((voice) => ({ ...voice, color: `#${lightOf(voice.color).getHexString()}` }));
+  $: singsFor = new Map(scene?.soundObjects.map((stone) => [stone.id, stone.singsFor]));
   $: nextPath = paths.length > 1 ? neighbour(paths, selectedPathId, 1) : null;
   $: invitationLeft = 1 - (finaleFor - INVITE_AFTER_SECONDS) / INVITE_SECONDS;
   $: inviting = phase === "finale" && !invitationClosed && invitationLeft > 0 && invitationLeft <= 1;
@@ -176,8 +183,10 @@
     for (const event of next.notes) {
       noteCount += event.notes.length;
       awakeStones.add(event.objectId);
+      const voice = voices.find(({ instrument }) => instrument === singsFor.get(event.objectId));
+      if (voice) sungBy = { ...sungBy, [voice.instrument]: (sungBy[voice.instrument] ?? 0) + 1 };
       const label = noteLabel(event.notes[0] ?? "");
-      if (label) sungNotes = [...sungNotes.slice(-5), { key: noteKey++, ...label }];
+      if (label) sungNotes = [...sungNotes.slice(-5), { key: noteKey++, ...label, voice: voice?.color }];
     }
   }
 
@@ -189,7 +198,7 @@
   async function start() {
     if (!runtime || !samplesReady || phase !== "welcome") return;
     await runtime.unlockAudio();
-    say("caption_concept");
+    say(voices.length > 1 ? "caption_flock" : "caption_concept");
     playFromTop();
   }
 
@@ -415,6 +424,7 @@
   {/if}
 
   {#if !error && phase === "playing" && mode === "path"}
+    {#if voices.length > 1}<Voices {voices} sung={sungBy} />{/if}
     <section class="player" aria-label={t("player_label")} data-testid="player">
       <input
         class="seek"
@@ -516,7 +526,7 @@
   {#if !error && phase === "playing"}
     <div class="sung" class:flying={mode === "freefly"} aria-hidden="true">
       {#each sungNotes as note (note.key)}
-        <span style={`--hue: ${note.hue}`}>{note.name}</span>
+        <span style={`--hue: ${note.hue};${note.voice ? ` --voice: ${note.voice}` : ""}`}>{note.name}</span>
       {/each}
     </div>
   {/if}
@@ -550,6 +560,7 @@
       <p class="finale-kicker">{t("finale_kicker")}</p>
       <h2>{info.title}</h2>
       <p class="finale-stats">{noteCount} {t("finale_notes")}, {awakeStones.size} {t("finale_stones")}</p>
+      {#if voices.length > 1}<Voices {voices} sung={{}} />{/if}
       <div class="finale-actions">
         {#if nextPath}
           <button class="next" on:click={() => step(1)} data-testid="finale-next">

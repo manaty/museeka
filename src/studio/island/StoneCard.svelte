@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { InstrumentId, SoundObject, SoundObjectVisual } from "../../core/types";
+  import { glowColorFor } from "../../graphics/palette";
   import { instrumentIds, instrumentName, shapeIds, shapeName } from "../../ui/names";
   import { noteLabel } from "../../ui/tracks";
   import { notesOf } from "./check";
@@ -22,7 +23,7 @@
 
 <section class="stone" data-testid="stone-card">
   <header>
-    <h2>
+    <h2 style={stone.singsFor && `--voice: #${glowColorFor(stone).getHexString()}`}>
       {#each labels as { name, hue }}<span style={`--hue: ${hue}`}>{name}</span>{:else}{words.drum}{/each}
     </h2>
     <button class="round" on:click={onClose} aria-label={words.close}>
@@ -51,8 +52,8 @@
       </label>
     {/if}
   </div>
-  {#if stone.audio.generator === "note"}
-    <button class="link" on:click={onLikewise}>{words.likewise(instrumentName(stone.audio.instrument))}</button>
+  {#if stone.audio.generator === "note" || stone.singsFor}
+    <button class="link" on:click={onLikewise}>{words.likewise(instrumentName(stone.singsFor ?? stone.audio.instrument))}</button>
   {/if}
 
   <div class="pair">

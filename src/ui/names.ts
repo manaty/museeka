@@ -24,6 +24,13 @@ const SHAPES: Names<SoundObjectVisual["model"]> = {
   tree: { fr: "Arbre", en: "Tree" },
   rock: { fr: "Rocher", en: "Rock" },
   bird: { fr: "Oiseau", en: "Bird" },
+  bellflower: { fr: "Clochettes", en: "Bellflower" },
+  fern: { fr: "Fougère", en: "Fern" },
+  amphora: { fr: "Amphore", en: "Amphora" },
+  harp: { fr: "Harpe", en: "Harp" },
+  shell: { fr: "Coquillage", en: "Shell" },
+  mushroom: { fr: "Champignon", en: "Mushroom" },
+  drum: { fr: "Tambour", en: "Drum" },
   crab: { fr: "Crabe", en: "Crab" },
   temple: { fr: "Temple", en: "Temple" },
   waterfall: { fr: "Cascade", en: "Waterfall" }

@@ -72,9 +72,11 @@ const STRINGS = {
   // Player
   brand:              { fr: "Museeka",                                                 en: "Museeka" },
   caption_concept:    { fr: "Aucune bande-son : chaque note vient d'une pierre que la luciole frôle.", en: "There is no backing track. Each note comes from a stone the firefly brushes past." },
+  caption_flock:      { fr: "Chaque instrument a sa luciole, et chaque luciole a ses pierres.", en: "Every instrument has its firefly, and every firefly its own stones." },
   player_label:       { fr: "Lecteur",                                                 en: "Player" },
   play:               { fr: "Lecture",                                                 en: "Play" },
   pause:              { fr: "Pause",                                                   en: "Pause" },
+  voices_label:       { fr: "Instruments",                                             en: "Instruments" },
   previous_track:     { fr: "Morceau précédent",                                       en: "Previous piece" },
   next_track:         { fr: "Morceau suivant",                                         en: "Next piece" },
   seek:               { fr: "Position dans le morceau",                                en: "Position in the piece" },

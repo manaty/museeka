@@ -1,16 +1,23 @@
 import { readFileSync } from "node:fs";
+import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { canSing, flightsOf, samplePathAtTime } from "../../src/core/path";
+import { terrainGroundY } from "../../src/core/terrain";
 import type { InstrumentId, MusicEvent, Path3D } from "../../src/core/types";
+import { voicesOf } from "../../src/core/voices";
 import { parseIslandScene } from "../../src/data/schema";
 import { LEASH } from "../../src/generation/guide";
 import { simulateParcours } from "../../src/generation/scoreSimulator";
+import { usualLook } from "../../src/generation/stones";
 import { linesOf, stopsIn } from "../../src/generation/stops";
+import { buildCameraRail, sampleCameraRail } from "../../src/graphics/cameraRail";
+import { lightOf } from "../../src/graphics/palette";
 import { parseMidiArrayBuffer } from "../../src/music/midi";
 import { checkIsland, transcribe } from "../../src/studio/island/check";
 import { moveStone, standAt } from "../../src/studio/island/edits";
 import { readIsland, writeIsland } from "../../src/studio/island/files";
-import { growIsland, type Creation } from "../../src/studio/island/grow";
+import { firefliesFor, growIsland, type Creation } from "../../src/studio/island/grow";
+import { instrumentIds } from "../../src/ui/names";
 
 function songFrom(file: string, id: string) {
   const bytes = readFileSync(`public/data/midi/${file}`);
@@ -35,6 +42,12 @@ beforeAll(() => {
 }, 60_000);
 
 const stone = (id: string) => grown.scene.soundObjects.find((candidate) => candidate.id === id)!;
+
+/** From 0 for the same colour to 1.7 from black to white. */
+function apart(one: string, other: string): number {
+  const [a, b] = [one, other].map((color) => new THREE.Color(color).convertLinearToSRGB());
+  return Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
+}
 
 describe("a song for several instruments", () => {
   it("has a firefly for each", () => {
@@ -65,6 +78,35 @@ describe("a song for several instruments", () => {
       expect(new Set(produced.map(({ instrument }) => instrument))).toEqual(new Set([flight.instrument]));
       expect(new Set(produced.map(({ sourceObjectId }) => stone(sourceObjectId).singsFor))).toEqual(new Set([flight.instrument]));
     }
+  });
+
+  it("shows by its objects who plays: one shape and one colour for each instrument", () => {
+    const { soundObjects } = grown.scene;
+    expect(new Set(soundObjects.map(({ singsFor, visual }) => `${singsFor} ${visual.model}`))).toEqual(new Set(TRIO.map((instrument) => `${instrument} ${usualLook(instrument).model}`)));
+    const voices = voicesOf(song, soundObjects);
+    expect(voices.map(({ instrument }) => instrument)).toEqual(flightsOf(song).map(({ instrument }) => instrument));
+    for (const { instrument, model, color } of voices) {
+      expect(model).toBe(usualLook(instrument).model);
+      expect(apart(color, usualLook(instrument).color)).toBeLessThan(0.25);
+    }
+  });
+
+  it("stays in the picture, even on a narrow phone", () => {
+    const rail = buildCameraRail(song, (x, z) => terrainGroundY(x, z, grown.scene.terrain));
+    const camera = new THREE.PerspectiveCamera(66, 390 / 844);
+    const pose = new Float32Array(6);
+    let furthest = 0;
+    for (let time = 0; time <= song.duration; time += 0.1) {
+      sampleCameraRail(rail, time, pose);
+      camera.position.set(pose[0], pose[1], pose[2]);
+      camera.lookAt(pose[3], pose[4], pose[5]);
+      camera.updateMatrixWorld();
+      for (const flight of flightsOf(song)) {
+        const { x, y } = new THREE.Vector3(...samplePathAtTime(flight, time)).project(camera);
+        furthest = Math.max(furthest, Math.abs(x), Math.abs(y));
+      }
+    }
+    expect(furthest).toBeLessThan(0.95);
   });
 
   it("comes back to the same objects when the music does", () => {
@@ -115,12 +157,54 @@ describe("a song for several instruments", () => {
   });
 });
 
+describe("how many fireflies a choice of songs needs", () => {
+  const solo = { id: "solo", name: "Solo", duration: 40, tempo: 120, events: [note("flute", 0), note("flute", 1), note("cello", 35)] };
+
+  it("is one for each instrument of the song that has the most", () => {
+    expect(firefliesFor([canon, solo], { sound: "original", length: 45 })).toBe(3);
+    expect(firefliesFor([], { sound: "original", length: 45 })).toBe(0);
+  });
+
+  it("leaves out whoever comes in after the part that is kept", () => {
+    expect([null, 30].map((length) => firefliesFor([solo], { sound: "original", length }))).toEqual([2, 1]);
+  });
+
+  it("is one when a single instrument plays everything", () => {
+    expect(firefliesFor([canon, solo], { sound: "flute", length: 45 })).toBe(1);
+  });
+});
+
+describe("the ten instruments", () => {
+  const looks = instrumentIds.map(usualLook);
+
+  it("each have an object that is found nowhere else on the island", () => {
+    expect(new Set(looks.map(({ model }) => model)).size).toBe(10);
+    expect(looks.filter(({ model }) => ["tree", "flower", "rock"].includes(model))).toEqual([]);
+  });
+
+  it.each([
+    ["objects", (color: string) => color],
+    ["fireflies", (color: string) => `#${lightOf(color).getHexString()}`]
+  ])("have %s of colours that cannot be mistaken for one another", (_, paint) => {
+    const colors = looks.map(({ color }) => paint(color));
+    const gaps = colors.flatMap((one, index) => colors.slice(index + 1).map((other) => apart(one, other)));
+    expect(Math.min(...gaps)).toBeGreaterThan(0.2);
+  });
+});
+
 describe("a song for one instrument", () => {
   it("has a single firefly, that makes everything sing", () => {
     const { scene } = growIsland({ songs: [canon], recipe: { songs: ["canon"], length: 15, sound: "piano", seed: 5 } });
     expect(flightsOf(scene.paths[0])).toEqual([scene.paths[0]]);
     expect(scene.paths[0].instrument).toBeUndefined();
     expect(scene.soundObjects.every((object) => object.singsFor === undefined && canSing(scene.paths[0], object))).toBe(true);
+    expect(voicesOf(scene.paths[0], scene.soundObjects)).toEqual([]);
+  });
+
+  it("tells its chords from its notes by their shape", () => {
+    const events = [note("piano", 0), { ...note("piano", 1), kind: "chord" as const, notes: ["C4", "E4", "G4"] }];
+    const { scene } = growIsland({ songs: [{ id: "two", name: "Two", duration: 3, tempo: 120, events }], recipe: { songs: ["two"], length: null, sound: "original", seed: 1 } });
+    expect(scene.soundObjects.map(({ audio, visual }) => [audio.generator, visual.model]).sort()).toEqual([["chord", "arch"], ["note", "statue"]]);
   });
 });
 

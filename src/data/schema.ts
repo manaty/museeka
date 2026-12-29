@@ -76,7 +76,10 @@ const audioSchema = z.discriminatedUnion("generator", [
 ]);
 
 export const visualSchema = z.object({
-  model: z.enum(["flower", "tree", "rock", "statue", "arch", "bird", "crab", "crystal", "temple", "waterfall"]),
+  model: z.enum([
+    "flower", "tree", "rock", "statue", "arch", "bird", "crab", "crystal", "temple", "waterfall",
+    "bellflower", "fern", "amphora", "harp", "shell", "mushroom", "drum"
+  ]),
   color: z.string(),
   activeGlow: z.boolean().optional()
 });

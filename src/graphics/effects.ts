@@ -105,7 +105,7 @@ export class ParticleSystem {
 /** Shockwave on the ground at the foot of whatever just sang. */
 export class RippleSystem {
   readonly mesh: THREE.InstancedMesh;
-  private static readonly CAPACITY = 40;
+  private static readonly CAPACITY = 64;
   private readonly births: THREE.InstancedBufferAttribute;
   private readonly tints: THREE.InstancedBufferAttribute;
   private head = 0;
@@ -163,10 +163,10 @@ export class RippleSystem {
     this.mesh.renderOrder = 2;
   }
 
-  emit(position: THREE.Vector3, normal: THREE.Vector3, color: THREE.Color, birth: number) {
+  emit(position: THREE.Vector3, normal: THREE.Vector3, color: THREE.Color, size: number, birth: number) {
     const slot = this.head;
     this.rotation.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, normal);
-    this.matrix.compose(position, this.rotation, new THREE.Vector3(1, 1, 1));
+    this.matrix.compose(position, this.rotation, new THREE.Vector3(size, size, size));
     this.mesh.setMatrixAt(slot, this.matrix);
     this.mesh.instanceMatrix.needsUpdate = true;
     this.births.setX(slot, birth);

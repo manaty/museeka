@@ -536,10 +536,10 @@
 }
 
 .sung span {
-  color: oklch(0.86 0.14 var(--hue));
+  color: var(--voice, oklch(0.86 0.14 var(--hue)));
   font-family: var(--display);
   font-size: 26px;
-  text-shadow: 0 0 20px oklch(0.7 0.18 var(--hue)), 0 1px 4px rgba(8, 12, 36, 0.8);
+  text-shadow: 0 0 20px var(--voice, oklch(0.7 0.18 var(--hue))), 0 1px 4px rgba(8, 12, 36, 0.8);
   animation: sung 3.4s ease-out both;
 }
 
@@ -547,6 +547,56 @@
   0% { opacity: 0; transform: translateY(12px) scale(1.5); }
   9% { opacity: 1; transform: none; }
   100% { opacity: 0; }
+}
+
+/* Who plays, each in the colour of its firefly. It sits on the player, and comes down when that fades. */
+.voices {
+  --player: 104px;
+  position: absolute;
+  z-index: 1;
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--player));
+  left: var(--edge);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  max-width: min(640px, calc(100vw - 2 * var(--edge)));
+  margin: 0;
+  padding: 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+  list-style: none;
+  text-shadow: 0 1px 6px rgba(8, 12, 36, 0.9);
+  transition: transform 700ms ease;
+  pointer-events: none;
+}
+
+.demo.idle .voices {
+  transform: translateY(var(--player));
+}
+
+.voices li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.voices i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--voice);
+  animation: flare 900ms ease-out;
+}
+
+@keyframes flare {
+  0% { box-shadow: 0 0 0 4px var(--voice), 0 0 16px 8px var(--voice); }
+  100% { box-shadow: 0 0 0 0 transparent, 0 0 0 0 transparent; }
+}
+
+.finale .voices {
+  position: static;
+  justify-content: center;
+  margin-top: 14px;
 }
 
 /* ── Free fly ────────────────────────────────────────────────────────── */
@@ -635,11 +685,13 @@
 }
 
 .finale h2 {
+  max-width: 100%;
   margin: 4px 0 8px;
   font-family: var(--display);
   font-size: clamp(34px, min(6vw, 10vh), 78px);
   font-weight: 400;
   line-height: 1.08;
+  overflow-wrap: anywhere; /* files have long names without spaces */
   text-wrap: balance;
 }
 
@@ -967,6 +1019,12 @@
 
   .now-title strong {
     font-size: 20px;
+  }
+
+  .voices {
+    --player: 150px;
+    gap: 2px 14px;
+    font-size: 13px;
   }
 
   .sung {

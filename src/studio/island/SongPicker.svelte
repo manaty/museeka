@@ -2,7 +2,7 @@
   import { instrumentIds, instrumentName } from "../../ui/names";
   import { formatTime, trackInfo } from "../../ui/tracks";
   import type { StoredMidi } from "../storage";
-  import type { Recipe } from "./grow";
+  import { firefliesFor, type Recipe } from "./grow";
   import { words } from "./words";
 
   export let library: StoredMidi[];
@@ -16,6 +16,8 @@
 
   const LENGTHS = [30, 60, 90, 120];
   const spoken = (seconds: number) => (seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min${seconds % 60 ? ` ${seconds % 60} s` : ""}`);
+
+  $: fireflies = firefliesFor(library.filter(({ id }) => recipe.songs.includes(id)).map(({ score }) => score), recipe);
 
   function toggle(id: string) {
     const { songs } = recipe;
@@ -67,6 +69,7 @@
     </select>
   </label>
 </div>
+{#if fireflies > 1}<p class="aside" data-testid="fireflies">{words.fireflies(fireflies)}</p>{/if}
 
 {#if ownLand}
   <label class="tick"><input type="checkbox" checked={ownLand.chosen} on:change={ownLand.toggle} data-testid="own-land" />{words.ownLand}</label>
