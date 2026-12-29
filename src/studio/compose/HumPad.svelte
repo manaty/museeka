@@ -76,7 +76,11 @@
     onTheme(theme, span);
   }
 
-  const onKeydown = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+  function onKeydown(event: KeyboardEvent) {
+    if (event.key !== "Escape") return;
+    event.preventDefault(); // the page stays where it is
+    onClose();
+  }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

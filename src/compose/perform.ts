@@ -1,5 +1,5 @@
 import { melodyOf, type SungNote } from "./melody";
-import { DRUM_RINGS, layersOf, type Part, type Piece, type Ring, type Section } from "./piece";
+import { DRUM_RINGS, layersOf, type Block, type Part, type Piece, type Ring, type Section } from "./piece";
 import { barOf, beatOf, stepSeconds, weightOf } from "./rhythm";
 import { chordTones, climb, inChord, mod, scaleUnder, type Chord } from "./theory";
 import { homeOf, PARTS, shiftOf, type PartId, type VoiceId } from "./voices";
@@ -26,6 +26,8 @@ const fold = (pitch: number, lowest: number) => lowest + mod(pitch - lowest, 12)
 
 /** Home of a line, not lower than `lowest`. */
 const homeIn = (piece: Piece, lowest = 60) => fold(piece.tonic, lowest);
+/** The home a melody is sung from, where its voice sounds best. */
+export const homeOfMelody = (piece: Piece) => homeIn(piece, homeOf(piece.parts.find(({ id }) => id === "melody")!.voice));
 
 type Hit = { bar: number; step: number; length: number; lane: number; chord: Chord; next: Chord };
 
@@ -134,7 +136,7 @@ function playCascade(piece: Piece, section: Section): Sound[] {
 }
 
 function playMelody(piece: Piece, melody: SungNote[]): Sound[] {
-  const home = homeIn(piece, homeOf(piece.parts.find(({ id }) => id === "melody")!.voice));
+  const home = homeOfMelody(piece);
   const steps = melody.map(({ step }) => step);
   const [low, high] = [Math.min(...steps), Math.max(...steps)];
   return melody.map(({ at, length, step, semitones }) => ({
@@ -292,10 +294,17 @@ export const secondsOf = (piece: Piece): number => passages(piece).at(-1)! * ste
 /** Plays a piece from start to end: the tide says which parts are heard, and how loud. */
 export function perform(piece: Piece): Performance {
   const layers = layersOf(piece);
-  const sections = piece.sections.map((section) => playSection(piece, section));
+  /** A section sounds the same each time it comes back in the same light. */
+  const played = new Map<string, Map<PartId, Sound[]>>();
+  const hear = ({ section, mode = piece.mode }: Block) => {
+    const name = `${section} ${mode}`;
+    if (!played.has(name)) played.set(name, playSection({ ...piece, mode }, piece.sections[section]));
+    return played.get(name)!;
+  };
   const starts = passages(piece);
   const rise = 2 * barOf(piece.meter);
-  const sounds = piece.tide.flatMap(({ section, level }, index) => {
+  const sounds = piece.tide.flatMap((block, index) => {
+    const { section, level } = block;
     const [start, end] = [starts[index], starts[index + 1]];
     const before = piece.tide[index - 1];
     const after = piece.tide[index + 1];
@@ -303,7 +312,7 @@ export function perform(piece: Piece): Performance {
     const strength = 0.82 + (0.18 * Math.min(level, layers.length)) / Math.max(1, layers.length);
     const growing = after && after.level > level ? 0.12 : 0;
     const passage = heard.flatMap(({ id }) =>
-      (sections[section].get(id) ?? []).map((sound) => {
+      (hear(block).get(id) ?? []).map((sound) => {
         const at = start + sound.at;
         const swell = 1 + growing * Math.max(0, 1 - (end - at) / rise);
         return { ...sound, at, velocity: Math.min(1, sound.velocity * strength * swell) };

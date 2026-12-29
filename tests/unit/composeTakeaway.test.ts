@@ -61,9 +61,11 @@ describe("Music for a game", () => {
   it.each(named)("lets every part of '%s' play all along, without passages that would only repeat", (_name, piece) => {
     const open = layered(piece);
     expect(open.tide.every(({ level }) => level === layersOf(piece).length)).toBe(true);
-    const order = open.tide.map(({ section }) => section);
-    expect(new Set(order)).toEqual(new Set(piece.tide.map(({ section }) => section)));
-    expect(order.every((section, index) => order.length === 1 || section !== order[(index + 1) % order.length])).toBe(true);
+    // A section that comes back in another light is another passage.
+    const names = (tide: Piece["tide"]) => tide.map(({ section, mode }) => `${section} ${mode}`);
+    const order = names(open.tide);
+    expect(new Set(order)).toEqual(new Set(names(piece.tide)));
+    expect(order.every((name, index) => order.length === 1 || name !== order[(index + 1) % order.length])).toBe(true);
   });
 
   it.each(named)("lets '%s' stop: one more bar, at home", (_name, piece) => {

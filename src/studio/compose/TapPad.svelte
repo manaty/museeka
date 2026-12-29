@@ -50,8 +50,10 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (event.key === "Escape") onClose();
-    else if (!event.repeat && (event.key === " " || event.key === "Enter")) tap(event);
+    if (event.key === "Escape") {
+      event.preventDefault(); // the page stays where it is
+      onClose();
+    } else if (!event.repeat && (event.key === " " || event.key === "Enter")) tap(event);
   }
 
   function finish() {

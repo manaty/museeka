@@ -2,7 +2,7 @@ import type { Gesture } from "../../compose/advice";
 import type { CueId } from "../../compose/game";
 import type { GrooveId, StoryId } from "../../compose/inspire";
 import type { JourneyId } from "../../compose/journeys";
-import type { CounterRole, RingId } from "../../compose/piece";
+import type { CounterRole, RingId, WorldId } from "../../compose/piece";
 import type { Meter } from "../../compose/rhythm";
 import type { SceneId } from "../../compose/scenes";
 import type { ChordColor, Mode } from "../../compose/theory";
@@ -103,6 +103,7 @@ const fr = {
     village: ["Village", "Jour de marché, on se salue"],
     stars: ["Étoiles", "Lent, immense, sans un bruit"],
     ocean: ["Océan", "Le large et son balancement"],
+    peaks: ["Sommets", "Un appel, et l'écho qui répond"],
     tavern: ["Taverne", "On tape du pied sur le plancher"],
     memory: ["Souvenir", "Un piano, une lettre retrouvée"],
     battle: ["Bataille", "Tambours, cordes, pas de recul"],
@@ -146,6 +147,7 @@ const fr = {
     stops: "Ton voyage",
     stop: (index: number, chord: string) => `Étape ${index} : ${chord}`,
     current: "Les courants partent de l'étape d'avant et montrent où elle a envie d'aller.",
+    sparks: "Une étincelle marque les accords où l'étape d'avant a envie d'aller.",
     colors: "Couleur de cet accord",
     color: { seventh: "Velours", ninth: "Étoile", sus2: "Brume", sus4: "Attente" } satisfies Record<ChordColor, string>,
     plain: "Nu",
@@ -304,6 +306,58 @@ const fr = {
       shadow: ["Ombre", "La mélodie, doublée quelques notes plus bas."],
       echo: ["Écho", "La mélodie revient une demi-mesure plus tard."]
     } satisfies Record<CounterRole, [string, string]>
+  },
+
+  land: {
+    name: "Monde",
+    hint: "Tout ce que tu vois s'entend. Glisse pour changer, touche pour t'approcher.",
+    secret(gesture: Gesture, world: WorldId): string {
+      const [flyer, rising] = fr.land.beings[world];
+      return {
+        light: "Fais glisser le soleil. Sa hauteur donne l'humeur, son trajet la vitesse.",
+        journey: "Chaque colline est un accord. En bas, on est chez soi. Plus elle monte, plus on a envie de rentrer.",
+        theme: `Chaque ${flyer} est une note. Trace leur route d'un seul trait, comme une colline.`,
+        stars: "On retient une mélodie parce qu'elle revient. Fais passer le même groupe plus haut, plus bas, à l'envers.",
+        wheel: "Un rythme est un cercle. Pose des galets : chaque anneau dessine sa propre forme.",
+        tide: `${rising} réveille les instruments qu'elle touche. Tire-la vers le haut ou vers le bas, passage après passage.`,
+        loop: "Ton monde est rond : sa fin touche son début. Fais-le tourner, il ne s'arrête jamais."
+      }[gesture];
+    },
+    /** What the notes of a melody are in each world, and what rises there when more parts come in. */
+    beings: {
+      ocean: ["mouette", "L'eau"],
+      forest: ["papillon", "La brume"],
+      village: ["cerf-volant", "L'eau"],
+      peaks: ["grue de papier", "La mer de nuages"],
+      deep: ["méduse", "L'eau sombre"],
+      stars: ["comète", "L'aurore"],
+      arcade: ["oiseau", "La piste"]
+    } satisfies Record<WorldId, [string, string]>,
+    hill: (index: number) => `Colline ${index}`,
+    wheel: "Roue du rythme",
+    rhythm: (id: GrooveId | null): string => (id ? fr.wheel.groove[id] : "Ton rythme"),
+    own: "Une lumière à part pour ce passage",
+    passages: "Les passages",
+    passage: (index: number, letter: string) => `Passage ${index}, partie ${letter}`,
+    wish: "Pour aller plus loin",
+    whole: "Rien ne manque à ce morceau.",
+    take: "L'emporter",
+    grow: "Faire pousser le reste",
+    move: "Changer de monde",
+    drawings: "Les sept dessins",
+    gallery: "Dans quel monde ?",
+    galleryHint: "Un monde est un morceau entier : sa lumière, ses accords, son thème, son rythme, tout s'y voit et tout s'y change.",
+    blank: "Tout à composer",
+    mine: "Tes mondes",
+    worlds: {
+      ocean: ["L'archipel", "Un vapeur entre les îles"],
+      forest: ["La forêt", "Une roulotte dans les fougères"],
+      village: ["Le village", "Des toits, des lanternes, une grande roue"],
+      peaks: ["Les sommets", "Un petit train au-dessus des nuages"],
+      deep: ["Les profondeurs", "Un nautile parmi les méduses"],
+      stars: ["Les îles du ciel", "Des cristaux et des comètes"],
+      arcade: ["La ville néon", "Des pixels et un soleil rayé"]
+    } satisfies Record<WorldId, [string, string]>
   },
 
   takeaway: {
@@ -475,6 +529,7 @@ const en: typeof fr = {
     village: ["Village", "Market day, everyone says hello"],
     stars: ["Stars", "Slow, immense, without a sound"],
     ocean: ["Ocean", "The open sea and its sway"],
+    peaks: ["Summits", "A call, and the echo that answers"],
     tavern: ["Tavern", "Boots stomping on the floorboards"],
     memory: ["Memory", "A piano, a letter found again"],
     battle: ["Battle", "Drums, strings, no turning back"],
@@ -518,6 +573,7 @@ const en: typeof fr = {
     stops: "Your journey",
     stop: (index, chord) => `Stop ${index}: ${chord}`,
     current: "The currents leave from the stop before and show where it wants to go.",
+    sparks: "A spark marks the chords the previous stop wants to move to.",
     colors: "Color of this chord",
     color: { seventh: "Velvet", ninth: "Star", sus2: "Mist", sus4: "Waiting" },
     plain: "Plain",
@@ -675,6 +731,57 @@ const en: typeof fr = {
       thread: ["Thread", "A slow line that glides under the melody."],
       shadow: ["Shadow", "The melody, doubled a few notes lower."],
       echo: ["Echo", "The melody comes back half a bar later."]
+    }
+  },
+
+  land: {
+    name: "World",
+    hint: "Everything you see can be heard. Drag to change it, tap to come closer.",
+    secret(gesture, world) {
+      const [flyer, rising] = en.land.beings[world];
+      return {
+        light: "Drag the sun. Its height sets the mood, its path sets the speed.",
+        journey: "Each hill is a chord. Low down, you are home. The higher it climbs, the more you long to return.",
+        theme: `Each ${flyer} is a note. Trace their path in one stroke, like a hill.`,
+        stars: "We remember a melody because it comes back. Send the same flock higher, lower, or upside down.",
+        wheel: "A rhythm is a circle. Lay down pebbles: each ring draws a shape of its own.",
+        tide: `${rising} wakes the instruments it touches. Pull it up or down, one passage after another.`,
+        loop: "Your world is round: its end touches its beginning. Spin it, it never stops."
+      }[gesture];
+    },
+    beings: {
+      ocean: ["seagull", "The water"],
+      forest: ["butterfly", "The mist"],
+      village: ["kite", "The water"],
+      peaks: ["paper crane", "The sea of clouds"],
+      deep: ["jellyfish", "The dark water"],
+      stars: ["comet", "The aurora"],
+      arcade: ["bird", "The dance floor"]
+    },
+    hill: (index) => `Hill ${index}`,
+    wheel: "Wheel of rhythm",
+    rhythm: (id) => (id ? en.wheel.groove[id] : "Your rhythm"),
+    own: "A light of its own for this passage",
+    passages: "Passages",
+    passage: (index, letter) => `Passage ${index}, part ${letter}`,
+    wish: "To go further",
+    whole: "This piece lacks nothing.",
+    take: "Take it away",
+    grow: "Grow the rest",
+    move: "Change worlds",
+    drawings: "The seven drawings",
+    gallery: "Which world?",
+    galleryHint: "A world is a whole piece: its light, its chords, its theme, its rhythm. You can see it all, and change it all.",
+    blank: "Start from nothing",
+    mine: "Your worlds",
+    worlds: {
+      ocean: ["The archipelago", "A steamer among the islands"],
+      forest: ["The forest", "A wagon through the ferns"],
+      village: ["The village", "Rooftops, lanterns, a big wheel"],
+      peaks: ["The peaks", "A little train above the clouds"],
+      deep: ["The deep", "A nautilus among jellyfish"],
+      stars: ["The sky islands", "Crystals and comets"],
+      arcade: ["Neon city", "Pixels and a striped sun"]
     }
   },
 

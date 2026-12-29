@@ -3,8 +3,9 @@ import { melodyOf } from "./melody";
 import { secondsOf } from "./perform";
 import { DRUM_RINGS, layersOf, RINGS, type Piece } from "./piece";
 import { barOf } from "./rhythm";
-import { sameChord, type Chord } from "./theory";
+import { natural, sameChord, type Chord, type Mode } from "./theory";
 import { hopsOf } from "./theme";
+import { during, firstOf, litFor } from "./tide";
 
 /** The seven gestures that make a piece, in order. */
 export const GESTURES = ["light", "journey", "theme", "stars", "wheel", "tide", "loop"] as const;
@@ -13,10 +14,13 @@ export type Gesture = (typeof GESTURES)[number];
 /** Something the ear notices, true or not yet. */
 export type Remark = { id: string; ok: boolean };
 
+/** Whether two chords are one and the same in a light, wherever they come from. */
+const alike = (mode: Mode, a: Chord, b: Chord) => sameChord(natural(mode, a), natural(mode, b));
+
 /** Whether a chord can be followed by the first of the piece and sound like a way home. */
 const returns = ({ mode, sections, tide }: Piece, chord: Chord) => {
   const home = sections[tide[0].section].chords[0];
-  return sameChord(chord, home) || currentTo(mode, chord, home) >= 0.6;
+  return alike(mode, chord, home) || currentTo(mode, chord, home) >= 0.6;
 };
 
 /** What makes each gesture work, read from the piece itself. `section` is the one being written. */
@@ -28,7 +32,7 @@ const READINGS: Record<Gesture, (piece: Piece, section: number) => Record<string
     const { chords } = sections[section];
     const home = sections[0].chords[0];
     return {
-      ...(section === 0 ? { home: sameChord(chords[0], { degree: 0 }) } : { elsewhere: !sameChord(chords[0], home) }),
+      ...(section === 0 ? { home: alike(mode, chords[0], { degree: 0 }) } : { elsewhere: !alike(mode, chords[0], home) }),
       away: chords.some((chord) => tensionOf(mode, chord) >= 0.5),
       back: returns(piece, chords[chords.length - 1])
     };
@@ -80,10 +84,24 @@ const READINGS: Record<Gesture, (piece: Piece, section: number) => Record<string
     return {
       length: secondsOf(piece) >= 25,
       layers: layersOf(piece).length >= 4,
-      seam: returns(piece, sections[tide[tide.length - 1].section].chords.at(-1)!)
+      seam: returns(during(piece, tide.length - 1), sections[tide[tide.length - 1].section].chords.at(-1)!)
     };
   }
 };
 
 export const remarksOn = (gesture: Gesture, piece: Piece, section: number): Remark[] =>
   Object.entries(READINGS[gesture](piece, section)).map(([id, ok]) => ({ id, ok }));
+
+/** The gestures each section is written with. The others are made once for the whole piece. */
+const BY_SECTION = new Set<Gesture>(["journey", "theme", "stars"]);
+/** What the ear looks for, and the first passage where it does, or -1 for a section nobody hears. */
+export type Wish = { gesture: Gesture; section: number; passage: number; id: string };
+/** All that is looked for in a piece, granted or not, in the order of the gestures. Each section is judged in the light where it is first heard. */
+export const hopesOf = (piece: Piece): Array<Wish & Remark> =>
+  GESTURES.flatMap((gesture) => {
+    const hopes = (lit: Piece, section: number, passage: number) => remarksOn(gesture, lit, section).map((remark) => ({ gesture, section, passage, ...remark }));
+    if (!BY_SECTION.has(gesture)) return hopes(piece, 0, 0);
+    return piece.sections.flatMap((_, section) => hopes(litFor(piece, section), section, firstOf(piece, section)));
+  });
+/** What the ear still wants of a piece. */
+export const wishesOf = (piece: Piece): Wish[] => hopesOf(piece).flatMap(({ ok, ...wish }) => (ok ? [] : [wish]));

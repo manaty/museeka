@@ -19,6 +19,9 @@
   /** Listens from a step of the piece. */
   export let seek: (step: number) => void = () => {};
   export let bare = false;
+  /** The land is the drawing: only the controls show. */
+  export let landed = false;
+  export let chosen = 0;
 
   const texts = words.tide;
 
@@ -26,7 +29,6 @@
   let height = 0;
   let stage: HTMLDivElement;
   let list: HTMLUListElement;
-  let chosen = 0;
   let drag: { finger: number; index: number; y: number; from: Piece; moved: boolean } | null = null;
 
   $: ({ tide, sections } = piece);
@@ -157,6 +159,7 @@
   const rewrite = () => edit(editSection(piece, tide[chosen].section, () => contrast(piece, sections[0], Math.random)));
 </script>
 
+{#if !landed}
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="stage tide" bind:this={stage} bind:clientWidth={width} bind:clientHeight={height} on:pointerdown={press} on:pointermove={pull} on:pointerup={release} on:pointercancel={release}>
   {#if width && height}
@@ -211,6 +214,7 @@
     <svg class="drawing over" aria-hidden="true">{#if firefly}<Firefly x={firefly.x} y={firefly.y - 7} />{/if}</svg>
   {/if}
 </div>
+{/if}
 
 <aside class="panel">
   <slot name="top" />

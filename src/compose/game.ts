@@ -1,20 +1,22 @@
 import { grooveIn } from "./inspire";
 import { melodyOf } from "./melody";
 import { CYMBAL, perform, type Performance } from "./perform";
-import { fit, layersOf, type Cell, type Piece, type Wheel } from "./piece";
+import { fit, layersOf, type Block, type Cell, type Piece, type Wheel } from "./piece";
 import { barOf, beatOf, type Meter } from "./rhythm";
 import type { Chord, Mode } from "./theory";
 import type { ThemeNote } from "./theme";
+import { during } from "./tide";
 import type { PartId } from "./voices";
 
 /** The same music with every part always there, for a game to choose what is heard. What would only repeat is left out. */
 export function layered(piece: Piece): Piece {
   const level = layersOf(piece).length;
-  const order = piece.tide.map(({ section }) => section).filter((section, index, all) => section !== all[index - 1]);
+  const same = (a: Block, b?: Block) => a.section === b?.section && (a.mode ?? piece.mode) === (b.mode ?? piece.mode);
+  const order = piece.tide.filter((block, index, all) => !same(block, all[index - 1]));
   // The last passage leads back to the first.
-  if (order.length > 1 && order[0] === order[order.length - 1]) order.pop();
-  const lap = order.findIndex((_, size) => size > 0 && order.length % size === 0 && order.every((section, index) => section === order[index % size]));
-  return { ...piece, tide: (lap > 0 ? order.slice(0, lap) : order).map((section) => ({ section, level })) };
+  if (order.length > 1 && same(order[0], order[order.length - 1])) order.pop();
+  const lap = order.findIndex((_, size) => size > 0 && order.length % size === 0 && order.every((block, index) => same(block, order[index % size])));
+  return { ...piece, tide: (lap > 0 ? order.slice(0, lap) : order).map((block) => ({ ...block, level })) };
 }
 
 const wheel = (rings: Partial<Wheel>): Wheel => ({ cascade: [], chords: [], bass: [], low: [], bright: [], grain: [], wood: [], ...rings });
@@ -24,10 +26,11 @@ export function withEnd(piece: Piece): Performance {
   const { sounds, length } = perform(piece);
   const bar = barOf(piece.meter);
   const { section, level } = piece.tide[piece.tide.length - 1];
+  const dusk = during(piece, piece.tide.length - 1);
   const last = piece.sections[section];
-  const sung = melodyOf(piece, last).at(-1)?.step ?? 0;
+  const sung = melodyOf(dusk, last).at(-1)?.step ?? 0;
   const rest = fit({
-    ...piece,
+    ...dusk,
     counter: "thread",
     wheel: wheel({ cascade: [0, 1, 2, 3, 4, 5, 6, 7], chords: [1], bass: [0], low: [1] }),
     sections: [

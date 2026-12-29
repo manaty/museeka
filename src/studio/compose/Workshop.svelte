@@ -2,21 +2,30 @@
   import { onDestroy, onMount, tick } from "svelte";
   import type { Gesture } from "../../compose/advice";
   import { cueOf, type CueId } from "../../compose/game";
-  import type { Sound } from "../../compose/perform";
-  import type { Piece } from "../../compose/piece";
+  import { passages, type Sound } from "../../compose/perform";
+  import { cellSize, type Piece } from "../../compose/piece";
+  import { barOf } from "../../compose/rhythm";
   import { Player, playOnce } from "../../compose/sound/player";
+  import { mod } from "../../compose/theory";
+  import { bringBack, during, firstOf } from "../../compose/tide";
   import { t } from "../../ui/i18n";
-  import { programmeFor, isWhole, sameMoment } from "./listening";
+  import Land from "../world/Land.svelte";
+  import Skyline from "../world/Skyline.svelte";
+  import { isWhole, passageAt, programmeFor, programmeIn, sameMoment } from "./listening";
   import Tool from "./Tool.svelte";
-  import type { Hand } from "./tool";
+  import type { Approach, Hand } from "./tool";
   import { words } from "./words";
   import "../kit.css";
   import "../maker.css";
   import "./compose.css";
+  import "../world/world.css";
 
   /** The drawing of a gesture, the player that lets it be heard and the way back: what the composer and the lessons share. */
   export let piece: Piece;
-  export let gesture: Gesture;
+  /** The gesture being made. A land can also be seen whole, when there is none. */
+  export let gesture: Gesture | null;
+  /** One land takes the place of the seven drawings. */
+  export let land = false;
   /** Only the drawing, without the controls that repeat it. */
   export let bare = false;
   /** The music is there to be heard, not changed. */
@@ -26,6 +35,10 @@
 
   /** The section being written. */
   let section = 0;
+  /** In a land, the passage of the tide being worked on, which may have a light of its own. */
+  let passage = 0;
+  /** What was last touched in a drawing: a chord, a note, a star or a passage. */
+  let chosen = 0;
   /** The appearance of the theme being written apart from the others. */
   let cell: number | null = null;
   /** Layers heard when a game chooses them, null when the tide does. */
@@ -35,11 +48,19 @@
   let hand: Hand | undefined;
 
   let root: HTMLElement;
+  let ground: Land | undefined;
   /** When the drawing was first seen. */
   let seen = Infinity;
   let tuning = false;
   /** The step being heard, null in silence. */
   let at: number | null = null;
+  /** The same in the whole piece, and where a land waits for the music. */
+  let now: number | null = null;
+  let place = 0;
+  /** Whether a hand is changing the land: until it lets go, there is no way back. */
+  let held = false;
+  /** Whether something of the land has the keyboard. */
+  let keyed = false;
   /** The signal being heard, if any, and how to silence it. */
   let cue: CueId | null = null;
   let hushCue = () => {};
@@ -47,13 +68,28 @@
 
   let opened = piece.id;
   let shown = gesture;
+  let grounded = land;
+  /** Where and when a hand last came down, and whether the page has turned under it since, or a list has opened or closed. */
+  let last = { x: 0, y: 0, time: -Infinity };
+  let turned = false;
+  /** Whether that was the second half of a double click, not meant for what had just appeared under it. */
+  let echo = false;
   const player = new Player(() => programme);
 
   $: if (piece.id !== opened) reopen(piece);
+  $: if (land !== grounded) cross();
   $: if (gesture !== shown) turnTo(gesture);
-  $: section = Math.min(section, piece.sections.length - 1);
+  $: if (land && gesture === "tide") passage = chosen;
+  $: passage = Math.min(passage, piece.tide.length - 1);
+  $: section = land ? piece.tide[passage].section : Math.min(section, piece.sections.length - 1);
   $: if (cell !== null && !piece.sections[section].path[cell]?.own) cell = null;
-  $: programme = programmeFor(piece, gesture, section, intensity);
+  $: starts = passages(piece);
+  /** A piece that has lost a passage is a shorter loop. */
+  $: place = mod(place, starts.at(-1)!);
+  /** In a land, most gestures work on one passage, in its own light. */
+  $: near = land && !isWhole(gesture);
+  $: lit = near ? during(piece, passage) : piece;
+  $: programme = land ? programmeIn(piece, gesture, passage, intensity) : programmeFor(piece, gesture, section, intensity);
   $: if (programme) void player.refresh().catch(noSound);
 
   onMount(() => {
@@ -73,35 +109,99 @@
     playing = player.playing;
     tuning = player.wanted && !playing;
     at = player.position();
+    now = at === null ? null : at + (near ? starts[passage] : 0);
+    if (now !== null) place = now;
   }
 
   function reopen({ id }: Piece) {
     quiet();
     opened = id;
-    section = 0;
+    section = passage = chosen = place = 0;
     cell = null;
     intensity = null;
     past = future = [];
   }
 
-  function turnTo(next: Gesture) {
-    if (isWhole(shown) !== isWhole(next)) player.carry((step) => sameMoment(piece, step, section, [shown, next]));
-    shown = next;
+  /** From the seven drawings to one land, or back, one goes on with the same passage. */
+  function cross() {
+    grounded = land;
+    turned = true;
+    held = keyed = false;
+    if (shown === "tide") passage = chosen;
+    else if (isWhole(shown)) passage = passageAt(piece, place);
+    else if (piece.tide[passage].section !== section) passage = Math.max(0, firstOf(piece, section));
+    section = piece.tide[passage].section;
+    if (land && shown !== "loop") place = starts[passage];
+  }
+
+  function turnTo(next: Gesture | null, to: Parameters<Approach>[1] = {}) {
+    const before = passage;
+    if (land && isWhole(shown)) passage = shown === "tide" ? chosen : passageAt(piece, place);
+    passage = to.passage ?? passage;
+    if (isWhole(shown) !== isWhole(next)) {
+      const there = isWhole(next) ? before : passage;
+      player.carry((step) => (land ? sameMoment(piece, step, piece.tide[there].section, [shown, next], there) : sameMoment(piece, step, section, [shown, next])));
+    }
+    gesture = shown = next;
+    turned = true;
+    chosen = to.chosen ?? (next === "tide" ? passage : land ? around(next) : 0);
     intensity = null;
     hand = undefined;
-    if (next !== "theme") cell = null;
+    cell = next === "theme" ? (to.cell ?? cell) : null;
+    wait();
     void takeFocus();
   }
 
   /** The button that led here may have gone: whoever uses a keyboard goes on from the title. */
   export async function takeFocus() {
     await tick();
-    if (document.activeElement === document.body) root?.querySelector<HTMLElement>(".panel h1")?.focus();
+    if (document.activeElement === document.body) root?.querySelector<HTMLElement>("h1")?.focus();
+  }
+
+  // ─── In a land ─────────────────────────────────────────────────────────
+
+  /** The chord or the star where the music is. */
+  function around(next: Gesture | null): number {
+    const size = next === "journey" ? barOf(piece.meter) : next === "stars" ? cellSize(piece, piece.sections[piece.tide[passage].section]) : Infinity;
+    return passageAt(piece, place) === passage ? Math.floor((place - starts[passage]) / size) : 0;
+  }
+
+  /** In silence, the music waits in the passage being worked on. */
+  function wait() {
+    if (land && !isWhole(gesture) && passageAt(piece, place) !== passage) place = starts[passage];
+  }
+
+  const approach: Approach = (next, to = {}) => {
+    if (next !== shown) return turnTo(next, to);
+    if (to.passage !== undefined && to.passage !== passage) {
+      passage = to.passage;
+      chosen = 0;
+      cell = null;
+    }
+    chosen = to.chosen ?? chosen;
+    if (to.cell !== undefined) cell = to.cell;
+    hand = undefined;
+    wait();
+  };
+
+  /** The small map leads to the passage to work on, or to hear. */
+  function goTo(index: number) {
+    if (near || gesture === "tide") approach(gesture, { passage: index, ...(gesture === "tide" && { chosen: index }) });
+    if (near) return;
+    if (player.wanted) seek(starts[index]);
+    else place = starts[index];
   }
 
   // ─── Listening ─────────────────────────────────────────────────────────
 
-  export async function play(from = 0) {
+  /** A land goes on from where it was left, a drawing starts again. */
+  function whereFrom(): number {
+    if (!land) return 0;
+    const bar = barOf(piece.meter);
+    return Math.floor((place - (near ? starts[passage] : 0)) / bar) * bar;
+  }
+
+  export async function play(from = whereFrom()) {
     hushCue();
     if (notice === words.notices.sound) notice = "";
     tuning = true;
@@ -112,7 +212,7 @@
   /** Starts again from the first note. */
   export function replay() {
     player.stop();
-    return play();
+    return play(0);
   }
 
   function togglePlay() {
@@ -131,8 +231,10 @@
   }
 
   function seek(step: number) {
-    if (player.wanted) player.seek(step);
-    else void play(step);
+    ground?.rejoin();
+    if (player.wanted) return player.seek(step);
+    place = step;
+    void play(step);
   }
 
   /** Tries how the game will use the music. */
@@ -182,12 +284,17 @@
     show(next);
   }
 
+  /** The same for who sees the piece as it is lit during a passage. */
+  export function editLit(next: Piece, by?: Hand) {
+    edit(near ? bringBack(piece, passage, next) : next, by);
+  }
+
   /** Each version is later than the last, even when the clock of the machine is set back. */
   const show = (next: Piece) => (piece = { ...next, updatedAt: Math.max(Date.now(), piece.updatedAt + 1) });
 
   function undo() {
     const before = past.at(-1);
-    if (!before || locked) return;
+    if (!before || locked || held) return;
     past = past.slice(0, -1);
     future = [piece, ...future];
     hand = undefined;
@@ -196,23 +303,37 @@
 
   function redo() {
     const after = future[0];
-    if (!after || locked) return;
+    if (!after || locked || held) return;
     future = future.slice(1);
     past = [...past, piece];
     hand = undefined;
     show(after);
   }
 
+  /** The drawing may have opened under a hand that was still clicking. */
+  const isNew = (event: Event) => event.timeStamp - seen < 300;
+
   /** Each time a hand comes down, a new change begins. */
   function onPress(event: PointerEvent) {
     if (event.isPrimary) hand = undefined;
-    if (isEcho(event)) event.stopPropagation();
+    const { clientX: x, clientY: y, timeStamp: time } = event;
+    echo = turned && time - last.time < 500 && Math.hypot(x - last.x, y - last.y) < 30;
+    last = { x, y, time };
+    turned = false;
+    if (!echo && !isNew(event) && !event.defaultPrevented) return;
+    event.stopPropagation();
+    event.preventDefault(); // a slider or a list would answer all the same
   }
 
-  /** The second half of a double click is not meant for what has just appeared under it. */
-  const isEcho = (event: Event) => event.timeStamp - seen < 300;
+  /** A finger is heard once more after it has left, as a mouse that clicks: by then the page may have turned under it. */
+  function onLift(event: TouchEvent) {
+    if ((turned || echo) && event.cancelable) event.preventDefault();
+  }
+
   function onClick(event: MouseEvent) {
-    if (event.detail < 2 || !isEcho(event)) return;
+    const again = echo && event.detail > 0; // a key has no echo
+    echo = false;
+    if (!again && !(event.detail > 1 && isNew(event))) return;
     event.stopPropagation();
     event.preventDefault();
   }
@@ -221,43 +342,57 @@
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target?.closest("input:not([type=range], [type=radio], [type=checkbox]), select")) return;
     const key = event.key.toLowerCase();
+    if (key === "enter" && event.repeat && target?.closest("button")) return event.preventDefault(); // held down, a key presses once
+    const listens = () => root.querySelector(".ear") !== null; // the page is listening to someone
     if ((event.ctrlKey || event.metaKey) && (key === "z" || key === "y")) {
       event.preventDefault();
       if (key === "y" || event.shiftKey) redo();
       else undo();
     } else if (key === " " && !event.ctrlKey && !event.metaKey && !event.altKey && !event.defaultPrevented && !target?.closest("button, a, label, summary")) {
       event.preventDefault();
-      if (!root.querySelector(".ear")) togglePlay(); // the music keeps quiet while the page listens to someone
-    }
+      if (!listens()) togglePlay();
+    } else if (key === "escape" && land && gesture && !event.defaultPrevented && !listens()) approach(null);
   }
 </script>
 
 <svelte:window on:keydown={onKeydown} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="kit maker composer" class:locked bind:this={root} on:pointerdown|capture={onPress} on:click|capture={onClick} data-gesture={gesture} data-testid="composer">
-  <Tool {gesture} {piece} {section} {at} {edit} {taste} {seek} {cell} onCell={writeCell} {intensity} onIntensity={setIntensity} {cue} onCue={playCue} {quiet} {bare} {locked}>
-    <svelte:fragment slot="top">
+<div class="kit maker composer" class:locked class:land class:closer={land && gesture} bind:this={root} on:pointerdown|capture={onPress} on:touchend|capture={onLift} on:click|capture={onClick} on:beforetoggle|capture={() => (turned = true)} data-gesture={gesture} data-testid="composer">
+  {#if land}<Land bind:this={ground} {piece} {gesture} {passage} bind:chosen {cell} {now} bind:place {intensity} {edit} {taste} {seek} {approach} bind:held bind:keyed />{/if}
+  {#if gesture}
+    <Tool {gesture} piece={lit} {section} {at} edit={editLit} {taste} {seek} {cell} onCell={writeCell} {intensity} onIntensity={setIntensity} {cue} onCue={playCue} {quiet} {bare} {locked} landed={land} bind:chosen>
+      <svelte:fragment slot="top">
+        {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
+        <slot name="top" {lit} {section} {passage} {cell} />
+      </svelte:fragment>
+      <slot name="bottom" slot="bottom" {lit} {section} />
+    </Tool>
+  {:else}
+    <div class="overhead" class:away={held || keyed}>
+      <slot name="sky" {approach} />
       {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
-      <slot name="top" {section} {cell} />
-    </svelte:fragment>
-    <slot name="bottom" slot="bottom" {section} />
-  </Tool>
+    </div>
+  {/if}
 
-  <slot name="rail" {section} />
+  <slot name="rail" {lit} {section} />
 
   <div class="transport" data-testid="transport">
     <button class="round solid" class:tuning on:click={togglePlay} aria-label={playing || tuning ? t("pause") : t("play")} data-testid="play">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d={playing || tuning ? "M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" : "M8 4.8v14.4L19.5 12Z"} /></svg>
     </button>
-    {#if !isWhole(gesture) && piece.sections.length > 1}
-      <div class="segments" role="radiogroup">
-        {#each piece.sections as _, index}
-          <label><input class="visually-hidden" type="radio" name="section" value={index} checked={index === section} on:change={() => write(index)} aria-label={words.section("ABC"[index])} />{"ABC"[index]}</label>
-        {/each}
-      </div>
-    {/if}
-    <span class="tuning-note" role="status">{tuning ? words.tuning : ""}</span>
+    <div class="where">
+      {#if land}
+        <Skyline {piece} passage={near || gesture === "tide" ? passage : passageAt(piece, now ?? place)} at={now ?? place} onPassage={goTo} />
+      {:else if !isWhole(gesture) && piece.sections.length > 1}
+        <div class="segments" role="radiogroup">
+          {#each piece.sections as _, index}
+            <label><input class="visually-hidden" type="radio" name="section" value={index} checked={index === section} on:change={() => write(index)} aria-label={words.section("ABC"[index])} />{"ABC"[index]}</label>
+          {/each}
+        </div>
+      {/if}
+      <span class="tuning-note" role="status">{tuning ? words.tuning : ""}</span>
+    </div>
     {#if !locked}
       <button class="round" on:click={undo} disabled={past.length === 0} aria-label={words.undo} title={words.undo} data-testid="undo">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-4" /></svg>

@@ -113,7 +113,7 @@ export function isMajor(mode: Mode, chord: Chord): boolean {
 export const sameChord = (a: Chord, b: Chord): boolean =>
   a.degree === b.degree && a.borrowed?.root === b.borrowed?.root && a.borrowed?.major === b.borrowed?.major;
 
-/** Forgets that a chord comes from another key when the scale already holds it. */
+/** Forgets that a chord comes from another key when the scale already holds it: under some lights, a stranger is at home. */
 export function natural(mode: Mode, chord: Chord): Chord {
   const { borrowed, ...plain } = chord;
   if (!borrowed || isSlash(mode, plain)) return chord;

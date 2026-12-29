@@ -12,6 +12,8 @@
   import "../home.css";
   import { loadLand, terrainOf, USUAL_LAND } from "../land/land";
   import Phrase from "../learn/Phrase.svelte";
+  import Postcard from "../world/Postcard.svelte";
+  import "../world/world.css";
   import { navigate, type Route } from "../router";
   import { AT_REST, bareIsland } from "../stage";
 
@@ -40,8 +42,8 @@
   const mine = loadCreation()?.scene ?? null;
   const songs = mine?.paths.map((path) => trackInfo(path).title).join(", ") ?? "";
 
-  /** What the composer's door shows: the last piece written here, or one to give the idea. */
-  const piece = listPieces()[0] ?? startPiece("stars", "");
+  /** What the doors show: the last piece written here, or others to give the idea. */
+  const last = listPieces()[0];
 
   let stage: HTMLDivElement;
   let renderer: MuseekaRenderer | null = null;
@@ -92,9 +94,16 @@
     </li>
     <li>
       <a href="#/compose" data-testid="studio-card-compose">
-        <Rosette {piece} />
+        <Rosette piece={last ?? startPiece("stars", "")} />
         <strong>{t("studio_compose_title")}</strong>
         <span>{t("studio_compose_desc")}</span>
+      </a>
+    </li>
+    <li class="wide">
+      <a href="#/world" data-testid="studio-card-world">
+        <Postcard piece={last ?? startPiece("ocean", "")} />
+        <strong>{t("studio_world_title")}</strong>
+        <span>{t("studio_world_desc")}</span>
       </a>
     </li>
   </ul>

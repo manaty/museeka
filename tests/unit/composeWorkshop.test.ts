@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GESTURES, remarksOn, type Gesture } from "../../src/compose/advice";
 import { canSurprise, scatter, surprise } from "../../src/compose/inspire";
-import { islandsOf } from "../../src/compose/journeys";
+import { currentTo, islandsOf, tensionOf } from "../../src/compose/journeys";
 import { perform, rehearse } from "../../src/compose/perform";
-import { editSection, fit, layersOf, readPiece, RINGS, setMode, type Piece } from "../../src/compose/piece";
+import { editSection, fit, layersOf, readPiece, RINGS, type Piece } from "../../src/compose/piece";
 import { barOf, METERS } from "../../src/compose/rhythm";
 import { SCENES, startPiece } from "../../src/compose/scenes";
-import { chordTones, mod, MODES } from "../../src/compose/theory";
+import { chordTones, MODES, type Chord } from "../../src/compose/theory";
 import { LONGEST, movePart, removePassage, repeatPassage, setPassage, togglePart } from "../../src/compose/tide";
 import { PARTS, type PartId } from "../../src/compose/voices";
 import { createSeededRandom } from "../../src/generation/random";
@@ -57,7 +57,7 @@ describe("Advice", () => {
 describe("Another light", () => {
   it("keeps the steps and the chords, and only recolours them", () => {
     for (const mode of MODES) {
-      const lit = setMode(village, mode);
+      const lit = { ...village, mode };
       expect(readPiece(lit)).toEqual(lit);
       expect(lit.sections.map(({ theme }) => theme)).toEqual(village.sections.map(({ theme }) => theme));
       expect(lit.sections.map(({ chords }) => chords.map(({ degree }) => degree))).toEqual(village.sections.map(({ chords }) => chords.map(({ degree }) => degree)));
@@ -65,11 +65,21 @@ describe("Another light", () => {
   });
 
   it("welcomes a stranger when its scale holds it already", () => {
-    const major = { degree: 4, borrowed: { root: 7, major: true } };
-    const night = editSection(setMode(village, "minor"), 0, () => ({ chords: [major] }));
-    expect(night.sections[0].chords).toEqual([major]);
-    expect(setMode(night, "major").sections[0].chords).toEqual([{ degree: 4 }]);
-    expect(chordTones("minor", major).map((tone) => mod(tone, 12)).slice(0, 3)).toEqual(chordTones("major", { degree: 4 }).map((tone) => mod(tone, 12)).slice(0, 3));
+    const stranger = { degree: 4, borrowed: { root: 7, major: true } };
+    const native = { degree: 4 };
+    expect(chordTones("major", stranger)).toEqual(chordTones("major", native));
+    expect(tensionOf("major", stranger)).toBe(tensionOf("major", native));
+    for (const other of [{ degree: 0 }, { degree: 3, borrowed: { root: 5, major: false } }]) {
+      expect(currentTo("major", stranger, other)).toBe(currentTo("major", native, other));
+      expect(currentTo("major", other, stranger)).toBe(currentTo("major", other, native));
+    }
+    expect(currentTo("major", native, stranger)).toBe(0);
+    // The ear wants the same of both.
+    const said = (chords: Chord[]) => remarksOn("journey", editSection({ ...village, mode: "major" }, 0, () => ({ chords })), 0);
+    for (const at of [0, 1, 3]) {
+      const written = (chord: Chord) => said([0, 1, 2, 3].map((bar) => (bar === at ? chord : { degree: 0 })));
+      expect(written(stranger)).toEqual(written(native));
+    }
   });
 });
 

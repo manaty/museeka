@@ -11,7 +11,36 @@ export const repeatPassage = (piece: Piece, index: number): Piece =>
   piece.tide.length < LONGEST ? { ...piece, tide: piece.tide.flatMap((block, at) => (at === index ? [block, { ...block }] : [block])) } : piece;
 
 export const removePassage = (piece: Piece, index: number): Piece =>
-  piece.tide.length > 1 ? { ...piece, tide: piece.tide.filter((_, at) => at !== index) } : piece;
+  piece.tide.length > 1 ? gather({ ...piece, tide: piece.tide.filter((_, at) => at !== index) }) : piece;
+
+/** A light that every passage has is that of the whole piece. */
+export function gather(piece: Piece): Piece {
+  const { mode } = piece.tide[0];
+  if (!mode || piece.tide.some((block) => block.mode !== mode)) return piece;
+  return { ...piece, mode, tide: piece.tide.map((block) => ({ ...block, mode: undefined })) };
+}
+
+/** A piece as it sounds during one of its passages, which may have a light of its own. */
+export function during(piece: Piece, passage: number): Piece {
+  const { mode } = piece.tide[passage];
+  return mode ? { ...piece, mode } : piece;
+}
+
+/** The first passage where a section is heard, or -1 when nobody hears it. */
+export const firstOf = ({ tide }: Piece, section: number) => tide.findIndex((block) => block.section === section);
+
+/** A piece in the light where one of its sections is first heard. */
+export function litFor(piece: Piece, section: number): Piece {
+  const passage = firstOf(piece, section);
+  return passage < 0 ? piece : during(piece, passage);
+}
+
+/** What was changed during a passage, back in the whole piece: a light of its own touches nothing else. */
+export function bringBack(piece: Piece, passage: number, changed: Piece): Piece {
+  const { mode: own } = piece.tide[passage];
+  if (!own) return changed;
+  return setPassage({ ...changed, mode: piece.mode }, passage, { mode: changed.mode });
+}
 
 /** Lets a part in or leaves it out. The passages go on covering the parts they covered. */
 export function togglePart(piece: Piece, id: PartId): Piece {

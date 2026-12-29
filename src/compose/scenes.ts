@@ -1,7 +1,7 @@
 import { far, FIVE, on, parts, readWheel, section, tide } from "./notation";
 import { newPieceId, type Piece } from "./piece";
 
-export const SCENES = ["forest", "village", "stars", "ocean", "tavern", "memory", "battle", "cave", "arcade", "blank"] as const;
+export const SCENES = ["forest", "village", "stars", "ocean", "peaks", "tavern", "memory", "battle", "cave", "arcade", "blank"] as const;
 export type SceneId = (typeof SCENES)[number];
 
 export type Start = Omit<Piece, "version" | "id" | "name" | "updatedAt">;
@@ -9,6 +9,7 @@ export type Start = Omit<Piece, "version" | "id" | "name" | "updatedAt">;
 /** Pieces that already sound like somewhere, ready to be made one's own. */
 export const STARTS: Record<SceneId, Start> = {
   forest: {
+    world: "forest",
     tonic: 5,
     mode: "lydian",
     tempo: 92,
@@ -47,6 +48,7 @@ export const STARTS: Record<SceneId, Start> = {
   },
 
   village: {
+    world: "village",
     tonic: 7,
     mode: "major",
     tempo: 104,
@@ -83,6 +85,7 @@ export const STARTS: Record<SceneId, Start> = {
   },
 
   stars: {
+    world: "stars",
     tonic: 1,
     mode: "major",
     tempo: 72,
@@ -121,6 +124,7 @@ export const STARTS: Record<SceneId, Start> = {
   },
 
   ocean: {
+    world: "ocean",
     tonic: 2,
     mode: "mixolydian",
     tempo: 66,
@@ -143,7 +147,7 @@ export const STARTS: Record<SceneId, Start> = {
         { shift: 1, ending: "question" }
       )
     ],
-    tide: tide([0, 3], [0, 5], [1, 4], [0, 6]),
+    tide: tide([0, 3], [0, 5], [1, 4, "dorian"], [0, 6]),
     parts: parts(["cascade", "harp"], ["pad", "strings"], ["melody", "horn"], ["bass", "bass"], ["counter", "choir", 0.8], ["drums", "taiko", 0.6]),
     wheel: readWheel({
       cascade: "0.2.4.5.4.2.",
@@ -158,7 +162,47 @@ export const STARTS: Record<SceneId, Start> = {
     magnet: true
   },
 
+  peaks: {
+    world: "peaks",
+    tonic: 4,
+    mode: "major",
+    tempo: 80,
+    meter: "4/4",
+    sections: [
+      section(
+        [on(0), on(3), on(0), on(5), on(2), on(3), on(1, "seventh"), on(4, "sus4")],
+        "6:0 2:2 4:4 4:7 6:5 2:4 8:3",
+        {},
+        { ending: "question" },
+        { shift: 2 },
+        { shift: 1, ending: "question" }
+      ),
+      section(
+        [on(5), on(3), on(0), on(4), on(5), on(3), on(5), on(6)],
+        "8:9 4:8 4:7 12:5 4:4",
+        {},
+        { shift: -1 },
+        {},
+        { shift: -2, ending: "question" }
+      )
+    ],
+    tide: tide([0, 2], [0, 3], [1, 5, "minor"], [0, 6]),
+    parts: parts(["pad", "choir"], ["melody", "violin"], ["counter", "horn", 0.8], ["bass", "cello", 0.9], ["drums", "taiko", 0.6], ["cascade", "bells", 0.6]),
+    wheel: readWheel({
+      cascade: "2.4.5.4.6.4.5.4.",
+      chords: "................",
+      bass: "0.......1.....3.",
+      low: "X.....x.X.......",
+      bright: "............X...",
+      grain: "x...x...x...x...",
+      wood: "................"
+    }),
+    counter: "echo",
+    magnet: true
+  },
+
   tavern: {
+    world: "village",
     tonic: 2,
     mode: "dorian",
     tempo: 112,
@@ -197,6 +241,7 @@ export const STARTS: Record<SceneId, Start> = {
   },
 
   memory: {
+    world: "peaks",
     tonic: 9,
     mode: "minor",
     tempo: 80,
@@ -219,7 +264,7 @@ export const STARTS: Record<SceneId, Start> = {
         { shift: -3, ending: "question" }
       )
     ],
-    tide: tide([0, 2], [0, 4], [1, 5], [0, 3]),
+    tide: tide([0, 2], [0, 4], [1, 5], [0, 3, "major"]),
     parts: parts(["cascade", "piano", 0.8], ["melody", "piano"], ["pad", "strings"], ["counter", "cello"], ["bass", "sub", 0.8], ["drums", "soft", 0.5]),
     wheel: readWheel({
       cascade: "0.2.3.4.3.2.",
@@ -235,6 +280,7 @@ export const STARTS: Record<SceneId, Start> = {
   },
 
   battle: {
+    world: "peaks",
     tonic: 2,
     mode: "minor",
     tempo: 148,
@@ -273,6 +319,7 @@ export const STARTS: Record<SceneId, Start> = {
   },
 
   cave: {
+    world: "deep",
     tonic: 4,
     mode: "phrygian",
     tempo: 58,
@@ -307,6 +354,7 @@ export const STARTS: Record<SceneId, Start> = {
   },
 
   arcade: {
+    world: "arcade",
     tonic: 0,
     mode: "major",
     tempo: 146,

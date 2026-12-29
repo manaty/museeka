@@ -8,6 +8,7 @@ export type Route =
   | "home"
   | "learn"
   | "compose"
+  | "world"
   | "midi"
   | "melody"
   | "corpus"
@@ -18,7 +19,7 @@ export type Route =
   | "music"
   | "legacy";
 
-const ROUTES: readonly Route[] = ["home", "learn", "compose", "midi", "melody", "corpus", "cloud", "scene", "instruments", "objects", "music", "legacy"];
+const ROUTES: readonly Route[] = ["home", "learn", "compose", "world", "midi", "melody", "corpus", "cloud", "scene", "instruments", "objects", "music", "legacy"];
 
 export function readRoute(): Route {
   if (typeof window === "undefined") return "home";

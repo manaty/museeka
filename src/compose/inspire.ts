@@ -1,12 +1,13 @@
 import { pick, type Random } from "../generation/random";
-import type { Gesture } from "./advice";
+import { hopesOf, remarksOn, type Gesture } from "./advice";
 import { currentTo, islandsOf, tensionOf } from "./journeys";
 import { turned } from "./melody";
-import { readWheel } from "./notation";
-import { cellSize, editSection, layersOf, setMode, type Block, type Cell, type Piece, type Ring, type RingId, type Section, type Wheel } from "./piece";
+import { FIVE, readWheel } from "./notation";
+import { cellSize, editSection, fit, layersOf, RINGS, type Block, type Cell, type Piece, type Ring, type RingId, type Section, type Wheel } from "./piece";
 import { barOf, RHYTHMS, spread, weightOf, type Meter } from "./rhythm";
-import { inChord, MODES, type Chord, type Mode } from "./theory";
+import { inChord, MODES, sameChord, type Chord, type Mode } from "./theory";
 import { dance, within, type ThemeNote } from "./theme";
+import { gather, litFor, LONGEST, repeatPassage, togglePart } from "./tide";
 
 /** Tries a few ideas and keeps the best. */
 function best<T>(count: number, idea: () => T, grade: (idea: T) => number): T {
@@ -23,11 +24,15 @@ function best<T>(count: number, idea: () => T, grade: (idea: T) => number): T {
 // ─── Light ───────────────────────────────────────────────────────────────
 
 export function dreamLight(piece: Piece, random: Random): Piece {
-  const next = pick(MODES.filter((each) => each !== piece.mode), random);
-  return { ...setMode(piece, next), tempo: 60 + Math.round(random() * 22) * 4, tonic: Math.floor(random() * 12) };
+  const mode = pick(MODES.filter((each) => each !== piece.mode), random);
+  return { ...piece, mode, tempo: 60 + Math.round(random() * 22) * 4, tonic: Math.floor(random() * 12) };
 }
 
 // ─── Journey ─────────────────────────────────────────────────────────────
+
+/** How well the currents carry some chords, all the way round. */
+const flowOf = (mode: Mode, chords: Chord[]) =>
+  chords.reduce((sum, chord, index) => sum + currentTo(mode, chord, chords[(index + 1) % chords.length]), 0) / chords.length;
 
 type Way = { from?: "home" | "away"; to?: "tension" };
 
@@ -46,11 +51,10 @@ export function dreamJourney(mode: Mode, bars: number, random: Random, { from = 
     return chords;
   };
   const grade = (chords: Chord[]) => {
-    const flow = chords.reduce((sum, chord, index) => sum + currentTo(mode, chord, chords[(index + 1) % chords.length]), 0) / chords.length;
     const variety = new Set(chords.map((chord) => JSON.stringify(chord))).size / chords.length;
     const strangers = chords.filter(({ borrowed }) => borrowed).length;
     const last = tensionOf(mode, chords[chords.length - 1]);
-    return flow + variety + (to || from === "home" ? last : 0) - Math.max(0, strangers - 1) * 0.6 + random() * 0.5;
+    return flowOf(mode, chords) + variety + (to || from === "home" ? last : 0) - Math.max(0, strangers - 1) * 0.6 + random() * 0.5;
   };
   const chords = best(30, walk, grade);
   if (half === bars) return chords;
@@ -273,3 +277,142 @@ const IDEAS: Partial<Record<Gesture, (piece: Piece, section: number, random: Ran
 export const canSurprise = (gesture: Gesture) => gesture in IDEAS;
 export const surprise = (gesture: Gesture, piece: Piece, section: number, random: Random): Piece =>
   IDEAS[gesture]?.(piece, section, random) ?? piece;
+
+/** Lets the light change while the second section sounds: only one note does, and the way home stays open. */
+function shade(piece: Piece): Piece {
+  const at = MODES.indexOf(piece.mode);
+  const mode = MODES[at < 3 ? at + 1 : at - 1];
+  const last = piece.sections[1].chords.at(-1)!;
+  if (currentTo(mode, last, piece.sections[0].chords[0]) < 0.6) return piece;
+  return { ...piece, tide: piece.tide.map((block) => (block.section === 1 ? { ...block, mode } : block)) };
+}
+
+/** Tries ideas until the ear has nothing left to ask of a gesture, or keeps the one that leaves it wanting the least. */
+function please(gesture: Gesture, piece: Piece, section: number, idea: (piece: Piece) => Piece): Piece {
+  const wants = (tried: Piece) => remarksOn(gesture, litFor(tried, section), section).filter(({ ok }) => !ok).length;
+  let kept = piece;
+  let left = wants(piece);
+  for (let tries = 0; left > 0 && tries < 60; tries++) {
+    const tried = idea(piece);
+    const wanted = wants(tried);
+    if (wanted < left) [kept, left] = [tried, wanted];
+  }
+  return kept;
+}
+
+/** The chords one may try somewhere: those of the light, then those that lead back from anywhere, the first of the piece and the one that calls for home. */
+const chordsAround = ({ mode, sections, tide }: Piece): Chord[][] => [
+  islandsOf(mode).filter(({ far }) => !far).map(({ chord }) => chord),
+  [sections[tide[0].section].chords[0], FIVE]
+];
+
+/** The same list with another value at one place. */
+const swap = <T>(list: T[], at: number, value: T) => list.map((each, index) => (index === at ? value : each));
+const ringsOf = (wheel: Wheel, rings: readonly RingId[]) => Object.fromEntries(rings.map((ring) => [ring, wheel[ring]]));
+
+/** What a small change may make of a piece, the most welcome first. */
+const TOUCHES: Partial<Record<Gesture, (piece: Piece, section: number) => Piece[]>> = {
+  /** Another chord in one bar, where the currents carry it best. */
+  journey(piece, section) {
+    const lit = litFor(piece, section);
+    const { chords } = lit.sections[section];
+    const tries = (options: Chord[]) => chords.flatMap((_, bar) => options.map((chord) => swap(chords, bar, chord))).sort((a, b) => flowOf(lit.mode, b) - flowOf(lit.mode, a));
+    return chordsAround(lit).flatMap(tries).map((chords) => editSection(piece, section, () => ({ chords })));
+  },
+
+  /** Another turn for one star, or the theme as it is for as many as it takes. Notes written apart are the last to go. */
+  stars(piece, section) {
+    const { path } = piece.sections[section];
+    const seats = path.map((_, index) => index).sort((a, b) => Number(Boolean(path[a].own)) - Number(Boolean(path[b].own)));
+    const strange = seats.filter((at) => path[at].mirror || path[at].backward || path[at].own || path[at].rest);
+    const last = path.length - 1;
+    return [
+      swap(path, last, { ...path[last], rest: undefined, ending: "answer" }),
+      ...seats.filter((at) => !path[at].rest).map((at) => swap(path, at, { ...path[at], shift: 1 })),
+      ...strange.map((_, count) => strange.slice(0, count + 1).reduce((plain, at) => swap(plain, at, { shift: 0, ending: path[at].ending }), path))
+    ].map((path) => editSection(piece, section, () => ({ path })));
+  },
+
+  /** One ring as it turns in a known rhythm, or as many as it takes: those that only decorate, before those that carry. */
+  wheel(piece) {
+    const rings = ["grain", "wood", "bright", "cascade", "low", "bass", "chords"] as const;
+    const turning = (some: readonly RingId[]) => GROOVES.map((id) => ({ ...piece, wheel: { ...piece.wheel, ...ringsOf(TURNS[piece.meter][id], some) } }));
+    return [...rings.map((ring) => [ring]), ...rings.map((_, count) => rings.slice(0, count + 1))].flatMap(turning);
+  },
+
+  /** A little more water, or less, in one passage; then one more passage before the last; then another section in one of them. */
+  tide(piece) {
+    const { tide, sections } = piece;
+    const levels = layersOf(piece).map((_, index) => index + 1);
+    const eve = tide.length - 1;
+    return [
+      ...tide.flatMap((block, at) => levels.map((level) => ({ by: Math.abs(level - block.level), tide: swap(tide, at, { ...block, level }) }))).sort((a, b) => a.by - b.by).map(({ tide }) => tide),
+      ...(tide.length < LONGEST ? sections.flatMap((_, section) => levels.map((level) => [...tide.slice(0, eve), { section, level }, ...tide.slice(eve)])) : []),
+      ...sections.flatMap((_, section) => tide.map((block, at) => swap(tide, at, { ...block, section })))
+    ].map((tide) => ({ ...piece, tide }));
+  },
+
+  /** Another last chord, for a last passage whose light has closed the way home. */
+  loop(piece) {
+    const { section } = piece.tide[piece.tide.length - 1];
+    const last = piece.sections[section].chords.length - 1;
+    return chordsAround(piece).flat().map((chord) =>
+      editSection(piece, section, ({ chords }) => ({ chords: swap(chords, last, chord) }))
+    );
+  }
+};
+
+/** The ranks of what the ear still wants, except of a theme: whoever has drawn one keeps it. */
+const lacks = (piece: Piece) => hopesOf(piece).flatMap(({ gesture, ok }, rank) => (ok || gesture === "theme" ? [] : [rank]));
+
+/**
+ * Goes on from what has been made already. Each wish in its turn is granted by the change that leaves the fewest,
+ * and takes nothing back from those before it: a journey first sets out from home, then finds its way back.
+ */
+function mend(piece: Piece): Piece {
+  const mended = hopesOf(piece).reduce((mended, { gesture, section }, rank) => {
+    const wanted = lacks(mended);
+    if (!wanted.includes(rank)) return mended;
+    let [best, left] = [mended, Infinity];
+    for (const tried of TOUCHES[gesture]!(mended, section)) {
+      const after = lacks(tried);
+      if (after.length < left && after.every((each) => each > rank || (each < rank && wanted.includes(each)))) [best, left] = [tried, after.length];
+    }
+    return best;
+  }, piece);
+  // What was out of reach may not be any more once the rest is granted.
+  return mended !== piece && lacks(mended).length > 0 ? mend(mended) : mended;
+}
+
+/** Grows all that a piece still lacks around its theme. What nobody has made yet is made whole, the rest only changes where the ear asks for it. */
+export function grow(piece: Piece, random: Random): Piece {
+  /** In the light where the section is first heard. */
+  const dream = (gesture: Gesture, section: number) => (from: Piece) => ({ ...surprise(gesture, litFor(from, section), section, random), mode: from.mode });
+  const flat = new Set(piece.sections[0].theme.map(({ step }) => step)).size < 2;
+  const calm = new Set(piece.tide.map(({ section, level, mode }) => `${section} ${level} ${mode}`)).size < 2;
+  let grown = calm ? gather(piece) : piece;
+  if (flat) grown = please("theme", dream("theme", 0)(grown), 0, dream("theme", 0));
+  for (const { id, on } of piece.parts) {
+    if (!on && layersOf(grown).length < 4) grown = togglePart(grown, id);
+  }
+  for (let section = 0; section < Math.max(2, piece.sections.length); section++) {
+    if (section === grown.sections.length) {
+      grown = fit({ ...grown, sections: [...grown.sections, contrast(grown, grown.sections[0], random)] });
+      grown = please("theme", grown, 1, (from) => editSection(from, 1, () => contrast(from, from.sections[0], random)));
+      grown = please("theme", grown, 1, dream("theme", 1));
+    }
+    const { chords, path } = grown.sections[section];
+    if (chords.every((chord) => sameChord(chord, chords[0]))) {
+      grown = please("journey", grown, section, (from) => editSection(from, section, (part) => ({ chords: follow(litFor(from, section), part) })));
+      grown = please("journey", grown, section, dream("journey", section));
+    }
+    if (path.every((cell) => Object.values(cell).every((turn) => !turn))) grown = please("stars", grown, section, dream("stars", section));
+  }
+  // The rings that carry no pebble yet turn around the others.
+  const bare = RINGS.filter((ring) => piece.wheel[ring].every((lane) => lane === null));
+  grown = please("wheel", grown, 0, (from) => ({ ...from, wheel: { ...from.wheel, ...ringsOf(dreamWheel(from.meter, random), bare) } }));
+  if (calm) grown = please("tide", grown, 0, (from) => shade({ ...from, tide: dreamTide(from, random) }));
+  const short = (tried: Piece) => remarksOn("loop", tried, 0).some(({ id, ok }) => id === "length" && !ok);
+  for (let passage = 0; short(grown) && grown.tide.length < LONGEST; passage = (passage + 2) % grown.tide.length) grown = repeatPassage(grown, passage);
+  return mend(grown);
+}

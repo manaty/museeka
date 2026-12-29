@@ -110,7 +110,7 @@
 .composer .rail :is(a, button) {
   position: relative;
   display: grid;
-  flex: 1;
+  flex: 1 0 auto;
   justify-items: center;
   align-content: center;
   gap: 2px;
@@ -171,6 +171,14 @@
 
 .composer .transport .solid svg {
   fill: currentColor;
+}
+
+.composer .where {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .composer .tuning-note {
@@ -1545,6 +1553,21 @@
     bottom: auto;
   }
 
+  /* Beside the letters of the sections, it would leave the page. */
+  .composer .where {
+    gap: 0;
+  }
+
+  .composer .tuning-note:not(:empty) {
+    position: absolute;
+    bottom: calc(100% + 16px);
+    left: 0;
+    padding: 5px 14px;
+    border-radius: 999px;
+    background: rgba(11, 18, 48, 0.82);
+    white-space: nowrap;
+  }
+
   .beginnings {
     gap: 36px;
     padding: 28px 16px 56px;
@@ -1563,7 +1586,7 @@
 /* A phone on its side has no height to share. */
 @media (max-width: 820px) and (orientation: landscape) {
   .composer {
-    --side: clamp(250px, 40%, 330px);
+    --side: clamp(250px, 40vw, 330px);
     grid-template: none / minmax(0, 1fr) var(--side);
   }
 

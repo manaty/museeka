@@ -21,6 +21,12 @@ export const INVITATIONS: Array<Record<Locale, Words> & { id: string; page: Rout
     en: { title: "What would your island look like?", text: "Pick a song or bring your own. The Studio grows it into an island you can fly over.", action: "Create my island" }
   },
   {
+    id: "world",
+    page: "world",
+    fr: { title: "Une musique où l'on se promène", text: "Tire une colline, baisse le soleil, fais monter la mer : tout ce que tu vois s'entend. Le morceau est à toi.", action: "Choisir un monde" },
+    en: { title: "Walk around inside your music", text: "Pull up a hill, lower the sun, let the sea rise: you hear everything you see. The piece is yours.", action: "Choose a world" }
+  },
+  {
     id: "compose",
     page: "compose",
     fr: { title: "Compose ta musique", text: "Baisse le soleil, trace une ligne, pose des galets : chaque geste s'entend, et le morceau est à toi.", action: "Composer" },

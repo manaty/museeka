@@ -1,6 +1,6 @@
-import type { Cell, Part, Ring, Section, Wheel } from "./piece";
+import type { Block, Cell, Part, Ring, Section, Wheel } from "./piece";
 import type { ThemeNote } from "./theme";
-import type { Chord, ChordColor } from "./theory";
+import type { Chord, ChordColor, Mode } from "./theory";
 import { PARTS, type PartId, type VoiceId } from "./voices";
 
 /** The shorthand in which the pieces that come with the Studio are written. */
@@ -52,5 +52,6 @@ export function parts(...voices: Array<[PartId, VoiceId, number?]>): Part[] {
   return [...playing, ...silent];
 }
 
-/** Pairs of section and level. */
-export const tide = (...passages: Array<[number, number]>) => passages.map(([index, level]) => ({ section: index, level }));
+/** The section and the level of each passage, then its light when it has one of its own. */
+export const tide = (...passages: Array<[number, number, Mode?]>): Block[] =>
+  passages.map(([index, level, mode]) => ({ section: index, level, ...(mode && { mode }) }));

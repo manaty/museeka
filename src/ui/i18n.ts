@@ -64,6 +64,8 @@ const STRINGS = {
   studio_learn_desc:          { fr: "Huit leçons courtes, une idée à la fois. Chacune allume une note de ta première phrase.", en: "Eight short lessons, one idea at a time. Each one lights a note of your first phrase." },
   studio_compose_title:       { fr: "Composer",                                                   en: "Compose" },
   studio_compose_desc:        { fr: "Sept gestes pour dessiner une musique à toi, prête pour un jeu ou pour une île.", en: "Seven gestures to draw music of your own, ready for a game or an island." },
+  studio_world_title:         { fr: "Mondes",                                                     en: "Worlds" },
+  studio_world_desc:          { fr: "Toute ta musique dans un seul paysage. Tu tires les collines, les oiseaux, l'eau et le soleil, et tu l'entends changer.", en: "All your music in one landscape. Pull the hills, the birds, the water and the sun, and hear it change." },
   studio_music_title:         { fr: "Mon île",                                                    en: "My island" },
   studio_music_planned:       { fr: "Génération automatique du parcours · Édition note à note · Ajout/suppression d'objets en direct · Édition du tracé · Mesure d'accuracy en temps réel · Export de la scène finale", en: "Automatic parcours generation · Note-by-note editing · Live add/remove of objects · Path editing · Real-time accuracy measurement · Export of the final scene" },
 

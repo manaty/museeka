@@ -3,12 +3,12 @@
   import { canListen } from "../../compose/ear/microphone";
   import { follow } from "../../compose/inspire";
   import { melodyOf } from "../../compose/melody";
-  import { cellSize, editSection, type Piece } from "../../compose/piece";
+  import { cellSize, editSection, layBare, writeNotes, type Piece } from "../../compose/piece";
   import { barOf, beatOf, RHYTHMS, weightOf } from "../../compose/rhythm";
   import { chordName, climb, inChord, mod, rootOf, scaleUnder, STEPS, stepName } from "../../compose/theory";
-  import { dance, heightAt, HIGHEST, hopsOf, hush, LOWEST, merge, split, stretch, themeOf, within, type Hop, type ThemeNote } from "../../compose/theme";
+  import { dance, heightAt, HIGHEST, hopsOf, hush, LOWEST, merge, split, stretch, themeOf, trace, within, type Hop, type ThemeNote } from "../../compose/theme";
   import { locale } from "../../ui/i18n";
-  import { between, mayDraw, mix, pointerIn, roomIn, smooth, tint, type Point } from "./drawing";
+  import { mayDraw, mix, pointerIn, roomIn, smooth, tint, type Point } from "./drawing";
   import Firefly from "./Firefly.svelte";
   import { flight } from "./flight";
   import HumPad from "./HumPad.svelte";
@@ -28,6 +28,10 @@
   export let bare = false;
   /** Silences the music, for the time of listening to someone. */
   export let quiet: () => void = () => {};
+  /** The land is the drawing: only the controls show. */
+  export let landed = false;
+  /** The note last touched. */
+  export let chosen = 0;
 
   const texts = words.theme;
   const HEIGHTS = Array.from({ length: HIGHEST - LOWEST + 1 }, (_, index) => LOWEST + index);
@@ -35,8 +39,6 @@
   let width = 0;
   let height = 0;
   let stage: HTMLDivElement;
-  /** The note last touched. */
-  let chosen = 0;
   type Drag = { finger: number } & ({ kind: "line"; last: Point } | { kind: "landing"; hops: Hop[]; index: number });
   let drag: Drag | null = null;
   /** What the pad over the drawing listens to, and what came of it. */
@@ -56,10 +58,7 @@
   $: first = (own ?? 0) * size;
   $: chords = part.chords.slice(first / bar, first / bar + part.span);
 
-  /** What is being written meets its chords as it is, whatever its star does to it. */
-  $: bared = (piece: Piece) =>
-    editSection(piece, section, ({ path }) => ({ path: path.map((each, index) => (index !== (own ?? 0) ? each : own === null ? { shift: 0 } : { shift: 0, own: each.own })) }));
-  $: sung = melodyOf(piece, bared(piece).sections[section]);
+  $: sung = melodyOf(piece, layBare(piece, section, own).sections[section]);
   $: heard = sung.filter(({ cell: of }) => of === (own ?? 0)).map((note) => ({ ...note, at: note.at - first }));
 
   $: room = roomIn(width, height);
@@ -92,36 +91,25 @@
   // ─── Writing ───────────────────────────────────────────────────────────
 
   function write(next: ThemeNote[], hand?: Hand): Piece {
-    const changed = editSection(piece, section, ({ path }) =>
-      own === null ? { theme: next } : { path: path.map((each, index) => (index === own ? { ...each, own: next } : each)) }
-    );
+    const changed = writeNotes(piece, section, own, next);
     edit(changed, hand);
     return changed;
   }
 
   function listen(changed: Piece, from: number, steps: number) {
-    taste(sample(bared(changed), section, first + from, first + from + steps, ["melody"]));
+    taste(sample(layBare(changed, section, own), section, first + from, first + from + steps, ["melody"]));
   }
 
   function rewrite(next: Hop[], from: number) {
     listen(write(themeOf(next)), from, bar);
   }
 
-  /** Every note the stroke crosses takes the height of the stroke there. */
+  const placeOf = ({ x, y }: Point) => ({ at: ((x - left) / (room.right - left)) * size, step: LOWEST + ((floor - y) / (floor - roof)) * (HIGHEST - LOWEST) });
+
   function draw(from: Point, to: Point, stroke: Drag) {
-    let touched = -1;
-    const next = notes.map((note, index) => {
-      const [start, end] = [x(note.at), x(note.at + note.length)];
-      const middle = between((start + end) / 2, Math.min(from.x, to.x), Math.max(from.x, to.x));
-      if (middle < start || middle >= end) return note;
-      const share = from.x === to.x ? 1 : (middle - from.x) / (to.x - from.x);
-      const step = within(LOWEST + ((floor - mix(from.y, to.y, share)) / (floor - roof)) * (HIGHEST - LOWEST));
-      if (to.x >= start && to.x < end) chosen = index;
-      if (step === note.step) return note;
-      touched = index;
-      return { ...note, step };
-    });
-    if (touched >= 0) listen(write(next, stroke), next[touched].at, 1);
+    const { theme, under, touched } = trace(notes, placeOf(from), placeOf(to));
+    if (under >= 0) chosen = under;
+    if (touched >= 0) listen(write(theme, stroke), theme[touched].at, 1);
   }
 
   function press(event: PointerEvent) {
@@ -179,7 +167,7 @@
     rewrite(hush(hops, hops.findIndex(({ at }) => at === notes[index].at)), 0);
     await tick();
     // The last note leaves the keyboard to the one before it.
-    if (index === notes.length) stage.querySelectorAll<SVGElement>(".grip")[index - 1]?.focus();
+    if (index === notes.length) stage?.querySelectorAll<SVGElement>(".grip")[index - 1]?.focus();
   }
 
   function onLanding(event: KeyboardEvent, index: number) {
@@ -247,9 +235,10 @@
   const ahead = (rhythm: number[]) => rhythm.map((length, index) => ({ at: rhythm.slice(0, index).reduce((sum, each) => sum + Math.abs(each), 0), length: Math.abs(length), silent: length < 0 }));
 </script>
 
+{#if !landed || ear}
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="stage comets" bind:this={stage} bind:clientWidth={width} bind:clientHeight={height} on:pointerdown={press} on:pointermove={pull} on:pointerup={release} on:pointercancel={release}>
-  {#if width && height}
+  {#if width && height && !landed}
   <svg class="drawing" viewBox={`0 0 ${width} ${height}`}>
     <defs>
       <linearGradient id="comet-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#101a45" /><stop offset="0.72" stop-color="#26235c" /><stop offset="1" stop-color="#0d1434" /></linearGradient>
@@ -353,6 +342,7 @@
     <HumPad {piece} most={own === null ? 2 : part.span} {room} {ground} onTheme={receive} onClose={close} />
   {/if}
 </div>
+{/if}
 
 <aside class="panel">
   <slot name="top" />

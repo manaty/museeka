@@ -1,7 +1,11 @@
+import type { RingId } from "../../compose/piece";
 import { pitchClassHue } from "../../graphics/palette";
 
 /** Colour of a pitch class, the one its stones glow in on the island. */
 export const tint = (pitchClass: number, lightness = 0.78, chroma = 0.15) => `oklch(${lightness} ${chroma} ${pitchClassHue(pitchClass)})`;
+
+/** Hue of each ring of the wheel. */
+export const RING_HUES: Record<RingId, number> = { cascade: 185, chords: 235, bass: 290, low: 350, bright: 30, grain: 70, wood: 115 };
 
 export type Point = { x: number; y: number };
 
@@ -63,6 +67,9 @@ export function roomIn(width: number, height: number): Room {
   // A stage that is not laid out yet measures nothing: the drawings still need some room.
   return { left: margin, right: (width || 320) - margin, top: above, bottom: Math.max(above + 40, (height || 320) - below), small };
 }
+
+/** The radius of the wheel, as large as the stage allows. */
+export const rimIn = ({ left, right, top, bottom, small }: Room) => Math.min(right - left, bottom - top) / 2 - (small ? 2 : 12);
 
 /** A star that says something is reached, in a square of 24. */
 export const STAR = "M12 3.5l2.5 5.7 6.2.6-4.7 4.1 1.4 6.1L12 16.8 6.6 20l1.4-6.1-4.7-4.1 6.2-.6Z";

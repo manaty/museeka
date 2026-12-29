@@ -50,7 +50,8 @@ export function islandsOf(mode: Mode): Island[] {
 const MOVES = [0.3, 0.6, 0.25, 1, 0.45, 0.6, 0.4];
 
 /** How naturally one chord flows into another. */
-export function currentTo(mode: Mode, from: Chord, to: Chord): number {
+export function currentTo(mode: Mode, before: Chord, after: Chord): number {
+  const [from, to] = [natural(mode, before), natural(mode, after)];
   if (sameChord(from, to)) return 0;
   const move = MOVES[mod(to.degree - from.degree, STEPS)];
   const goesHome = to.degree === 0 && !to.borrowed;

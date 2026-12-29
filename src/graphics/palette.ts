@@ -22,7 +22,7 @@ export function pitchClassHue(pitchClass: number): number {
 }
 
 /** OKLCH → linear sRGB, so all twelve hues read as equally bright. */
-function oklchToLinear(lightness: number, chroma: number, hueDegrees: number): [number, number, number] {
+export function oklchToLinear(lightness: number, chroma: number, hueDegrees: number): [number, number, number] {
   const hue = (hueDegrees * Math.PI) / 180;
   const a = chroma * Math.cos(hue);
   const b = chroma * Math.sin(hue);

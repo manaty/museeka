@@ -63,11 +63,13 @@ class Shoot {
     await this.showHand();
   }
 
-  async glide([x, y]: Place, seconds: number) {
+  /** Leads the hand to a place, or to something that may move on the way. */
+  async glide(to: Place | (() => Promise<Place>), seconds: number) {
     const from = { ...this.hand };
-    await this.roll(seconds, (share) => {
+    await this.roll(seconds, async (share) => {
+      const [x, y] = typeof to === "function" ? await to() : to;
       const eased = share * share * (3 - 2 * share);
-      return this.point(from.x + (x - from.x) * eased, from.y + (y - from.y) * eased);
+      await this.point(from.x + (x - from.x) * eased, from.y + (y - from.y) * eased);
     });
   }
 
@@ -116,6 +118,8 @@ type Film = {
   view?: { width: number; height: number };
   /** The moment shown to those whose browser does not play films. */
   still: number;
+  /** How much is given up to make it light, more where everything moves at once. */
+  crf?: number;
   shoot: (shoot: Shoot) => Promise<void>;
 };
 
@@ -233,6 +237,17 @@ const ratings = (locale: string): Film => ({
 const DRAWING = `.studio-header, .panel, .transport, .rail, .stage text { display: none !important }
   .composer { display: block !important } .composer .stage { position: fixed; inset: -74px 0 -62px; width: auto; height: auto; border-radius: 0 }`;
 
+/** The music follows the clock of the film, not the one of the sound card. An arrow function would not do: tsx names it with a helper the page does not have. */
+const keepTime = (page: Page) =>
+  page.addInitScript(
+    () =>
+      void Object.defineProperty(BaseAudioContext.prototype, "currentTime", {
+        get() {
+          return performance.now() / 1000;
+        }
+      })
+  );
+
 const click = (page: Page, id: string) => page.evaluate((id) => document.querySelector<HTMLElement>(`[data-testid=${id}]`)!.click(), id);
 
 // ─── The films ───────────────────────────────────────────────────────────
@@ -251,6 +266,50 @@ const FILMS: Record<string, Film> = {
       await shoot.roll(3.2);
       await shoot.skip(5.2);
       await shoot.roll(3);
+    }
+  },
+
+  // A little planet unrolls: the sun, a hill and the water are pulled, then the same music goes from world to world.
+  world: {
+    page: "world",
+    subject: "[data-testid=scene-ocean]",
+    css: `.studio-header, .panel, .transport, .rail, .overhead, .notice { display: none !important }
+      .composer { display: block !important } .composer :is(.scenery, .stage) { position: fixed; inset: 0; width: 100vw; height: 100vh; border-radius: 0 }`,
+    before: keepTime,
+    view: { width: 1000, height: 625 },
+    still: 3.4,
+    crf: 43,
+    async shoot(shoot) {
+      const { page } = shoot;
+      await click(page, "scene-ocean");
+      await shoot.until(() => document.querySelector("[data-testid=hill-1]"));
+      await shoot.roll(1.9);
+      const pull = async (find: () => Promise<Place>, [across, up]: Place, seconds: number) => {
+        await shoot.glide(find, 0.35);
+        const [x, y] = await find();
+        await shoot.press();
+        await shoot.glide([x + across, y + up], seconds);
+        await shoot.roll(0.2);
+        await shoot.lift();
+      };
+      await shoot.point(560, 330);
+      await pull(() => middle(page, "[data-testid=land-sun]"), [-120, 42], 0.8);
+      // The land catches up with the music: the hill to pull is the one about to be there.
+      const hills = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("[data-testid^=hill-]")].map((hill) => ({ id: hill.dataset.testid, away: Math.abs(hill.getBoundingClientRect().x - 600) }))
+      );
+      const { id } = hills.reduce((best, hill) => (hill.away < best.away ? hill : best));
+      await pull(() => middle(page, `[data-testid=${id}]`), [0, -90], 0.8);
+      await pull(async () => [520, 520], [0, -60], 0.7);
+      await shoot.hideHand();
+      for (const world of ["village", "stars"]) {
+        await shoot.roll(0.2);
+        await click(page, "worlds");
+        await click(page, `to-${world}`);
+        await shoot.roll(1.1);
+      }
+      await click(page, "gesture-loop");
+      await shoot.roll(2);
     }
   },
 
@@ -311,12 +370,10 @@ const FILMS: Record<string, Film> = {
     css: `.trail header, .trail li strong, .trail li span { display: none !important } .trail .way { ${FULL} height: auto !important; background: linear-gradient(#262a66, #0f1540) }
       .trail li a { top: -28px !important; bottom: auto !important }
       .trail li a.unlit .ring { fill: #141a4a; stroke: var(--hue-color) } .trail li a.unlit svg > :not(.ring) { display: none }`,
-    before: (page) =>
-      page.addInitScript(() => {
-        localStorage.setItem("museeka.studio.lessons.v1", '["light","journey","rhythm","line","return","question","wheel","tide"]');
-        // The music follows the clock of the film, not the one of the sound card.
-        Object.defineProperty(BaseAudioContext.prototype, "currentTime", { get: () => performance.now() / 1000 });
-      }),
+    async before(page) {
+      await keepTime(page);
+      await page.addInitScript(() => localStorage.setItem("museeka.studio.lessons.v1", '["light","journey","rhythm","line","return","question","wheel","tide"]'));
+    },
     view: { width: 900, height: 562 },
     still: 4.6,
     async shoot(shoot) {
@@ -341,7 +398,7 @@ const FILMS: Record<string, Film> = {
       await shoot.roll(0.3);
       await click(page, "hear-phrase");
       await shoot.until(() => document.querySelector(".trail .firefly"));
-      await shoot.roll(3.9);
+      await shoot.roll(5.1); // as long as the phrase
     }
   },
 
@@ -484,7 +541,7 @@ async function main() {
   try {
     for (const [name, film] of Object.entries(FILMS)) {
       if (asked.length > 0 && !asked.includes(name)) continue;
-      const { css, locale = "en-US", view = { width: WIDTH, height: HEIGHT }, still } = film;
+      const { css, locale = "en-US", view = { width: WIDTH, height: HEIGHT }, still, crf = 36 } = film;
       // Filmed twice as large and scaled down, for clean edges.
       const context = await browser.newContext({ viewport: view, deviceScaleFactor: (WIDTH * 2) / view.width, locale });
       const page = await context.newPage();
@@ -510,7 +567,7 @@ async function main() {
       const { frames } = shoot;
       const size = `scale=${WIDTH}:${HEIGHT}:flags=lanczos`;
       const fades = `fade=in:0:${FADE}:color=${NIGHT},fade=out:${frames.length - FADE}:${FADE}:color=${NIGHT}`;
-      ffmpeg(Buffer.concat(frames), ["-vf", `${size},${fades}`, "-c:v", "libsvtav1", "-preset", "3", "-crf", "36", "-g", "999", "-pix_fmt", "yuv420p", "-f", "avif", `${OUT}/${name}.avif`]);
+      ffmpeg(Buffer.concat(frames), ["-vf", `${size},${fades}`, "-c:v", "libsvtav1", "-preset", "3", "-crf", String(crf), "-g", "999", "-pix_fmt", "yuv420p", "-f", "avif", `${OUT}/${name}.avif`]);
       ffmpeg(frames[Math.round(still * FPS)], ["-vf", size, "-frames:v", "1", "-q:v", "4", `${OUT}/${name}.jpg`]);
       console.log(`${name}: ${(frames.length / FPS).toFixed(1)} s`);
     }
