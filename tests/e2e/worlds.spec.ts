@@ -5,20 +5,24 @@ type Point = [x: number, y: number];
 
 /** Where a handle of the land is, once the land has come to rest. */
 async function place(locator: Locator): Promise<Point> {
-  const read = async (): Promise<Point> => {
-    const { x, y, width, height } = (await locator.boundingBox())!;
-    return [x + width / 2, y + height / 2];
-  };
+  const read = () =>
+    locator.evaluate((node) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      const land = node.closest("[data-testid=land]")?.getBoundingClientRect();
+      const [across, down] = [x + width / 2, y + height / 2];
+      // What the land does not show yet is held at the edge of the picture: it is still on its way.
+      return { across, down, coming: !!land && (across < land.left + 1 || across > land.right - 1) };
+    });
   let before = await read();
   await expect
     .poll(async () => {
       const now = await read();
-      const moved = Math.hypot(now[0] - before[0], now[1] - before[1]);
+      const moved = now.coming ? Infinity : Math.hypot(now.across - before.across, now.down - before.down);
       before = now;
       return moved;
     }, { intervals: [200] })
     .toBeLessThan(0.5);
-  return before;
+  return [before.across, before.down];
 }
 
 /** Takes a handle with the mouse and leads it somewhere, in one go. */
