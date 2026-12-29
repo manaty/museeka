@@ -132,6 +132,15 @@ describe("a song for several instruments", () => {
     expect(checkIsland(small).canon.problems).toEqual([]);
   });
 
+  it("keeps its objects when short songs come along on a small island", () => {
+    const solos = [0, 1, 2, 3].map((index) => ({ id: `solo${index}`, name: "Solo", duration: 5, tempo: 120, events: ["C4", "E4", "G4", "C5"].map((name, step) => note("flute", 0.5 + step, name)) }));
+    const [alone, among] = [[canon], [canon, ...solos]].map((songs) => {
+      const { scene } = growIsland({ songs, recipe: { songs: songs.map(({ id }) => id), length: 45, sound: "original", seed: 1 }, terrain: { radius: 46 } });
+      return scene.soundObjects.filter(({ singsFor }) => singsFor !== "flute").length;
+    });
+    expect(among).toBeGreaterThan(alone * 0.9);
+  });
+
   it("starts without a rush, even when the music starts at once", () => {
     const events = (["cello", "piano", "violin", "flute", "pluck"] as const).flatMap((instrument, part) => Array.from({ length: 8 }, (_, i) => note(instrument, 0.1 + i / 2, `${"CDEFGAB"[(i * 3 + part * 2) % 7]}4`)));
     const quick = { id: "quick", name: "Quick", duration: 4.6, tempo: 120, events };

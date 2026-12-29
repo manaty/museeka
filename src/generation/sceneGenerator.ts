@@ -51,8 +51,8 @@ export function generateSceneFromScores(scores: MusicScore[], { seed = 12345, me
   const terrain: Terrain = { ...TERRAIN, ...shape, seed };
   const visualObjects = buildings(terrain);
   const island = new Island(terrain, landmarksOf(visualObjects));
-  const room = Math.min(MOST_IN_GROUP, (Math.PI * island.shore ** 2) / LAND_IN_GROUP) / scores.length;
-  const songs = scores.map((score) => ({ score, lines: linesOf(score, room) })).filter(({ lines }) => lines.length > 0);
+  const rooms = shareRoom(scores.map((score) => stonesFor(linesOf(score))), Math.min(MOST_IN_GROUP, (Math.PI * island.shore ** 2) / LAND_IN_GROUP));
+  const songs = scores.map((score, song) => ({ score, lines: linesOf(score, rooms[song]) })).filter(({ lines }) => lines.length > 0);
   if (songs.length === 0) throw new Error("There are no notes to place on the island.");
 
   const together = songs.some(({ lines }) => lines.length > 1);
@@ -148,16 +148,32 @@ function buildings(terrain: Terrain): IslandScene["visualObjects"] {
   ];
 }
 
+const soundsOf = (lines: Line[]) => new Set(lines.flatMap(({ stops }) => stops.map(({ sound }) => sound.key)));
+
+/** About how many stones a song needs: one for each moment in a group, far fewer for a firefly that comes back over its own. */
+const stonesFor = (lines: Line[]) => (lines.length > 1 ? stopsIn(lines) : Math.min(stopsIn(lines), soundsOf(lines).size * 1.5 + 6));
+
+/** Shares out the island's room: the songs that need little get it, and those that need more share the rest. */
+function shareRoom(needs: number[], room: number): number[] {
+  const shares: number[] = [];
+  let left = room;
+  const smallestFirst = [...needs.keys()].sort((a, b) => needs[a] - needs[b]);
+  smallestFirst.forEach((song, index) => {
+    shares[song] = Math.min(needs[song], left / (needs.length - index));
+    left -= shares[song];
+  });
+  return shares;
+}
+
 /**
  * Gives each song a slice of the island wide enough for the stones it needs, so
  * a finished song can be seen in one look. Songs with sounds in common sit side
  * by side, where one can borrow the other's stones.
  */
 function shareIsland(songs: Line[][], { shore }: Island, facing?: number): Array<{ bearing: number; halfWidth: number }> {
-  const sounds = songs.map((lines) => new Set(lines.flatMap(({ stops }) => stops.map(({ sound }) => sound.key))));
+  const sounds = songs.map(soundsOf);
   const landPerRadian = 0.4 * shore ** 2;
-  const landFor = (lines: Line[], song: number) => (lines.length > 1 ? stopsIn(lines) * LAND_IN_GROUP : Math.min(stopsIn(lines), sounds[song].size * 1.5 + 6) * LAND_PER_STONE);
-  const widths = songs.map((lines, song) => Math.max(0.9, landFor(lines, song) / landPerRadian));
+  const widths = songs.map((lines) => Math.max(0.9, (stonesFor(lines) * (lines.length > 1 ? LAND_IN_GROUP : LAND_PER_STONE)) / landPerRadian));
   const total = widths.reduce((sum, width) => sum + width, 0);
   const squeeze = Math.min(1, (Math.PI * 2) / total);
   const gap = Math.max(0, Math.PI * 2 - total) / songs.length;
