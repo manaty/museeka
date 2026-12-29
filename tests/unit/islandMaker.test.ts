@@ -136,6 +136,12 @@ describe("editing an island", () => {
 });
 
 describe("island files", () => {
+  it("from before each instrument had its firefly leave the sound to the song, unless one was chosen", () => {
+    const { studio, ...scene } = JSON.parse(writeIsland(grown));
+    const soundOf = (sound: string) => readIsland({ ...scene, studio: { scores: studio.scores, recipe: { ...studio.recipe, sound } } }).recipe.sound;
+    expect(["piano", "flute"].map(soundOf)).toEqual(["original", "flute"]);
+  });
+
   it("come back as they were, still playing the song", () => {
     const back = readIsland(JSON.parse(writeIsland(grown)));
     expect(back.recipe).toEqual(grown.recipe);

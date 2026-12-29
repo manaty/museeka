@@ -253,13 +253,14 @@ const click = (page: Page, id: string) => page.evaluate((id) => document.querySe
 // ─── The films ───────────────────────────────────────────────────────────
 
 const FILMS: Record<string, Film> = {
-  // The stones come up, then the firefly plays them.
+  // The stones come up, then three fireflies play them: violin, piano and cello.
   island: {
     page: "music",
-    subject: ".maker canvas",
+    subject: "[data-testid=song-choices] input:checked",
     css: STAGE,
     still: 5,
     async shoot(shoot) {
+      await shoot.page.evaluate(() => document.querySelectorAll<HTMLInputElement>("[data-testid=song-choices] input").forEach((box, index) => box.checked === (index === 1) || box.click()));
       await grow(shoot);
       await aim(shoot.page, { tilt: 14, closer: 7, slide: [30, -90] });
       await shoot.skip(0.3);
@@ -474,7 +475,7 @@ const FILMS: Record<string, Film> = {
     }
   },
 
-  // Six instruments trying on other shapes and colours.
+  // Six instruments trying on other objects and colours.
   objects: {
     page: "objects",
     subject: ".figures img",
@@ -485,8 +486,8 @@ const FILMS: Record<string, Film> = {
     async shoot(shoot) {
       await shoot.roll(0.7);
       const looks = [
-        ["glass_bell", "bird", "#ffb36b"], ["cello", "crystal", "#b79bff"], ["piano", "flower", "#ff9fb0"], ["flute", "tree", "#8ff0d2"],
-        ["pluck", "crab", "#ff8a5a"], ["violin", "temple", "#ffd98a"], ["glass_bell", "statue", "#9be9ff"], ["cello", "waterfall", "#7fc7ff"]
+        ["glass_bell", "shell", "#ffb36b"], ["cello", "crystal", "#b79bff"], ["piano", "flower", "#ff9fb0"], ["flute", "drum", "#8ff0d2"],
+        ["pluck", "crab", "#ff8a5a"], ["violin", "temple", "#ffd98a"], ["glass_bell", "bird", "#9be9ff"], ["cello", "mushroom", "#7fc7ff"]
       ];
       for (const [instrument, shape, color] of looks) {
         await fill(shoot.page, `[data-testid=look-${instrument}] select`, shape);

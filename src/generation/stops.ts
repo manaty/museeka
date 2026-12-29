@@ -107,7 +107,8 @@ export function linesOf({ events }: Pick<MusicScore, "events">, room = Infinity)
   if (instruments.length < 2) return linesWith(MIN_STOP_GAP);
   let gap = MIN_GROUP_GAP;
   let lines = linesWith(gap);
-  while (busiest(lines) > MOST_STOPS || stopsIn(lines) > room) lines = linesWith((gap *= 1.2));
+  // At the very least, each has one stone that plays all it has to play.
+  while (busiest(lines) > MOST_STOPS || stopsIn(lines) > Math.max(room, lines.length)) lines = linesWith((gap *= 1.2));
   return lines;
 }
 

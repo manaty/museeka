@@ -227,6 +227,11 @@ describe("taking a song apart", () => {
     expect(heard.reduce((sum, count) => sum + count)).toBe(hurried.length);
   });
 
+  it("leaves each instrument at least one object, however little room there is", () => {
+    const lines = linesOf({ events: TRIO.flatMap((instrument) => [note(instrument, 0), note(instrument, 40)]) }, 1);
+    expect(lines.map(({ stops }) => stops.length)).toEqual([1, 1, 1]);
+  });
+
   it("keeps drum hits that come too close in rhythm, on one object", () => {
     const hits = [0, 0.1, 0.18].map((time, index): MusicEvent => ({ ...note("woodblock", time), kind: "percussion", velocity: [1, 0.4, 0.7][index] }));
     const [drums] = linesOf({ events: [...hits, note("piano", 0)] });
