@@ -156,6 +156,15 @@
   }
 }
 
+/* Room for the longest names. */
+.maker .options {
+  grid-template-columns: 7fr 9fr;
+}
+
+.maker .options select {
+  padding: 0 8px 0 12px;
+}
+
 .maker .growth {
   overflow: hidden;
   height: 8px;
@@ -274,7 +283,6 @@
   margin: -6px -8px 0 0;
 }
 
-/* Room for the longest name. */
 .maker .stone .options {
   grid-template-columns: 3fr 2fr;
 }
