@@ -1,4 +1,4 @@
-import type { IslandScene, Path3D, PathPoint, PlayerState, Vec3 } from "./types";
+import type { IslandScene, Path3D, PathPoint, PlayerState, SoundObject, Vec3 } from "./types";
 import { terrainGroundY } from "./terrain";
 import { clamp, distance, lerp, scale, sub } from "./vec3";
 
@@ -74,6 +74,17 @@ export function samplePathAtTime(path: Path3D, time: number): Vec3 {
   const p0 = points[Math.max(0, i - 1)].p;
   const p3 = points[Math.min(points.length - 1, i + 2)].p;
   return catmullRom(p0, a.p, b.p, p3, localT);
+}
+
+/** Every firefly of a song, each as a path of its own. */
+export function flightsOf(path: Path3D): Path3D[] {
+  const { companions = [], ...lead } = path;
+  return [lead, ...companions.map((companion) => ({ ...lead, ...companion }))];
+}
+
+/** Does this firefly make that object sing? */
+export function canSing({ instrument }: Pick<Path3D, "instrument">, { singsFor }: Pick<SoundObject, "singsFor">): boolean {
+  return !instrument || !singsFor || instrument === singsFor;
 }
 
 export function samplePathState(path: Path3D, time: number, previousTime: number): PlayerState {

@@ -2,7 +2,10 @@ import { locale } from "../../ui/i18n";
 
 const fr = {
   ask: "Que doit chanter ton île ?",
-  askHint: "Chaque note aura sa pierre. Avec plusieurs morceaux, une même pierre peut servir à tous.",
+  askHint: (fireflies: number) =>
+    fireflies > 1
+      ? `Chaque note aura sa pierre, et chaque instrument sa luciole : ${fireflies} voleront ensemble.`
+      : "Chaque note aura sa pierre. Avec plusieurs morceaux, une même pierre peut servir à tous.",
   composed: "Composé dans le Studio",
   addMidi: "Ajouter un fichier MIDI",
   dropHint: "ou dépose-le n'importe où ici",
@@ -14,7 +17,7 @@ const fr = {
   ownLand: "Pousser sur le terrain que j'ai sculpté",
   grow: "Faire pousser l'île",
   growing: "L'île pousse",
-  growingHint: "Chaque note cherche sa place, puis la luciole apprend le chemin.",
+  growingHint: (fireflies: number) => `Chaque note cherche sa place, puis ${fireflies > 1 ? `les ${fireflies} lucioles apprennent à voler ensemble` : "la luciole apprend le chemin"}.`,
   cancel: "Annuler",
   backToIsland: "Revenir à mon île",
   openFile: "Ouvrir une île enregistrée",
@@ -29,7 +32,7 @@ const fr = {
   drum: "Percussion",
   andMore: (count: number) => `et ${count} ${count === 1 ? "autre" : "autres"}`,
   touchStone: "Touche une pierre pour l'écouter, la déplacer ou la transformer.",
-  dragStone: "Fais-la glisser sur l'île : la luciole la suivra.",
+  dragStone: "Fais-la glisser sur l'île : sa luciole la suivra.",
   visits: (count: number) => (count === 0 ? "Ne chante pas dans ce morceau" : count === 1 ? "Chante 1 fois dans ce morceau" : `Chante ${count} fois dans ce morceau`),
   listen: "Écouter",
   remove: "Retirer",
@@ -44,7 +47,8 @@ const fr = {
   changeSongs: "Autres morceaux",
   another: "Une autre île",
   restart: "Reprendre au début",
-  follow: "Suivre la luciole",
+  follow: (fireflies: number) => `Suivre ${fireflies > 1 ? "les lucioles" : "la luciole"}`,
+  voices: (fireflies: number) => `${fireflies} lucioles volent ensemble, chacune vers ses pierres.`,
   stage: "Ton île. Glisse pour tourner, pince ou fais défiler pour approcher.",
   noRoom: "Cette île est trop grande pour être gardée dans ce navigateur. Télécharge-la pour ne pas la perdre.",
   noRoomForSong: (name: string) => `Ce navigateur n'a plus la place de garder « ${name} ». Le morceau disparaîtra quand tu fermeras la page.`,
@@ -55,7 +59,10 @@ const fr = {
 
 const en: typeof fr = {
   ask: "What should your island sing?",
-  askHint: "Every note gets its own stone. With several songs, one stone can serve them all.",
+  askHint: (fireflies) =>
+    fireflies > 1
+      ? `Every note gets its own stone, and every instrument its own firefly: ${fireflies} will fly together.`
+      : "Every note gets its own stone. With several songs, one stone can serve them all.",
   composed: "Composed in the Studio",
   addMidi: "Add a MIDI file",
   dropHint: "or drop one anywhere here",
@@ -67,7 +74,7 @@ const en: typeof fr = {
   ownLand: "Grow it on the land I sculpted",
   grow: "Grow the island",
   growing: "The island is growing",
-  growingHint: "Each note is finding its place, then the firefly learns the way.",
+  growingHint: (fireflies) => `Each note is finding its place, then ${fireflies > 1 ? `the ${fireflies} fireflies learn to fly together` : "the firefly learns the way"}.`,
   cancel: "Cancel",
   backToIsland: "Back to my island",
   openFile: "Open a saved island",
@@ -82,7 +89,7 @@ const en: typeof fr = {
   drum: "Drum",
   andMore: (count) => `and ${count} more`,
   touchStone: "Touch a stone to hear it, move it or change it.",
-  dragStone: "Drag it across the island and the firefly will follow.",
+  dragStone: "Drag it across the island and its firefly will follow.",
   visits: (count) => (count === 0 ? "Does not sing in this song" : count === 1 ? "Sings once in this song" : `Sings ${count} times in this song`),
   listen: "Listen",
   remove: "Remove",
@@ -97,7 +104,8 @@ const en: typeof fr = {
   changeSongs: "Change songs",
   another: "Another island",
   restart: "Back to the start",
-  follow: "Follow the firefly",
+  follow: (fireflies) => `Follow the ${fireflies > 1 ? "fireflies" : "firefly"}`,
+  voices: (fireflies) => `${fireflies} fireflies fly together, each to its own stones.`,
   stage: "Your island. Drag to turn it, pinch or scroll to come closer.",
   noRoom: "This island is too big to be kept in this browser. Download it so you don't lose it.",
   noRoomForSong: (name) => `This browser has no room left to keep “${name}”. The song will be gone once you close the page.`,

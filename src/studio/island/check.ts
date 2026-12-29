@@ -1,6 +1,8 @@
-import type { MusicEvent, MusicScore, SoundObject } from "../../core/types";
+import { flightsOf, samplePathAtTime } from "../../core/path";
+import type { InstrumentId, MusicEvent, MusicScore, Path3D, SoundObject, Vec3 } from "../../core/types";
 import { compareProduced } from "../../generation/scoreCompare";
 import { simulateParcours, type ProducedNote } from "../../generation/scoreSimulator";
+import { namesOf } from "../../generation/stones";
 import { midiToNoteName, noteNameToMidi } from "../../music/notes";
 import type { Creation } from "./grow";
 
@@ -9,6 +11,8 @@ export type Problem = {
   kind: "missing" | "extra" | "wrong";
   /** Scientific names, like "C#4". Empty for a drum. */
   notes: string[];
+  /** Who sang, or was to sing. */
+  instrument: InstrumentId;
   /** The stone that sang. A missing note has none. */
   stone?: string;
 };
@@ -35,16 +39,24 @@ function checkSong(stones: SoundObject[], heard: ProducedNote[], score: MusicSco
   // A chord or a run that goes wrong is one problem, not six.
   const problems: Problem[] = [];
   for (const moment of groupBy(missing, ({ sourceEventId }) => sourceEventId)) {
-    problems.push({ time: moment[0].time, kind: "missing", notes: moment.flatMap(({ kind, midi }) => (kind === "percussion" ? [] : midiToNoteName(midi))) });
+    const [{ time, instrument }] = moment;
+    problems.push({ time, kind: "missing", notes: moment.flatMap(({ kind, midi }) => (kind === "percussion" ? [] : midiToNoteName(midi))), instrument });
   }
   const offKey = matches.filter(({ status }) => status !== "matched").map(({ produced }) => produced);
   for (const [kind, notes] of [["extra", extra], ["wrong", offKey]] as const) {
     for (const visit of groupBy(notes, ({ sourceObjectId, time }) => `${sourceObjectId} ${Math.round(time)}`)) {
-      problems.push({ time: visit[0].time, kind, notes: visit.flatMap((note) => (note.kind === "percussion" ? [] : note.noteName)), stone: visit[0].sourceObjectId });
+      const [{ time, instrument, sourceObjectId: stone }] = visit;
+      problems.push({ time, kind, notes: visit.flatMap((note) => (note.kind === "percussion" ? [] : note.noteName)), instrument, stone });
     }
   }
   problems.sort((a, b) => a.time - b.time);
   return { expected: counts.expected, inPlace: counts.matched, problems, visits: countVisits(heard, stones) };
+}
+
+/** Where to look at a problem: the stone that sang, or else where the firefly was that had to sing. */
+export function placeOf({ time, instrument, stone }: Problem, song: Path3D, stones: SoundObject[]): Vec3 {
+  const sang = stones.find(({ id }) => id === stone);
+  return sang?.transform.position ?? samplePathAtTime(flightsOf(song).find((flight) => flight.instrument === instrument) ?? song, time);
 }
 
 function groupBy<Item>(items: readonly Item[], keyOf: (item: Item) => string): Item[][] {
@@ -62,9 +74,7 @@ function countVisits(heard: ProducedNote[], stones: SoundObject[]): Record<strin
 
 /** Names of the notes a stone sings, in order and spelled with sharps; none for a drum. */
 export function notesOf(audio: SoundObject["audio"]): string[] {
-  if (audio.generator === "percussion") return [];
-  const names = audio.generator === "note" ? [audio.baseNote] : audio.generator === "phrase" ? audio.notes.map(({ note }) => note) : audio.notes;
-  return names.map((name) => midiToNoteName(noteNameToMidi(name)));
+  return namesOf(audio).map((name) => midiToNoteName(noteNameToMidi(name)));
 }
 
 /** What the island plays today, written down as the music to keep to. */

@@ -4,16 +4,18 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import type { IslandScene, Path3D, SoundField, SoundObject, SoundObjectVisual, Terrain, Transform, Vec3 } from "../core/types";
-import { samplePathAtTime } from "../core/path";
+import type { InstrumentId, IslandScene, Path3D, SoundField, SoundObject, SoundObjectVisual, Terrain, Transform, Vec3 } from "../core/types";
+import { canSing, flightsOf, samplePathAtTime } from "../core/path";
 import { FRONT_BEARING, SUN_BEARING } from "../core/view";
+import { voicesOf } from "../core/voices";
 import type { FreeFlyStart, RuntimeSnapshot } from "../runtime/MuseekaRuntime";
 import { buildCameraRail, sampleCameraRail, type CameraRail } from "./cameraRail";
-import { BeamSystem, createAmbientFireflies, createGlowTexture, ParticleSystem, RippleSystem, SongRibbon } from "./effects";
+import { BeamSystem, createAmbientFireflies, createGlowTexture, ParticleSystem, RippleSystem } from "./effects";
+import { Firefly, FIREFLY_COLOR } from "./firefly";
 import { InstancedField, RISE_ONE, RISE_SPREAD, type FieldOptions, type FieldUniforms, type InstanceSpec } from "./InstancedField";
 import { createGround, createSea, rockLine, rootY, SEA_LEVEL, softNoise, surfaceNormal, surfaceY, type Patch } from "./island";
 import { grassGeometry, hasFineModel, modelGeometry, type ModelId } from "./models";
-import { createMood, DAY_MOOD, duskMood, glowColorFor, type Mood } from "./palette";
+import { createMood, DAY_MOOD, duskMood, glowColorFor, lightOf, type Mood } from "./palette";
 import { applyMoodToSky, createSkyDome, createSkyUniforms } from "./sky";
 
 export type RendererOptions = {
@@ -26,6 +28,7 @@ export type RendererOptions = {
 export type CameraShot = "intro" | "follow" | "finale" | "above" | "orbit";
 
 type Singer = {
+  singsFor?: InstrumentId;
   field: InstancedField;
   slot: number;
   delay: number;
@@ -43,9 +46,9 @@ type Cloud = { group: THREE.Group; baseX: number; drift: number };
 /** A place where a plant or a rock came up, and the lots it drew. */
 type Sprout = { position: Vec3; turn: number; stretch: number; size: number; hue: number };
 
-const GROUND_ROOTED_MODELS = new Set<ModelId>(["flower", "tree", "rock", "statue", "arch", "crab", "crystal", "temple", "waterfall"]);
+/** All stand on the ground, but for the birds. */
+const isRooted = (model: ModelId) => model !== "bird";
 
-const FIREFLY_COLOR = new THREE.Color("#ffdf8a");
 /** Radius of the island every distance below was composed for. */
 const USUAL_RADIUS = 96;
 /** How long a new island takes to come out of the ground. */
@@ -139,17 +142,17 @@ export class MuseekaRenderer {
   private readonly retired: THREE.Object3D[] = [];
   private readonly particles = new ParticleSystem(this.time);
   private readonly ripples = new RippleSystem(this.time);
-  private ribbon: SongRibbon | null = null;
   private ambient!: ReturnType<typeof createAmbientFireflies>;
   private readonly cloudMaterial = new THREE.MeshLambertMaterial({ flatShading: true, emissiveIntensity: 0.4 });
   private clouds: Cloud[] = [];
 
-  private readonly avatar = new THREE.Group();
-  private readonly avatarLight = new THREE.PointLight("#ffdf8a", 60, 30, 1.8);
-  private readonly avatarColor = FIREFLY_COLOR.clone();
-  private avatarHalo!: THREE.Sprite;
-  private avatarPulse = 0;
-  private readonly lastAvatarPosition = new THREE.Vector3(Number.NaN, 0, 0);
+  /** The fireflies of the selected song, in the order of its flights. */
+  private flock: Firefly[] = [];
+  private flights: Path3D[] = [];
+  private readonly flockGroup = new THREE.Group();
+  /** One lamp for them all: every lamp costs time wherever it shines. */
+  private readonly flockLight = new THREE.PointLight(FIREFLY_COLOR, 60, 30, 1.8);
+  private readonly glow = createGlowTexture();
 
   private readonly pathGroup = new THREE.Group();
   private readonly fieldGroup = new THREE.Group();
@@ -192,8 +195,8 @@ export class MuseekaRenderer {
     this.sea = createSea({ ...this.sky, uTime: this.time }, this.ground);
     this.scene3d.add(createSkyDome(this.sky), this.sea.mesh, this.ground.mesh, this.sceneryGroup, this.stoneGroup);
     this.createClouds();
-    this.createAvatar();
-    this.scene3d.add(this.hemisphere, this.keyLight, this.keyLight.target);
+    this.flockGroup.add(this.flockLight);
+    this.scene3d.add(this.flockGroup, this.hemisphere, this.keyLight, this.keyLight.target);
     this.scene3d.add(this.ripples.mesh, this.particles.points, this.pathGroup, this.fieldGroup, this.ring);
     this.setIsland(scene);
     this.setDebug(false);
@@ -253,6 +256,7 @@ export class MuseekaRenderer {
     this.createSoundObjects();
     for (const [id, singer] of this.singers) singer.awake = before.get(id)?.awake ?? 0;
     this.createDebugFields();
+    this.dressFlock();
     this.select(this.singers.has(this.selectedId ?? "") ? this.selectedId : null);
     this.renderer.shadowMap.needsUpdate = true;
   }
@@ -338,16 +342,14 @@ export class MuseekaRenderer {
     this.restartSong();
   }
 
-  /** Puts every stone back to sleep and lifts the pen off the ribbon. */
+  /** Puts every stone back to sleep and lifts the pen off the ribbons. */
   restartSong() {
     for (const singer of this.singers.values()) {
       singer.flash = 0;
       singer.awake = 0;
     }
     this.lastPathTime = 0;
-    this.lastAvatarPosition.x = Number.NaN;
-    this.avatarColor.copy(FIREFLY_COLOR);
-    this.ribbon?.advance(0, FIREFLY_COLOR);
+    for (const firefly of this.flock) firefly.restart();
   }
 
   setDebug(debug: boolean) {
@@ -393,7 +395,7 @@ export class MuseekaRenderer {
     this.adaptQuality(elapsed);
     this.updateMood(snapshot, dt);
     this.updateClouds(dt);
-    this.updateAvatar(snapshot, dt);
+    this.updateFlock(snapshot, dt);
     this.updateSingers(snapshot, dt);
     this.updateCamera(snapshot, dt);
     this.updateDetail(dt);
@@ -494,7 +496,7 @@ export class MuseekaRenderer {
     this.fieldUniforms.uGlowGain.value = mood.glow;
     this.beams.uniforms.uGlowGain.value = mood.glow;
     this.ambient.uniforms.uNight.value = THREE.MathUtils.smoothstep(mood.stars, 0.05, 0.7);
-    this.avatarLight.intensity = mood.glow * 24;
+    this.flockLight.intensity = mood.glow * 24;
     if (Math.abs(this.moodProgress - this.shadowProgress) > 0.004) {
       this.shadowProgress = this.moodProgress;
       this.renderer.shadowMap.needsUpdate = true;
@@ -521,39 +523,24 @@ export class MuseekaRenderer {
     }
   }
 
-  private updateAvatar(snapshot: RuntimeSnapshot, dt: number) {
-    const visible = snapshot.mode === "path" && (this.shot === "follow" || (this.shot === "orbit" && snapshot.time > 0));
-    this.avatar.visible = visible;
-    this.avatarPulse *= Math.exp(-dt * 5);
+  private updateFlock(snapshot: RuntimeSnapshot, dt: number) {
+    const visible = this.flock.length === snapshot.companions.length + 1 && snapshot.mode === "path" && (this.shot === "follow" || (this.shot === "orbit" && snapshot.time > 0));
+    this.flockGroup.visible = visible;
     if (!visible) {
-      this.lastAvatarPosition.x = Number.NaN;
+      for (const firefly of this.flock) firefly.vanish();
       return;
     }
-
-    const [px, py, pz] = snapshot.player.position;
-    this.avatar.position.set(px, py + Math.sin(this.time.value * 4) * 0.12, pz);
-    this.avatar.scale.setScalar(1 + this.avatarPulse * 0.55);
-    this.avatarColor.lerp(FIREFLY_COLOR, damp(0.7, dt));
-    (this.avatarHalo.material as THREE.SpriteMaterial).color.copy(this.avatarColor);
-    this.avatarLight.color.copy(this.avatarColor).lerp(FIREFLY_COLOR, 0.5);
-
     if (snapshot.time < this.lastPathTime - 0.05) this.restartSong();
     this.lastPathTime = snapshot.time;
-    this.ribbon?.advance(snapshot.time, this.avatarColor);
-
-    // Dust is laid by distance, not by frame, so it is even at any frame rate.
-    if (Number.isFinite(this.lastAvatarPosition.x)) {
-      const travel = this.avatar.position.distanceTo(this.lastAvatarPosition);
-      const count = travel > 25 ? 0 : Math.min(8, Math.ceil(travel / 0.4));
-      const spot = new THREE.Vector3();
-      const drift = new THREE.Vector3();
-      for (let index = 0; index < count; index += 1) {
-        spot.lerpVectors(this.lastAvatarPosition, this.avatar.position, (index + Math.random()) / count);
-        drift.set(Math.random() - 0.5, Math.random() * 0.7 - 0.5, Math.random() - 0.5).multiplyScalar(1.5);
-        this.particles.emit(spot, drift, this.avatarColor, 0.75, 0.9 + Math.random() * 1.1, 0.35 + Math.random() * 0.4, this.time.value);
-      }
-    }
-    this.lastAvatarPosition.copy(this.avatar.position);
+    const places = [snapshot.player, ...snapshot.companions];
+    this.flockLight.position.setScalar(0);
+    this.flockLight.color.setScalar(0);
+    this.flock.forEach((firefly, index) => {
+      firefly.fly(places[index], this.time.value, dt, this.particles);
+      this.flockLight.position.addScaledVector(firefly.figure.position, 1 / this.flock.length);
+      this.flockLight.color.add(firefly.color);
+    });
+    this.flockLight.color.multiplyScalar(1 / this.flock.length).lerp(FIREFLY_COLOR, 0.5);
   }
 
   private updateSingers(snapshot: RuntimeSnapshot, dt: number) {
@@ -578,7 +565,7 @@ export class MuseekaRenderer {
 
     this.reveal += ((this.shot === "finale" ? 1 : 0) - this.reveal) * damp(0.9, dt);
     this.beams.uniforms.uReveal.value = this.reveal;
-    if (this.ribbon) this.ribbon.uniforms.uReveal.value = this.reveal;
+    for (const { ribbon } of this.flock) ribbon.uniforms.uReveal.value = this.reveal;
   }
 
   /** Draws what is near the camera from fine models, which are made one a frame at most. */
@@ -597,19 +584,24 @@ export class MuseekaRenderer {
 
   private sing(singer: Singer) {
     singer.awake = 1;
-    this.avatarColor.copy(singer.color);
-    this.avatarPulse = 1;
-    this.burst(singer, 22);
+    this.flock[this.flights.findIndex((flight) => canSing(flight, singer))]?.sing(singer.color);
+    this.burst(singer, Math.round(22 * this.room));
+  }
+
+  /** The room each firefly takes in the picture: the more there are, the less. */
+  private get room(): number {
+    return Math.max(0.55, Math.max(1, this.flights.length) ** -0.35);
   }
 
   /** A flash, a ripple on the ground and sparks, all in the stone's own colour. */
   private burst(singer: Singer, sparks: number) {
-    singer.flash = 1;
+    singer.flash = this.room;
     const at = this.time.value;
     this.ripples.emit(
       new THREE.Vector3(singer.base.x, Math.max(singer.base.y, SEA_LEVEL) + 0.22, singer.base.z),
       singer.base.y < SEA_LEVEL ? new THREE.Vector3(0, 1, 0) : surfaceNormal(singer.base.x, singer.base.z, this.scene),
       singer.color,
+      this.room,
       at
     );
     const origin = new THREE.Vector3();
@@ -753,10 +745,15 @@ export class MuseekaRenderer {
     sampleCameraRail(rail, snapshot.time, this.railSample);
     const [cx, cy, cz, fx, fy, fz] = this.railSample;
     this.goal.position.set(cx, cy, cz);
-    // Lean gently towards the firefly itself when it darts off the rail's focus.
-    const [px, py, pz] = snapshot.player.position;
-    this.followOffset.lerp(new THREE.Vector3(px - fx, py - fy, pz - fz).multiplyScalar(0.35), damp(2.2, dt));
+    // Lean gently towards the fireflies themselves when they dart off the rail's focus.
+    const places = [snapshot.player, ...snapshot.companions].map(({ position }) => new THREE.Vector3(...position));
+    const middle = places.reduce((sum, place) => sum.addScaledVector(place, 1 / places.length), new THREE.Vector3());
+    this.followOffset.lerp(middle.sub(new THREE.Vector3(fx, fy, fz)).multiplyScalar(0.35), damp(2.2, dt));
     this.goal.target.set(fx, fy + 0.8, fz).add(this.followOffset);
+  }
+
+  private get selectedPath(): Path3D | undefined {
+    return this.scene.paths.find((candidate) => candidate.id === this.selectedPathId) ?? this.scene.paths[0];
   }
 
   private railFor(pathId: string): CameraRail | null {
@@ -928,7 +925,7 @@ export class MuseekaRenderer {
 
     const summit = rockLine(this.scene.terrain) * 0.97;
     // Trees are scenery, so they give way to every flight, to every camera and to what it looks at.
-    const flights = this.scene.paths.flatMap((path) => this.samplePathPoints(path, Math.ceil(path.duration * 8)));
+    const flights = this.scene.paths.flatMap(flightsOf).flatMap((flight) => this.samplePathPoints(flight, Math.ceil(flight.duration * 8)));
     const views = this.scene.paths.flatMap((path) => {
       const rail = this.railFor(path.id);
       const eye = (index: number) => new THREE.Vector3().fromArray(rail!.data, index);
@@ -965,7 +962,7 @@ export class MuseekaRenderer {
   /** Where a model really stands: rooted ones follow the drawn ground. */
   private standing(transform: Transform, { model }: SoundObjectVisual): Transform {
     const [x, y, z] = transform.position;
-    return { ...transform, position: [x, GROUND_ROOTED_MODELS.has(model) ? rootY(x, z, this.scene) : y, z] };
+    return { ...transform, position: [x, isRooted(model) ? rootY(x, z, this.scene) : y, z] };
   }
 
   private createSoundObjects() {
@@ -999,7 +996,7 @@ export class MuseekaRenderer {
     this.scene.soundObjects.forEach((object, index) => {
       const home = homes.get(object.id);
       if (!home) return;
-      this.singers.set(object.id, { ...home, delay: delayOf(index), color: colors[index], base: bases[index], top: 2.6 * object.transform.scale[1], flash: 0, awake: 0 });
+      this.singers.set(object.id, { ...home, singsFor: object.singsFor, delay: delayOf(index), color: colors[index], base: bases[index], top: 2.6 * object.transform.scale[1], flash: 0, awake: 0 });
     });
     // The temple keeps its lamp lit: a landmark once night falls.
     for (const object of this.scene.visualObjects) {
@@ -1012,50 +1009,50 @@ export class MuseekaRenderer {
     this.stoneGroup.add(this.beams.mesh);
   }
 
-  private createAvatar() {
-    const map = createGlowTexture();
-    const sprite = (color: THREE.ColorRepresentation, size: number, opacity: number, depthTest = true) => {
-      const result = new THREE.Sprite(
-        new THREE.SpriteMaterial({ map, color, opacity, depthTest, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })
-      );
-      result.scale.setScalar(size);
-      result.renderOrder = 5;
-      return result;
-    };
-    // The halo shines through whatever stands in front, so the eye never loses it.
-    this.avatarHalo = sprite(FIREFLY_COLOR, 8.5, 0.8, false);
-    this.avatar.add(this.avatarHalo, sprite("#fffbe8", 3, 1), sprite("#fff3cf", 1.8, 0.7, false), this.avatarLight);
-    this.scene3d.add(this.avatar);
-  }
-
+  /** Calls the fireflies of the selected song, each with the ribbon it draws. */
   private rebuildPath() {
-    const before = this.ribbon;
-    const path = this.scene.paths.find((candidate) => candidate.id === this.selectedPathId) ?? this.scene.paths[0];
-    this.ribbon = path ? new SongRibbon(path) : null;
-    if (before) {
-      this.ribbon?.repaintFrom(before);
-      this.scene3d.remove(before.mesh);
-      before.dispose();
+    const before = this.flights.map(({ instrument }, index) => ({ instrument, firefly: this.flock[index] }));
+    const path = this.selectedPath;
+    this.flights = path ? flightsOf(path) : [];
+    this.flock = this.flights.map((flight, index) => new Firefly(flight, { glow: this.glow, among: flight.instrument !== undefined, size: this.room, phase: index * 2.4 }));
+    this.dressFlock();
+    for (const { instrument, firefly } of before) {
+      this.flock[this.flights.findIndex((flight) => flight.instrument === instrument)]?.ribbon.repaintFrom(firefly.ribbon);
+      this.flockGroup.remove(firefly.figure);
+      this.scene3d.remove(firefly.ribbon.mesh);
+      firefly.dispose();
     }
-    if (path) {
-      const [sumX, sumZ] = path.points.reduce((sum, { p }) => [sum[0] + p[0], sum[1] + p[2]], [0, 0]);
+    for (const { figure, ribbon } of this.flock) {
+      this.flockGroup.add(figure);
+      this.scene3d.add(ribbon.mesh);
+    }
+    if (this.flights.length > 0) {
+      const places = this.flights.flatMap(({ points }) => points.map(({ p }) => p));
+      const [sumX, sumZ] = places.reduce((sum, [x, , z]) => [sum[0] + x, sum[1] + z], [0, 0]);
       this.songBearing = Math.atan2(sumX, sumZ);
       // Small drawings are seen from closer, without losing the island around them.
       const [sin, cos] = [Math.sin(this.songBearing), Math.cos(this.songBearing)];
-      const halfWidth = Math.max(...path.points.map(({ p }) => Math.abs(p[0] * cos - p[2] * sin)));
-      this.finaleRadius = THREE.MathUtils.clamp((Math.hypot(sumX, sumZ) / path.points.length + halfWidth * 1.9) / this.size, 124, 142);
+      const halfWidth = places.reduce((widest, [x, , z]) => Math.max(widest, Math.abs(x * cos - z * sin)), 0);
+      this.finaleRadius = THREE.MathUtils.clamp((Math.hypot(sumX, sumZ) / places.length + halfWidth * 1.9) / this.size, 124, 142);
     }
-    if (this.ribbon) this.scene3d.add(this.ribbon.mesh);
     this.createDebugPaths();
+  }
+
+  /** Gives each firefly that has its own objects their colour. */
+  private dressFlock() {
+    const path = this.selectedPath;
+    for (const { instrument, color } of path ? voicesOf(path, this.scene.soundObjects) : []) {
+      this.flock[this.flights.findIndex((flight) => flight.instrument === instrument)]?.wear(lightOf(color));
+    }
   }
 
   // ─── Debug overlays ────────────────────────────────────────────────────
 
   private createDebugPaths() {
     this.retire(this.pathGroup);
-    for (const path of this.scene.paths) {
-      const points = this.samplePathPoints(path, 400).map((point) => new THREE.Vector3(...point));
-      const selected = path.id === this.selectedPathId;
+    for (const flight of this.scene.paths.flatMap(flightsOf)) {
+      const points = this.samplePathPoints(flight, 400).map((point) => new THREE.Vector3(...point));
+      const selected = flight.id === this.selectedPathId;
       const material = new THREE.LineBasicMaterial({ color: selected ? "#fff1a8" : "#8fd8ff", transparent: true, opacity: selected ? 0.95 : 0.35 });
       this.pathGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material));
     }

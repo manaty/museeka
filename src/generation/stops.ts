@@ -11,11 +11,19 @@ export type Sound = {
   length: number;
 };
 
-/** A moment of the music the firefly has to touch. */
-export type Stop = { time: number; sound: Sound };
+/** A moment of the music the firefly has to touch, and what it plays of the song. */
+export type Stop = { time: number; sound: Sound; events: MusicEvent[] };
+
+/** One instrument of a song, with the moments its firefly has to touch. */
+export type Line = { instrument: InstrumentId; stops: Stop[] };
 
 /** Closer than this, two stones cannot both be touched at a believable speed. */
 export const MIN_STOP_GAP = 0.155;
+/** The same in a group, where a firefly has to turn within reach of the others. */
+const MIN_GROUP_GAP = 0.25;
+/** A group finds room for this many stones a second, counted over `BUSY` seconds. */
+const MOST_STOPS = 10;
+const BUSY = 6;
 
 /** Stones ring on a little after the firefly has gone, like struck bells. */
 const MIN_NOTE_RING = 1.2;
@@ -61,19 +69,20 @@ export function soundOf(event: MusicEvent): Sound {
     case "phrase":
       return phraseSound(phraseNotes(event), instrument);
     case "percussion":
-      return {
-        key: `percussion|${instrument}|${velocity.toFixed(1)}`,
-        kind,
-        audio: { generator: "percussion", instrument, pattern: [{ dt: 0, velocity }] },
-        length: 0.3
-      };
+      return drumSound([{ dt: 0, velocity }], instrument);
   }
+}
+
+function drumSound(pattern: Array<{ dt: number; velocity: number }>, instrument: InstrumentId): Sound {
+  const hits = pattern.map(({ dt, velocity }) => `${velocity.toFixed(1)}@${Math.round(dt / 0.04)}`);
+  return { key: `percussion|${instrument}|${hits.join(" ")}`, kind: "percussion", audio: { generator: "percussion", instrument, pattern }, length: 0.3 + pattern[pattern.length - 1].dt };
 }
 
 /** Several events too close together become one stone that plays them in rhythm. */
 function mergedSound(events: MusicEvent[]): Sound {
   const start = events[0].time;
   const lead = events[0].instrument;
+  if (events.every(({ kind, instrument }) => kind === "percussion" && instrument === lead)) return drumSound(events.map(({ time, velocity }) => ({ dt: time - start, velocity })), lead);
   const notes = events.flatMap((event) => {
     const late = event.time - start;
     const own = event.instrument === lead ? {} : { instrument: event.instrument };
@@ -84,14 +93,52 @@ function mergedSound(events: MusicEvent[]): Sound {
   return phraseSound(notes.sort((a, b) => a.dt - b.dt), lead);
 }
 
-export function stopsOf(score: MusicScore): Stop[] {
-  const events = score.events.filter((event) => event.notes.length > 0 || event.kind === "percussion").sort((a, b) => a.time - b.time);
+const stopOf = (events: MusicEvent[]): Stop => ({ time: events[0].time, sound: events.length === 1 ? soundOf(events[0]) : mergedSound(events), events });
+
+/** One stop that plays, in rhythm, what two in a row did. */
+export const joined = (first: Stop, second: Stop): Stop => stopOf([...first.events, ...second.events]);
+
+/**
+ * Takes a song apart, one line for each instrument. Where many of them hurry at
+ * once, each stone plays a little more, until there is room for all. `room` is
+ * how many stones the island has room for.
+ */
+export function linesOf({ events }: Pick<MusicScore, "events">, room = Infinity): Line[] {
+  const instruments = [...new Set(events.map(({ instrument }) => instrument))];
+  const linesWith = (gap: number) =>
+    instruments
+      .map((instrument) => ({ instrument, stops: stopsOf({ events: events.filter((event) => event.instrument === instrument) }, gap) }))
+      .filter(({ stops }) => stops.length > 0);
+  if (instruments.length < 2) return linesWith(MIN_STOP_GAP);
+  let gap = MIN_GROUP_GAP;
+  let lines = linesWith(gap);
+  // At the very least, each has one stone that plays all it has to play.
+  while (busiest(lines) > MOST_STOPS || stopsIn(lines) > Math.max(room, lines.length)) lines = linesWith((gap *= 1.2));
+  return lines;
+}
+
+export const stopsIn = (lines: Line[]) => lines.reduce((sum, { stops }) => sum + stops.length, 0);
+
+/** Most stops a second anywhere in a song, all lines together. */
+function busiest(lines: Line[]): number {
+  const times = lines.flatMap(({ stops }) => stops.map(({ time }) => time)).sort((a, b) => a - b);
+  let most = 0;
+  for (let last = 0, first = 0; last < times.length; last += 1) {
+    while (times[last] - times[first] > BUSY) first += 1;
+    most = Math.max(most, (last - first + 1) / BUSY);
+  }
+  return most;
+}
+
+/** `gap` is the least time between two stops, in seconds. */
+export function stopsOf(part: Pick<MusicScore, "events">, gap = MIN_STOP_GAP): Stop[] {
+  const events = part.events.filter((event) => event.notes.length > 0 || event.kind === "percussion").sort((a, b) => a.time - b.time);
   const stops: Stop[] = [];
   for (let index = 0; index < events.length; ) {
     const start = events[index].time;
     const together = [events[index]];
-    for (index += 1; index < events.length && events[index].time - start < MIN_STOP_GAP; index += 1) together.push(events[index]);
-    stops.push({ time: start, sound: together.length === 1 ? soundOf(together[0]) : mergedSound(together) });
+    for (index += 1; index < events.length && events[index].time - start < gap; index += 1) together.push(events[index]);
+    stops.push(stopOf(together));
   }
   return stops;
 }

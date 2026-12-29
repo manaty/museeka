@@ -1,21 +1,23 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { allowSound } from "../../audio/AudioEngine";
-  import { samplePathAtTime } from "../../core/path";
   import type { InstrumentId, IslandScene, SoundObject, SoundObjectVisual, Terrain, Vec3 } from "../../core/types";
+  import { voicesOf } from "../../core/voices";
   import { MuseekaRenderer, RISE_SECONDS } from "../../graphics/MuseekaRenderer";
   import { extractMelodyCandidates } from "../../melody/extraction/extractor";
   import { parseMidiFile } from "../../music/midi";
   import { MuseekaRuntime } from "../../runtime/MuseekaRuntime";
   import { t } from "../../ui/i18n";
+  import { instrumentName } from "../../ui/names";
   import { formatTime, noteLabel, trackInfo } from "../../ui/tracks";
-  import { notesOf, type Problem, type SongCheck } from "../island/check";
-  import { changeStone, moveStone, removeStone, standAt, voiced } from "../island/edits";
+  import { notesOf, placeOf, type Problem, type SongCheck } from "../island/check";
+  import { changeStone, lookAlike, moveStone, removeStone, standAt, voiced } from "../island/edits";
   import { keepCreation, loadCreation, readIsland, writeIsland } from "../island/files";
-  import type { Creation, Recipe } from "../island/grow";
+  import { firefliesFor, type Creation, type Recipe } from "../island/grow";
   import { checkInBackground, growInBackground, type Job } from "../island/jobs";
   import SongPicker from "../island/SongPicker.svelte";
   import StoneCard from "../island/StoneCard.svelte";
+  import VoiceList from "../island/VoiceList.svelte";
   import { words } from "../island/words";
   import { loadLooks } from "../instruments/looks";
   import { loadLand, terrainOf, USUAL_LAND } from "../land/land";
@@ -43,7 +45,7 @@
 
   let phase: Phase = "choose";
   let library: StoredMidi[] = [];
-  let recipe: Recipe = { songs: [], length: 90, sound: "piano", seed: USUAL_LAND.seed };
+  let recipe: Recipe = { songs: [], length: 90, sound: "original", seed: USUAL_LAND.seed };
   let onOwnLand = ownLand !== null;
   let creation: Creation | null = null;
   let past: IslandScene[] = [];
@@ -51,6 +53,8 @@
   let growth: Job<Creation> | null = null;
   let checking: Job<Record<string, SongCheck>> | null = null;
   let progress = 0;
+  /** How many learn to fly on the island being grown. */
+  let learners = 1;
   let notice = "";
 
   let songId = "";
@@ -68,6 +72,7 @@
   $: scene = creation?.scene ?? null;
   $: song = scene?.paths.find(({ id }) => id === songId) ?? null;
   $: selected = scene?.soundObjects.find(({ id }) => id === selectedId) ?? null;
+  $: voices = scene && song ? voicesOf(song, scene.soundObjects) : [];
   $: check = checks?.[songId] ?? null;
   $: usedBy = check ? Object.keys(check.visits) : [];
   $: shared = usedBy.filter((stone) => Object.values(checks ?? {}).filter(({ visits }) => visits[stone]).length > 1).length;
@@ -131,6 +136,7 @@
     });
     stop();
     select(null);
+    learners = firefliesFor(songs, recipe);
     phase = "growing";
     notice = "";
     progress = 0;
@@ -238,13 +244,13 @@
   }
 
   /** Stops a second before something goes wrong and looks at the place, so that play tells the rest. */
-  function goTo({ time: at, stone }: Problem) {
+  function goTo(problem: Problem) {
     if (!scene || !song) return;
     stop();
-    runtime?.seek(Math.max(0, at - 1));
+    runtime?.seek(Math.max(0, problem.time - 1));
     renderer?.setShot("orbit");
-    select(stone ?? null);
-    renderer?.lookAt(samplePathAtTime(song, at));
+    select(problem.stone ?? null);
+    renderer?.lookAt(placeOf(problem, song, scene.soundObjects));
   }
 
   function select(id: string | null) {
@@ -290,9 +296,8 @@
 
   function restyleLikewise() {
     if (!selected) return;
-    const { visual, audio } = selected;
-    const alike = (stone: SoundObject) => stone.audio.generator === "note" && stone.audio.instrument === audio.instrument;
-    edit((scene) => ({ ...scene, soundObjects: scene.soundObjects.map((stone) => (alike(stone) ? { ...stone, visual } : stone)) }));
+    const model = selected;
+    edit((scene) => ({ ...scene, soundObjects: scene.soundObjects.map((stone) => (lookAlike(model, stone) ? { ...stone, visual: model.visual } : stone)) }));
   }
 
   async function revoice(instrument: InstrumentId) {
@@ -481,7 +486,7 @@
       </button>
       <input type="range" min="0" max={song.duration} step="0.1" value={time} style={`--played: ${(time / song.duration) * 100}%`} on:input={(event) => runtime?.seek(Number(event.currentTarget.value))} aria-label={t("seek")} />
       <time>{formatTime(time)} / {formatTime(song.duration)}</time>
-      {#if playing && !following}<button on:click={follow}>{words.follow}</button>{/if}
+      {#if playing && !following}<button on:click={follow}>{words.follow(voices.length)}</button>{/if}
     </div>
   {/if}
 
@@ -490,7 +495,7 @@
 
     {#if phase === "growing"}
       <h1>{words.growing}</h1>
-      <p class="aside">{words.growingHint}</p>
+      <p class="aside">{words.growingHint(learners)}</p>
       <div class="growth" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin="0" aria-valuemax="100"><span style={`transform: scaleX(${progress})`}></span></div>
       <div class="actions"><button on:click={stopGrowing}>{words.cancel}</button></div>
     {:else if phase === "choose"}
@@ -516,7 +521,7 @@
           {#if check.problems.length > 0}
             <ul>
               {#each check.problems.slice(0, SHOWN_PROBLEMS) as problem}
-                <li><button on:click={() => goTo(problem)}><time>{formatTime(problem.time)}</time>{names(problem.notes)} <em>{words[problem.kind]}</em></button></li>
+                <li><button on:click={() => goTo(problem)}><time>{formatTime(problem.time)}</time>{names(problem.notes)}{#if song.instrument}<small>{instrumentName(problem.instrument)}</small>{/if} <em>{words[problem.kind]}</em></button></li>
               {/each}
             </ul>
             {#if check.problems.length > SHOWN_PROBLEMS}<p class="aside">{words.andMore(check.problems.length - SHOWN_PROBLEMS)}</p>{/if}
@@ -538,6 +543,7 @@
           onClose={() => select(null)}
         />
       {:else}
+        {#if voices.length > 1}<VoiceList {voices} />{/if}
         <p class="aside">{words.touchStone}</p>
       {/if}
 

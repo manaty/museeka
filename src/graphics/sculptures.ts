@@ -468,4 +468,283 @@ const waterfall: Sculpture = (fine) => {
   ];
 };
 
-export const SCULPTURES: Record<SoundObjectVisual["model"], Sculpture> = { statue, arch, crystal, flower, bird, tree, rock, crab, temple, waterfall };
+// ─── Bellflower: glass bells on a bowed stem ─────────────────────────────
+
+const bellflower: Sculpture = (fine) => {
+  const STEM: Vec3[] = [[-0.52, -0.1, 0], [-0.6, 0.8, 0], [-0.42, 1.75, 0], [0.06, 2.4, 0], [0.62, 2.42, 0], [0.98, 2.02, 0]];
+  const curve = new THREE.CatmullRomCurve3(STEM.map((point) => new THREE.Vector3(...point)));
+  const BELL: Outline = [[0.3, -0.42], [0.225, -0.33], [0.2, -0.18], [0.165, -0.05], [0.09, 0.02], [0, 0.04]];
+  const leafy = between("#2f7347", "#6fb765");
+  const green: PartOptions = { color: (_, y) => leafy(smoothstep(y, 0, 2.2)), grain: 0.07 };
+  const bells = 5;
+  return [
+    part(limb(STEM, (along) => 0.068 - along * 0.04, fine ? 26 : 9, fine ? 7 : 4), green),
+    ...Array.from({ length: bells }, (_, index) => {
+      const share = index / (bells - 1);
+      const { x, y } = curve.getPointAt(0.58 + share * 0.42);
+      const size = 1.16 - share * 0.5;
+      const [z, swing] = [(index % 2 ? 1 : -1) * 0.13, (index % 2 ? 1 : -1) * 0.16];
+      const at: Vec3 = [x, y - 0.2 * size, z];
+      const glass: PartOptions = { at, scale: [size, size, size], rotate: [-swing, 0, swing * 0.4], grain: 0.03 };
+      return [
+        part(limb([[x, y, 0], [x, y - 0.05, z * 0.8], at], () => 0.018, fine ? 4 : 1, fine ? 5 : 3), green),
+        part(turned(fine ? BELL : rough(BELL), fine ? 14 : 7, fine ? 7 : 0, (height) => 0.05 * smoothstep(-height, 0.1, 0.42)), { ...glass, tint: 0.86, glow: 0.5 }),
+        // The inside is seen from below, with the light that hangs in it.
+        part(turned([[0, 0], [0.15, -0.06], [0.28, -0.41]].reverse().map(([radius, height]) => [-radius, height]), fine ? 12 : 6), { ...glass, color: "#fff6d8", tint: 0.4, glow: 0.9 }),
+        part(ball(0.095, fine ? 1 : 0), { at: [x, at[1] - 0.4 * size, z + swing * 0.3 * size], scale: [size, size, size], color: "#fffbe8", tint: 0.2, glow: 1 })
+      ];
+    }).flat(),
+    ...SIDES.map((side, index) =>
+      part(
+        sheet(fine ? 7 : 3, 2, (along, across) => {
+          const half = 0.24 * Math.sin(Math.PI * (0.06 + along * 0.94)) ** 0.8;
+          return [-0.52 + side * along * (0.72 - index * 0.1), Math.sin(along * 1.75) * (1.28 - index * 0.22) + Math.abs(across) * half * 0.35, 0.05 * side + across * half];
+        }),
+        { ...green, footing: 0.2 }
+      )
+    ),
+    ...(fine
+      ? around(5, (angle) => part(sheet(2, 1, (along, across) => [along * 0.4, 0.03 + Math.sin(along * 2.2) * 0.17, across * 0.05 * Math.sin(Math.PI * (0.1 + along * 0.9))]), { at: [-0.52, 0, 0], rotate: [0, angle + 0.5, 0], ...green }))
+      : [])
+  ];
+};
+
+// ─── Amphora: the firefly passes over its mouth, and the jar answers ─────
+
+const amphora: Sculpture = (fine) => {
+  const JAR: Outline = [[0.2, 0], [0.24, 0.05], [0.42, 0.24], [0.58, 0.52], [0.62, 0.76], [0.54, 0.98], [0.36, 1.13], [0.24, 1.22], [0.21, 1.34], [0.25, 1.42], [0.31, 1.47]];
+  const MOUTH: Outline = [[0.31, 1.47], [0.25, 1.46], [0.18, 1.36], [0, 1.3]];
+  const clay = between("#8d4a35", "#d98a63");
+  const jar = (at: Vec3, size: number, rotate: Vec3, sides: number): THREE.BufferGeometry[] => {
+    const placed: PartOptions = { at, scale: [size, size, size], rotate };
+    const height = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).sub(new THREE.Vector3(...at)).applyEuler(new THREE.Euler(...rotate).reorder("ZYX")).length() / size;
+    return [
+      part(turned(fine ? JAR : rough(JAR), sides), { ...placed, color: (x, y, z) => clay(smoothstep(height(x, y, z), 0.1, 1.2)), tint: 0.5, glow: 0.16, grain: 0.04, footing: at[1] < 0 ? 0.3 : 0 }),
+      part(turned(MOUTH, sides), { ...placed, color: "#fff0d2", tint: 0.35, glow: 1 }),
+      // Painted bands that light up.
+      ...[[0.605, 0.6, 0.62, 0.66], [0.6, 0.86, 0.57, 0.92]].map(([below, low, above, high]) =>
+        part(turned([[below + 0.012, low], [above + 0.012, high]], sides), { ...placed, color: "#ffe9c4", tint: 0.45, glow: 1 })
+      ),
+      ...SIDES.map((side) => part(limb([[side * 0.5, 1.02, 0], [side * 0.62, 1.2, 0], [side * 0.5, 1.4, 0], [side * 0.22, 1.36, 0]], () => 0.05, fine ? 10 : 4, fine ? 6 : 3), { ...placed, color: "#b46a4c", tint: 0.55, glow: 0.16, grain: 0.05 }))
+    ];
+  };
+  return [
+    ...jar([-0.12, -0.06, 0], 1, [0.03, 0.3, -0.05], fine ? 24 : 9),
+    ...jar([0.78, -0.04, 0.24], 0.52, [0.05, -0.6, -0.1], fine ? 16 : 6),
+    // One fell over.
+    ...jar([-0.72, 0.16, 0.86], 0.36, [1.5, 0.7, 0], fine ? 12 : 5),
+    ...(fine
+      ? [
+          // A wave painted between the bands.
+          ...around(16, (angle, index) =>
+            part(gem(0.055), { at: [-0.12 + Math.sin(angle) * 0.635, 0.7 + (index % 2) * 0.05, Math.cos(angle) * 0.635], scale: [0.8, 1, 0.35], rotate: [0, angle, 0], color: "#ffe9c4", tint: 0.35, glow: 1 })
+          ),
+          ...Array.from({ length: 5 }, (_, index) => part(boulder(index + 100, [0.11, 0.03, 0.08], 7), { at: [Math.cos(index * 1.9) * 0.95, 0.03, Math.sin(index * 1.9) * 0.8], color: "#b06a4c", grain: 0.1 }))
+        ]
+      : [])
+  ];
+};
+
+// ─── Fern: a frond still rolled up, like the scroll of a violin ──────────
+
+const fern: Sculpture = (fine) => {
+  const [middle, wide, narrow] = [1.62, 0.64, 0.13];
+  const curl = Array.from({ length: 22 }, (_, index): Vec3 => {
+    const along = index / 21;
+    const angle = Math.PI * (1 - along * 3.1);
+    const reach = wide + (narrow - wide) * along ** 0.85;
+    return [Math.cos(angle) * reach, middle + Math.sin(angle) * reach, along * 0.12];
+  });
+  const stem: Vec3[] = [[-0.3, -0.1, 0], [-0.41, 0.5, 0], [-0.56, 1.1, 0], ...curl];
+  const leafy = between("#2f6b45", "#86c063");
+  const frond = (at: Vec3, turn: number, size: number, segments: number, sides: number, leaves: number) => {
+    const green: PartOptions = {
+      at,
+      rotate: [0, turn, 0],
+      scale: [size, size, size],
+      color: (_, y) => leafy(smoothstep(y / size, 0, 1.5)),
+      tint: (_, y) => 0.86 * smoothstep(y / size, 0.35, 1.25),
+      grain: 0.07
+    };
+    // The nearer its heart, the more light there is in it.
+    const lit = (x: number, y: number, z: number) => 0.75 - 0.6 * smoothstep(Math.hypot(x - at[0], y - at[1] - middle * size, z - at[2]) / size, 0.1, 0.9);
+    const leaflet = (index: number) => {
+      const [before, here, after] = [stem[index - 1], stem[index], stem[index + 1]];
+      const ahead = new THREE.Vector3(...after).sub(new THREE.Vector3(...before)).normalize();
+      const out = new THREE.Vector3(-ahead.y, ahead.x, 0);
+      return SIDES.map((side) =>
+        part(
+          sheet(2, 1, (along, across) => {
+            const half = 0.06 * Math.sin(Math.PI * (0.2 + along * 0.8)) * across;
+            const reach = 0.05 + along * 0.21;
+            return [here[0] + out.x * reach + ahead.x * (half + along * 0.07), here[1] + out.y * reach + ahead.y * (half + along * 0.07), here[2] + side * along * 0.16];
+          }),
+          { ...green, glow: 0.3 }
+        )
+      );
+    };
+    return [
+      part(limb(stem, (along) => 0.105 - along * 0.055, segments, sides), { ...green, glow: lit }),
+      part(ball(0.15, fine ? 1 : 0), { at: [at[0], at[1] + middle * size, at[2] + 0.06 * size], scale: [size, size, size], color: "#fff3cf", tint: 0.35, glow: 1 }),
+      ...Array.from({ length: leaves }, (_, index) => leaflet(1 + Math.round((index * 13) / Math.max(1, leaves - 1)))).flat()
+    ];
+  };
+  return [
+    ...frond([0, 0, 0], 0, 1, fine ? 60 : 24, fine ? 7 : 4, fine ? 14 : 4),
+    ...frond([0.62, 0, -0.2], -0.5, 0.56, fine ? 36 : 14, fine ? 6 : 3, fine ? 7 : 0),
+    ...frond([0.28, 0, 0.5], 0.7, 0.36, fine ? 28 : 12, fine ? 5 : 3, fine ? 5 : 0),
+    ...around(fine ? 7 : 4, (turn, index) =>
+      part(
+        sheet(fine ? 5 : 2, fine ? 2 : 1, (along, across) => [0.04 + along * 0.72, 0.05 + Math.sin(along * 2.3) * (0.34 - (index % 3) * 0.07) + Math.abs(across) * 0.03, across * 0.11 * Math.sin(Math.PI * (0.1 + along * 0.9))]),
+        { rotate: [0, turn + 0.4, 0], color: (_, y) => leafy(smoothstep(y, 0, 0.7)), grain: 0.09 }
+      )
+    )
+  ];
+};
+
+// ─── Harp: the firefly flies through its strings ─────────────────────────
+
+const harp: Sculpture = (fine) => {
+  const wood: PartOptions = { color: "#d9b678", tint: 0.74, glow: 0.12, grain: 0.06 };
+  const NECK: Vec3[] = [[-0.74, 2.3, 0], [-0.56, 2.6, 0], [-0.2, 2.54, 0], [0.16, 2.24, 0], [0.5, 2.08, 0], [0.86, 2.04, 0]];
+  const curve = new THREE.CatmullRomCurve3(NECK.map((point) => new THREE.Vector3(...point))).getPoints(60);
+  const under = (x: number) => curve.find((point) => point.x >= x)!.y;
+  /** The sound box climbs from the foot of the harp to its shoulder. */
+  const box = (x: number) => 0.24 + (x + 0.6) * 1.23;
+  const strings = fine ? 11 : 6;
+  const section = (x: number, half: number, deep: number): Vec3[] =>
+    SIDES.flatMap((side): Vec3[] => [[x, box(x), side * half], [x + deep * 0.78, box(x) - deep * 0.63, side * half * 0.6], [x + deep * 0.35, box(x) - deep * 0.28, side * half * 1.12]]);
+  return [
+    part(limb(NECK, (along) => 0.08 - along * 0.012, fine ? 26 : 8, fine ? 8 : 4), wood),
+    part(limb([[-0.6, 0.05, 0], [-0.71, 0.8, 0], [-0.76, 1.6, 0], [-0.74, 2.34, 0]], (along) => 0.085 - along * 0.02, fine ? 14 : 4, fine ? 9 : 5), { ...wood, footing: 0.25 }),
+    part(hull([...section(-0.6, 0.27, 0.26), ...section(0.2, 0.2, 0.24), ...section(0.9, 0.11, 0.13)]), { ...wood, footing: 0.25 }),
+    ...Array.from({ length: strings }, (_, index) => {
+      const x = -0.56 + (index / (strings - 1)) * 1.2;
+      return part(limb([[x, box(x) - 0.02, 0], [x, under(x), 0]], () => (fine ? 0.013 : 0.02), 1, 3), { color: "#fff6dd", tint: 0.45, glow: 1 });
+    }),
+    part(ball(0.13, fine ? 1 : 0), { at: [-0.74, 2.5, 0], color: "#fff3cf", tint: 0.3, glow: 1 }),
+    part(boulder(91, [0.95, 0.24, 0.52], fine ? 24 : 12), { at: [-0.06, 0.04, 0], color: mossy("#8d897d", 0.12), grain: 0.09, footing: 0.25 }),
+    ...(fine
+      ? [
+          // The neck ends in a scroll, and ivy climbs the pillar.
+          part(limb(Array.from({ length: 12 }, (_, index): Vec3 => [0.98 - Math.cos(index * 0.6) * (0.13 - index * 0.008), 2.04 + Math.sin(index * 0.6) * (0.13 - index * 0.008), 0]), (along) => 0.05 - along * 0.02, 20, 6), wood),
+          ...Array.from({ length: strings }, (_, index) => {
+            const x = -0.56 + (index / (strings - 1)) * 1.2;
+            return part(gem(0.03), { at: [x, under(x) - 0.06, 0.03], color: "#fff3cf", glow: 0.8 });
+          }),
+          part(turned([[0.09, 0.98], [0.115, 1.01], [0.115, 1.09], [0.09, 1.12]], 9), { ...wood, at: [-0.725, 0, 0], tint: 0.4, glow: 0.4 }),
+          ...Array.from({ length: 12 }, (_, index) => {
+            const angle = index * 2.2;
+            const y = 0.24 + index * 0.15;
+            return part(
+              sheet(2, 1, (along, across) => [across * 0.07 * Math.sin(Math.PI * (0.15 + along * 0.85)), along * 0.17, 0.02 + along * 0.05]),
+              { at: [-0.64 - y * 0.055 + Math.sin(angle) * 0.075, y, Math.cos(angle) * 0.075], rotate: [0.3, angle, (index % 2 ? 1 : -1) * 0.7], color: index % 3 ? "#5f8f4a" : "#8bbd62", grain: 0.1 }
+            );
+          })
+        ]
+      : [])
+  ];
+};
+
+// ─── Mushrooms: the firefly passes under the tallest, along its lit gills ─
+
+const mushroom: Sculpture = (fine) => {
+  const DOME: Outline = [[0.97, 0], [1, 0.1], [0.94, 0.29], [0.76, 0.49], [0.44, 0.63], [0, 0.68]];
+  const GILLS: Outline = [[0.12, 0.2], [0.56, 0.12], [0.97, 0]];
+  const sides = fine ? 32 : 10;
+  const one = ([x, z]: [number, number], height: number, size: number, lean: number, spots: number) => {
+    const at: Vec3 = [x + lean, height, z];
+    const cap: PartOptions = { at, scale: [size, size, size], rotate: [0, x, -lean * 0.8], grain: 0.05 };
+    const gill = (px: number, _: number, pz: number) => Math.floor(((Math.atan2(px - at[0], pz - at[2]) + Math.PI) / (Math.PI * 2)) * sides) % 2;
+    return [
+      part(limb([[x, -0.1, z], [x - lean * 0.3, height * 0.5, z], [x + lean, height + size * 0.2, z]], (along) => size * (0.25 - along * 0.1), fine ? 10 : 3, fine ? 9 : 4), { color: "#efe6d2", tint: 0.12, glow: 0.12, grain: 0.05, footing: 0.3 }),
+      part(turned(fine ? GILLS : rough(GILLS), sides), { ...cap, color: "#fff1dc", tint: (...spot) => 0.35 + gill(...spot) * 0.35, glow: (...spot) => 1 - gill(...spot) * 0.45 }),
+      part(turned(fine ? DOME : rough(DOME), fine ? 20 : 10), { ...cap, tint: 0.92, glow: (_, y) => 0.45 - 0.25 * smoothstep(y, height, height + size * 0.7) }),
+      ...Array.from({ length: spots }, (_, index) => {
+        const [angle, away] = [index * 2.4 + x * 5, 0.25 + 0.62 * Math.sqrt((index + 0.3) / spots)];
+        return part(ball(0.1 + (index % 3) * 0.025, 0), { at: [at[0] + Math.sin(angle) * away * size, height + size * 0.67 * Math.sqrt(1 - away * away * 0.86), at[2] + Math.cos(angle) * away * size], scale: [size, size * 0.55, size], color: "#fff8ea", glow: 0.85 });
+      }),
+      ...(fine ? [part(turned([[0.13, 0], [0.27, -0.03], [0.24, 0.03], [0.13, 0.07]], 14), { at: [x + lean * 0.5, height * 0.8, z], scale: [size, size, size], color: "#f7efdd", tint: 0.2, grain: 0.05 })] : [])
+    ];
+  };
+  return [
+    ...one([-0.44, -0.08], 1.92, 0.82, 0.06, fine ? 11 : 4),
+    ...one([0.62, 0.08], 0.94, 0.5, -0.05, fine ? 7 : 2),
+    ...one([0.16, 0.62], 0.5, 0.32, 0.03, fine ? 5 : 0),
+    ...(fine ? one([-0.82, 0.55], 0.32, 0.2, 0, 3) : [])
+  ];
+};
+
+// ─── Shell: open like a fan, over its pearl ──────────────────────────────
+
+const shell: Sculpture = (fine) => {
+  const RIBS = 9;
+  /** `along` runs from the hinge to the lip; `hollow` is how far it bulges backwards. */
+  const valve = (size: number, hollow: number, rows: number, columns: number) =>
+    sheet(rows, columns, (along, across) => {
+      const rib = Math.cos(across * Math.PI * RIBS);
+      const reach = along * size * (0.8 + 0.2 * Math.cos(across * 1.5)) * (1 + rib * 0.035);
+      const angle = across * 1.08;
+      return [Math.sin(angle) * reach, Math.cos(angle) * reach, -hollow * Math.sin(along * 2) * (1 - 0.35 * across * across) + rib * along * size * 0.03];
+    });
+  const pearly = between("#fff6e6", "#ffffff");
+  const banded = (hinge: Vec3, size: number): PartOptions => ({
+    at: hinge,
+    color: (x) => pearly(Math.abs(x)),
+    tint: (x, y, z) => 0.5 + 0.4 * (0.5 + 0.5 * Math.sin((Math.hypot(x - hinge[0], y - hinge[1], z - hinge[2]) / size) * 15)),
+    glow: (x, y, z) => 0.15 + 0.5 * smoothstep(Math.hypot(x - hinge[0], y - hinge[1], z - hinge[2]) / size, 0.5, 1),
+    grain: 0.03
+  });
+  const under = SIDES.map((side) => hull([[side * 0.04, 0.06, -0.62], [side * 0.56, 0.12, -0.52], [side * 0.5, 0.5, -0.56], [side * 0.04, 0.6, -0.58], [side * 0.04, 0.2, -0.24], [side * 0.46, 0.2, -0.26]]));
+  return [
+    part(valve(1.85, 0.3, fine ? 9 : 3, fine ? 54 : 18), { ...banded([0, 0.24, -0.42], 1.85), rotate: [-0.16, 0, 0] }),
+    // The other half lies in the sand like a bowl, and holds the pearl.
+    part(valve(1.4, -0.34, fine ? 6 : 2, fine ? 36 : 18), { ...banded([0, 0.2, -0.46], 1.4), rotate: [1.24, 0, 0] }),
+    ...under.map((hinge) => part(hinge, { color: "#fff1dc", tint: 0.7, grain: 0.05 })),
+    part(ball(0.29, fine ? 3 : 1), { at: [0, 0.5, 0.16], color: "#fffaf0", tint: 0.25, glow: 1 }),
+    part(boulder(97, [1.05, 0.2, 0.92], fine ? 34 : 14), { at: [0, -0.02, 0.08], color: "#dcca9f", grain: 0.05, footing: 0.15 }),
+    ...(fine
+      ? around(9, (angle, index) =>
+          part(ball(0.04 + (index % 3) * 0.02, 1), { at: [Math.cos(angle) * (0.44 + (index % 2) * 0.16), 0.32 + (index % 3) * 0.03, 0.2 + Math.sin(angle) * 0.34], color: "#fffaf0", tint: 0.3, glow: 0.7 })
+        )
+      : [])
+  ];
+};
+
+// ─── Drum: the firefly dances over its skin ──────────────────────────────
+
+const drum: Sculpture = (fine) => {
+  const BODY: Outline = [[0.44, 0], [0.45, 0.06], [0.34, 0.2], [0.28, 0.4], [0.31, 0.56], [0.46, 0.76], [0.6, 0.98], [0.63, 1.14]];
+  const sides = fine ? 24 : 10;
+  const wood = between("#5d3b29", "#a9744c");
+  const strands = fine ? 12 : 5;
+  const rim = (y: number, thick: number): THREE.BufferGeometry => new THREE.TorusGeometry(y > 1 ? 0.65 : 0.45, thick, fine ? 5 : 3, sides).rotateX(Math.PI / 2).translate(0, y, 0);
+  return [
+    part(turned(fine ? BODY : rough(BODY), sides), { color: (_, y) => wood(smoothstep(y, 0, 1.1)), tint: 0.22, grain: 0.05, footing: 0.3 }),
+    // The skin, brightest in the middle.
+    part(turned([[0.65, 1.14], [0.62, 1.2], [0.4, 1.215], [0.17, 1.22], [0, 1.22]], sides), { color: "#fff1e6", tint: (x, _, z) => 0.4 + 0.45 * smoothstep(Math.hypot(x, z), 0.15, 0.5), glow: 1 }),
+    part(rim(1.1, 0.04), { tint: 0.9, glow: 0.5 }),
+    part(rim(0.68, 0.028), { tint: 0.9, glow: 0.5 }),
+    // Cords drawn up and down between the two rings.
+    ...around(strands * 2, (angle, index) => {
+      const next = angle + Math.PI / strands;
+      const [from, to] = index % 2 ? [1.1, 0.68] : [0.68, 1.1];
+      const at = (turn: number, y: number): Vec3 => [Math.sin(turn) * (y > 1 ? 0.65 : 0.46), y, Math.cos(turn) * (y > 1 ? 0.65 : 0.46)];
+      return part(limb([at(angle, from), at(next, to)], () => 0.017, 1, 3), { color: "#fff1e6", tint: 0.55, glow: 0.35 });
+    }),
+    part(boulder(121, [0.72, 0.12, 0.66], fine ? 22 : 10), { at: [0, 0, 0], color: mossy("#7d776d", 0.05), grain: 0.09, footing: 0.2 }),
+    ...(fine
+      ? [
+          // Two sticks leaning on it, and signs burnt in the foot.
+          ...SIDES.map((side) => part(limb([[side * 0.5 + 0.18, 0.02, 0.62], [side * 0.34 + 0.1, 0.9, 0.62], [side * 0.3 + 0.08, 1.12, 0.6]], (along) => 0.024 + along * 0.006, 4, 6), { color: "#c99a68", grain: 0.05 })),
+          ...SIDES.map((side) => part(ball(0.07), { at: [side * 0.3 + 0.08, 1.16, 0.6], color: "#fff1e6", tint: 0.6, glow: 0.6 })),
+          ...around(9, (angle) => part(gem(0.045), { at: [Math.sin(angle) * 0.3, 0.42, Math.cos(angle) * 0.3], scale: [0.7, 1.4, 0.4], rotate: [0, angle, 0], color: "#fff1e6", tint: 0.4, glow: 1 }))
+        ]
+      : [])
+  ];
+};
+
+export const SCULPTURES: Record<SoundObjectVisual["model"], Sculpture> = {
+  statue, arch, crystal, flower, bird, tree, rock, crab, temple, waterfall,
+  bellflower, fern, amphora, harp, shell, mushroom, drum
+};

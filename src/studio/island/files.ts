@@ -11,7 +11,9 @@ const recipeSchema = z.object({
   seed: z.number()
 }) satisfies z.ZodType<Recipe>;
 
-const studioSchema = z.object({ recipe: recipeSchema, scores: z.record(z.string(), musicScoreSchema) });
+/** What came before the second version played everything on the piano unless asked otherwise. */
+const VERSION = 2;
+const studioSchema = z.object({ version: z.literal(VERSION).optional(), recipe: recipeSchema, scores: z.record(z.string(), musicScoreSchema) });
 
 /**
  * A scene like any other, so every page that reads scenes can open it, plus what
@@ -19,14 +21,17 @@ const studioSchema = z.object({ recipe: recipeSchema, scores: z.record(z.string(
  */
 export function writeIsland({ scene, recipe, scores }: Creation): string {
   const brief = (_key: string, value: unknown) => (typeof value === "number" ? Math.round(value * 1e4) / 1e4 : value);
-  return JSON.stringify({ ...scene, studio: { recipe, scores } }, brief);
+  return JSON.stringify({ ...scene, studio: { version: VERSION, recipe, scores } }, brief);
 }
 
 /** Throws when the data is no island. One made elsewhere has no score: it is held to what it plays now. */
 export function readIsland(data: unknown): Creation {
   const scene = parseIslandScene(data);
   const studio = studioSchema.safeParse((data as { studio?: unknown }).studio);
-  if (studio.success && scene.paths.every(({ id }) => studio.data.scores[id])) return { scene, ...studio.data };
+  if (studio.success && scene.paths.every(({ id }) => studio.data.scores[id])) {
+    const { version, recipe, scores } = studio.data;
+    return { scene, scores, recipe: version === undefined && recipe.sound === "piano" ? { ...recipe, sound: "original" } : recipe };
+  }
   return { scene, scores: transcribe(scene), recipe: { songs: [], length: null, sound: "original", seed: scene.terrain.seed } };
 }
 

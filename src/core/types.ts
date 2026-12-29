@@ -141,7 +141,9 @@ export type Mapping = {
 };
 
 export type SoundObjectVisual = {
-  model: "flower" | "tree" | "rock" | "statue" | "arch" | "bird" | "crab" | "crystal" | "temple" | "waterfall";
+  model:
+    | "flower" | "tree" | "rock" | "statue" | "arch" | "bird" | "crab" | "crystal" | "temple" | "waterfall"
+    | "bellflower" | "fern" | "amphora" | "harp" | "shell" | "mushroom" | "drum";
   color: string;
   activeGlow?: boolean;
 };
@@ -156,6 +158,8 @@ export type SoundObject = {
   mappings: Mapping[];
   visual: SoundObjectVisual;
   pitchClass?: number;
+  /** The firefly that makes it sing, by what it plays, where each has its own objects; the others pass it in silence. */
+  singsFor?: InstrumentId;
 };
 
 export type PathPoint = {
@@ -165,6 +169,9 @@ export type PathPoint = {
   v?: Vec3;
   speed?: number;
 };
+
+/** One more firefly of a song, and the instrument it plays. */
+export type Companion = { instrument: InstrumentId; points: PathPoint[] };
 
 export type Path3D = {
   id: string;
@@ -182,6 +189,10 @@ export type Path3D = {
   points: PathPoint[];
   /** "hermite" passes each point at its stated velocity, so uneven gaps never jerk. */
   interpolation: "catmull-rom" | "hermite";
+  /** What the firefly of these points plays, where each has its own objects. Absent: it makes everything sing. */
+  instrument?: InstrumentId;
+  /** Those that fly with it, one for each other instrument of the song. */
+  companions?: Companion[];
 };
 
 /** A colour reached at a given altitude: 0 is the shoreline, 1 the summit. */

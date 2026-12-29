@@ -7,6 +7,8 @@ import { phraseNotes } from "../music/phrase";
 const TIME_TOLERANCE = 0.12;
 const PITCH_TOLERANCE_SEMITONES = 0;
 const PITCH_MISMATCH_PENALTY = 100;
+/** Outweighs any difference in time: a note goes to its own instrument first. */
+const OTHER_INSTRUMENT_PENALTY = 1;
 const INF_COST = 1e9;
 
 export type ExpectedNote = {
@@ -113,13 +115,14 @@ export type CompareOptions = {
 };
 
 function pairCost(exp: ExpectedNote, prod: ProducedNote, { anyInstrument }: CompareOptions): number {
-  if (!anyInstrument && prod.instrument !== exp.instrument) return INF_COST;
+  const ownInstrument = prod.instrument === exp.instrument;
+  if (!anyInstrument && !ownInstrument) return INF_COST;
   if (!producedKindMatches(exp.kind, prod.kind)) return INF_COST;
   const timeDelta = Math.abs(prod.time - exp.time);
   if (timeDelta > TIME_TOLERANCE) return INF_COST;
   const midiDelta = Math.abs(prod.midi - exp.midi);
   const pitchOk = exp.kind === "percussion" || midiDelta <= PITCH_TOLERANCE_SEMITONES;
-  return timeDelta + (pitchOk ? 0 : PITCH_MISMATCH_PENALTY + midiDelta);
+  return timeDelta + (ownInstrument ? 0 : OTHER_INSTRUMENT_PENALTY) + (pitchOk ? 0 : PITCH_MISMATCH_PENALTY + midiDelta);
 }
 
 /**
@@ -214,7 +217,9 @@ const HUNGARIAN_WINDOW_OVERLAP_SECONDS = TIME_TOLERANCE; // ensures any candidat
  * Run Hungarian per overlapping time window so we don't pay O(n^3) on
  * scores with thousands of notes. Windows overlap by TIME_TOLERANCE so any
  * cross-window matching candidate is still considered exactly once (the
- * window that contains the expected note's centre wins).
+ * window that contains the expected note's centre wins). The expected notes
+ * just after a window take part without being settled, so that none before
+ * them takes what is theirs.
  */
 function windowedAssignment(expected: ExpectedNote[], produced: ProducedNote[], options: CompareOptions): number[] {
   const N = expected.length;
@@ -240,13 +245,13 @@ function windowedAssignment(expected: ExpectedNote[], produced: ProducedNote[], 
     while (expStart < N && expected[expStart].time < winStart - HUNGARIAN_WINDOW_OVERLAP_SECONDS) expStart += 1;
     while (prodStart < M && produced[prodStart].time < winStartPadded) prodStart += 1;
 
-    // Collect window candidates (with overlap padding for produced)
+    // Collect window candidates, with overlap padding: once for expected, twice for what they may match.
     const localExp: number[] = [];
-    for (let i = expStart; i < N && expected[i].time < winEnd; i += 1) {
+    for (let i = expStart; i < N && expected[i].time < winEndPadded; i += 1) {
       if (!expectedConsumed[i]) localExp.push(i);
     }
     const localProd: number[] = [];
-    for (let j = prodStart; j < M && produced[j].time < winEndPadded; j += 1) {
+    for (let j = prodStart; j < M && produced[j].time < winEndPadded + HUNGARIAN_WINDOW_OVERLAP_SECONDS; j += 1) {
       if (!producedConsumed[j]) localProd.push(j);
     }
     if (localExp.length === 0 || localProd.length === 0) continue;

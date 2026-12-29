@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parseIslandScene } from "../../src/data/schema";
 import { computeEncounters } from "../../src/core/encounter";
 import { samplePathAtTime, samplePathState } from "../../src/core/path";
+import { terrainGroundY } from "../../src/core/terrain";
 import type { Path3D, Terrain } from "../../src/core/types";
 import { demoScores } from "../../src/generation/demoScores";
 import { fly, FLIGHT_LIMITS, type Course, type Leg } from "../../src/generation/flight";
@@ -61,6 +62,18 @@ describe("generation pipeline", () => {
     expect(velocityToGain(0.1)).toBeGreaterThan(0.3);
     expect(velocityToGain(0.5)).toBeGreaterThan(0.65);
     expect(velocityToGain(1)).toBe(1);
+  });
+});
+
+describe("the land as the search sees it", () => {
+  it("misses nothing of what someone sculpted", () => {
+    const size = 64;
+    const heights = Array.from({ length: size * size }, (_, i) => ((i * 7) % 5) * 4 - 6); // rough, and under the sea here and there
+    const terrain: Terrain = { type: "simple_island", radius: 40, heightScale: 10, seed: 7, relief: { size, heights } };
+    const ground = new Ground(terrain);
+    let furthest = 0;
+    for (let x = -36; x <= 36; x += 0.37) for (let z = -36; z <= 36; z += 0.37) furthest = Math.max(furthest, Math.abs(ground.at(x, z) - terrainGroundY(x, z, terrain)));
+    expect(furthest).toBeLessThan(0.6);
   });
 });
 

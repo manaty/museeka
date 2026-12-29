@@ -56,8 +56,26 @@ function leadNote(audio: AudioGenerator): string | null {
   }
 }
 
-/** The colour an object sings in: derived from what it plays, not from its model. */
+/** The light that comes from something of this colour: stronger in hue, no pale one brighter than the others and no dark one lost in the night. */
+export function lightOf(color: THREE.ColorRepresentation): THREE.Color {
+  const { r, g, b } = new THREE.Color(color);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const lightness = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const green = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const blue = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  const chroma = Math.min(0.175, Math.hypot(green, blue) * 1.3);
+  const light = new THREE.Color().setRGB(...oklchToLinear(Math.max(0.62, 0.38 + lightness * 0.5), chroma, (Math.atan2(blue, green) * 180) / Math.PI), THREE.LinearSRGBColorSpace);
+  return light.multiplyScalar(Math.min(1, 1.3 / (light.r + light.g + light.b)));
+}
+
+/**
+ * The colour an object sings in: that of its note, not of its model. Where each
+ * firefly has its own objects, that of their instrument, to tell who plays.
+ */
 export function glowColorFor(object: SoundObject): THREE.Color {
+  if (object.singsFor) return lightOf(object.visual.color);
   const note = leadNote(object.audio);
   const pitchClass = note ? pitchClassOf(note) : null;
   return pitchClass === null ? new THREE.Color(object.visual.color) : pitchClassColor(pitchClass);

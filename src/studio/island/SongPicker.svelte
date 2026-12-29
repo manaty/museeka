@@ -2,7 +2,7 @@
   import { instrumentIds, instrumentName } from "../../ui/names";
   import { formatTime, trackInfo } from "../../ui/tracks";
   import type { StoredMidi } from "../storage";
-  import type { Recipe } from "./grow";
+  import { firefliesFor, type Recipe } from "./grow";
   import { words } from "./words";
 
   export let library: StoredMidi[];
@@ -17,6 +17,8 @@
   const LENGTHS = [30, 60, 90, 120];
   const spoken = (seconds: number) => (seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min${seconds % 60 ? ` ${seconds % 60} s` : ""}`);
 
+  $: fireflies = firefliesFor(library.filter(({ id }) => recipe.songs.includes(id)).map(({ score }) => score), recipe);
+
   function toggle(id: string) {
     const { songs } = recipe;
     recipe = { ...recipe, songs: songs.includes(id) ? songs.filter((song) => song !== id) : [...songs, id] };
@@ -30,7 +32,7 @@
 </script>
 
 <h1>{words.ask}</h1>
-<p class="aside">{words.askHint}</p>
+<p class="aside" aria-live="polite" data-testid="ask-hint">{words.askHint(fireflies)}</p>
 
 <ul class="songs" data-testid="song-choices">
   {#each library as { id, track, score, composed } (id)}

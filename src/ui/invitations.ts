@@ -17,8 +17,8 @@ export const INVITATIONS: Array<Record<Locale, Words> & { id: string; page: Rout
   {
     id: "island",
     page: "music",
-    fr: { title: "Et si tu créais ton île ?", text: "Choisis un morceau ou apporte le tien. Le Studio en fait une île que tu peux survoler.", action: "Créer mon île" },
-    en: { title: "What would your island look like?", text: "Pick a song or bring your own. The Studio grows it into an island you can fly over.", action: "Create my island" }
+    fr: { title: "Et si tu créais ton île ?", text: "Choisis un morceau ou apporte le tien. Le Studio en fait une île, avec une luciole pour chaque instrument.", action: "Créer mon île" },
+    en: { title: "What would your island look like?", text: "Pick a song or bring your own. The Studio grows it into an island, with a firefly for every instrument.", action: "Create my island" }
   },
   {
     id: "world",
@@ -59,8 +59,8 @@ export const INVITATIONS: Array<Record<Locale, Words> & { id: string; page: Rout
   {
     id: "objects",
     page: "objects",
-    fr: { title: "Habille tes notes", text: "Écoute dix instruments, et donne à chacun sa forme et sa couleur : oiseau, fleur, cristal, temple…", action: "Choisir les formes" },
-    en: { title: "Dress up your notes", text: "Listen to ten instruments, and give each one a shape and a color: bird, flower, crystal, temple…", action: "Choose the shapes" }
+    fr: { title: "Habille tes notes", text: "Écoute dix instruments, et donne à chacun son objet et sa couleur : oiseau, harpe, coquillage, tambour…", action: "Choisir les objets" },
+    en: { title: "Dress up your notes", text: "Listen to ten instruments, and give each one an object and a color: bird, harp, shell, drum…", action: "Choose the objects" }
   },
   {
     id: "melody",

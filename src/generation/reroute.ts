@@ -1,15 +1,15 @@
 import { ENCOUNTER_STEP } from "../core/encounter";
-import { samplePathAtTime } from "../core/path";
+import { canSing, flightsOf, samplePathAtTime } from "../core/path";
 import type { IslandScene, Path3D, PathPoint, SoundObject, Terrain, Vec3 } from "../core/types";
 import { distance } from "../core/vec3";
 import { fly, FLIGHT_LIMITS, type Airspace, type Course, type Drift, type Leg } from "./flight";
-import { Ground, landmarksOf, type Spot } from "./landscape";
+import { BODY, Ground, landmarksOf, type Spot } from "./landscape";
 import { touchRadii } from "./stones";
 
 const SAME_SPOT = 0.05;
 const TURNS = [0, 20, -20, 45, -45, 75, -75, 110, -110, 150, -150, 180];
 const PACES = [1, 0.75, 1.3];
-const WILD_HOP = 6;
+const WILDLY = { force: true, wildHop: 6 };
 
 const grounds = new WeakMap<Terrain, Ground>();
 
@@ -34,37 +34,44 @@ function spotOf({ field, trigger, transform }: SoundObject): Spot {
 export function rerouteFlights(scene: IslandScene, id: string, to: Vec3): Path3D[] {
   const moved = scene.soundObjects.find((stone) => stone.id === id);
   if (!moved) return scene.paths;
+  return scene.paths.map((path) => {
+    const [points, ...others] = flightsOf(path).map((flight) => rerouteFlight(scene, flight, moved, to));
+    return { ...path, points, ...(path.companions && { companions: path.companions.map((companion, index) => ({ ...companion, points: others[index] })) }) };
+  });
+}
+
+function rerouteFlight(scene: IslandScene, path: Path3D, moved: SoundObject, to: Vec3): PathPoint[] {
+  // Flights drawn another way have no velocities to join on to.
+  if (path.interpolation !== "hermite") return path.points;
   const from = moved.transform.position;
-  const target = { ...spotOf(moved), x: to[0], y: to[1], z: to[2] };
-  const spots = scene.soundObjects.map((stone) => (stone === moved ? target : spotOf(stone)));
+  // A firefly passes the stones of another in silence, but still goes around the one that moves.
+  const target = { ...spotOf(moved), ...(!canSing(path, moved) && BODY), x: to[0], y: to[1], z: to[2] };
+  const spots = [target, ...scene.soundObjects.filter((stone) => stone !== moved && canSing(path, stone)).map(spotOf)];
   const airspace: Airspace = {
     ground: groundOf(scene.terrain),
     landmarks: landmarksOf(scene.visualObjects),
     reach: Math.max(...spots.map(({ across }) => across)),
     stonesWithin: ({ x0, x1, z0, z1 }) => spots.filter(({ x, z }) => x >= x0 && x <= x1 && z >= z0 && z <= z1)
   };
-  const standingAt = (p: Vec3) => spots.find(({ x, y, z }) => distance([x, y, z], p) < SAME_SPOT) ?? spotAt(p);
+  // In a group, points away from any stone are where a firefly rests.
+  const standingAt = ({ p, v }: PathPoint) => spots.find(({ x, y, z }) => distance([x, y, z], p) < SAME_SPOT) ?? { ...spotAt(p), ...(path.instrument && { climb: v?.[1] }) };
 
-  return scene.paths.map((path) => {
-    // Flights drawn another way have no velocities to join on to.
-    if (path.interpolation !== "hermite") return path;
-    const touched = path.points.flatMap(({ p }, index) => (distance(p, from) < SAME_SPOT ? index : []));
-    const points = path.points.map((point, index) => (touched.includes(index) ? { ...point, p: to } : point));
-    for (const index of touched) redrawAround(points, index, target, standingAt, airspace);
+  const touched = path.points.flatMap(({ p }, index) => (distance(p, from) < SAME_SPOT ? index : []));
+  const points = path.points.map((point, index) => (touched.includes(index) ? { ...point, p: to } : point));
+  for (const index of touched) redrawAround(points, index, target, standingAt, airspace);
 
-    // Points alternate between stones and the middles of legs, after a run-up if there is one.
-    for (let index = 1 - (points.length % 2); index + 2 < points.length; index += 2) {
-      const [start, middle, end] = points.slice(index, index + 3);
-      if (touched.includes(index) || touched.includes(index + 2)) continue;
-      const roam = (FLIGHT_LIMITS.maxSpeed * (end.t - start.t)) / 4 + target.across;
-      const farOff = [start, middle, end].every(({ p }) => Math.hypot(p[0] - target.x, p[2] - target.z) > roam);
-      if (farOff || !brushes({ ...path, points }, start.t, end.t, target)) continue;
-      const course = { from: standingAt(start.p), to: standingAt(end.p), start: start.t, duration: end.t - start.t, leaving: drift(start), arriving: drift(end) };
-      const over = fly(course, airspace) ?? fly(course, airspace, true, WILD_HOP);
-      if (over) points[index + 1] = { ...middle, ...over.middle };
-    }
-    return { ...path, points };
-  });
+  // Points alternate between stones and the middles of legs, after a run-up if there is one.
+  for (let index = 1 - (points.length % 2); index + 2 < points.length; index += 2) {
+    const [start, middle, end] = points.slice(index, index + 3);
+    if (touched.includes(index) || touched.includes(index + 2)) continue;
+    const roam = (FLIGHT_LIMITS.maxSpeed * (end.t - start.t)) / 4 + target.across;
+    const farOff = [start, middle, end].every(({ p }) => Math.hypot(p[0] - target.x, p[2] - target.z) > roam);
+    if (farOff || !brushes({ ...path, points }, start.t, end.t, target)) continue;
+    const course = { from: standingAt(start), to: standingAt(end), start: start.t, duration: end.t - start.t, leaving: drift(start), arriving: drift(end) };
+    const over = fly(course, airspace) ?? fly(course, airspace, WILDLY);
+    if (over) points[index + 1] = { ...middle, ...over.middle };
+  }
+  return points;
 }
 
 const drift = ({ v = [0, 0, 0] }: PathPoint): Drift => [v[0], v[2]];
@@ -78,14 +85,14 @@ function brushes(path: Path3D, start: number, end: number, { x, y, z, across, up
   return false;
 }
 
-function redrawAround(points: PathPoint[], index: number, target: Spot, standingAt: (p: Vec3) => Spot, airspace: Airspace) {
+function redrawAround(points: PathPoint[], index: number, target: Spot, standingAt: (point: PathPoint) => Spot, airspace: Airspace) {
   const here = points[index];
   const [before, after] = [points[index - 2], points[index + 2]];
   const legs = (through: Drift, force = false): Leg[] | null => {
     const courses: Course[] = [];
-    if (before) courses.push({ from: standingAt(before.p), to: target, start: before.t, duration: here.t - before.t, leaving: drift(before), arriving: through });
-    if (after) courses.push({ from: target, to: standingAt(after.p), start: here.t, duration: after.t - here.t, leaving: through, arriving: drift(after) });
-    const flown = courses.map((course) => fly(course, airspace) ?? (force ? fly(course, airspace, true, WILD_HOP) : null));
+    if (before) courses.push({ from: standingAt(before), to: target, start: before.t, duration: here.t - before.t, leaving: drift(before), arriving: through });
+    if (after) courses.push({ from: target, to: standingAt(after), start: here.t, duration: after.t - here.t, leaving: through, arriving: drift(after) });
+    const flown = courses.map((course) => fly(course, airspace) ?? (force ? fly(course, airspace, WILDLY) : null));
     return flown.every((leg) => leg !== null) ? flown : null;
   };
 

@@ -9,46 +9,7 @@ import { simulateParcours } from "../../src/generation/scoreSimulator";
 import { MuseekaRuntime } from "../../src/runtime/MuseekaRuntime";
 
 // The real audio engine decides which stones sing; only the sound itself is faked.
-vi.mock("tone", () => {
-  class Node {
-    volume = { value: 0 };
-    loaded = true;
-    connect = () => this;
-    chain = () => this;
-    toDestination = () => this;
-    disconnect() {}
-    dispose() {}
-    triggerAttack() {}
-    triggerRelease() {}
-    triggerAttackRelease() {}
-    releaseAll() {}
-  }
-  class Sampler extends Node {
-    constructor(options?: { onload?: () => void }) {
-      super();
-      queueMicrotask(() => options?.onload?.());
-    }
-  }
-  return {
-    Gain: Node,
-    Analyser: Node,
-    PolySynth: Node,
-    Synth: Node,
-    Limiter: Node,
-    Reverb: Node,
-    Sampler,
-    Recorder: class {
-      static supported = false;
-    },
-    start: async () => {},
-    loaded: async () => {},
-    now: () => 0,
-    gainToDb: (gain: number) => gain,
-    Destination: { volume: { value: 0 } },
-    getContext: () => ({ lookAhead: 0 }),
-    Frequency: (note: string) => ({ transpose: () => ({ toNote: () => note }) })
-  };
-});
+vi.mock("tone", () => import("./fakeTone"));
 
 /** The island that ships, checked against the MIDI files rather than our own reading of them. */
 const scene = parseIslandScene(JSON.parse(readFileSync("public/data/museeka_demo_scene.json", "utf8")));

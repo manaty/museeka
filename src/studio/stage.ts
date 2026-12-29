@@ -22,6 +22,7 @@ export const AT_REST: RuntimeSnapshot = {
   playing: false,
   mode: "path",
   player: { time: 0, pathId: "", position: [0, 8, 0], previousPosition: [0, 8, 0], velocity: [0, 0, 0], speed: 0 },
+  companions: [],
   activeObjects: [],
   recentTriggers: [],
   encounters: [],

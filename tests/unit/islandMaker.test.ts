@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { samplePathAtTime } from "../../src/core/path";
 import { terrainGroundY } from "../../src/core/terrain";
-import type { MusicEvent, Vec3 } from "../../src/core/types";
+import type { InstrumentId, MusicEvent, SoundObject, Vec3 } from "../../src/core/types";
 import { parseIslandScene } from "../../src/data/schema";
 import { parseMidiArrayBuffer } from "../../src/music/midi";
 import { checkIsland } from "../../src/studio/island/check";
-import { changeStone, moveStone, removeStone, standAt, voiced } from "../../src/studio/island/edits";
+import { changeStone, lookAlike, moveStone, removeStone, standAt, voiced } from "../../src/studio/island/edits";
 import { readIsland, writeIsland } from "../../src/studio/island/files";
 import { growIsland, type Creation } from "../../src/studio/island/grow";
 
@@ -117,6 +117,15 @@ describe("editing an island", () => {
     expect(problems).toEqual([]);
   });
 
+  it("dresses alike the notes of one instrument, or everything one firefly plays", () => {
+    const note = grown.scene.soundObjects.find(({ audio }) => audio.generator === "note")!;
+    const chord: SoundObject = { ...note, audio: { generator: "chord", instrument: "flute", notes: ["C4", "E4"], duration: 1, velocity: 1 } };
+    const cello: SoundObject = { ...note, audio: voiced(note.audio, "cello") };
+    expect([note, chord, cello].map((other) => lookAlike(note, other))).toEqual([true, false, false]);
+    const playedBy = (singsFor: InstrumentId, stone: SoundObject): SoundObject => ({ ...stone, singsFor });
+    expect([playedBy("flute", chord), playedBy("cello", note)].map((other) => lookAlike(playedBy("flute", cello), other))).toEqual([true, false]);
+  });
+
   it("hears an extra note when a stone stands in the way", () => {
     const [first] = grown.scene.soundObjects;
     const { p } = grown.scene.paths[0].points[9];
@@ -127,6 +136,12 @@ describe("editing an island", () => {
 });
 
 describe("island files", () => {
+  it("from before each instrument had its firefly leave the sound to the song, unless one was chosen", () => {
+    const { studio, ...scene } = JSON.parse(writeIsland(grown));
+    const soundOf = (sound: string) => readIsland({ ...scene, studio: { scores: studio.scores, recipe: { ...studio.recipe, sound } } }).recipe.sound;
+    expect(["piano", "flute"].map(soundOf)).toEqual(["original", "flute"]);
+  });
+
   it("come back as they were, still playing the song", () => {
     const back = readIsland(JSON.parse(writeIsland(grown)));
     expect(back.recipe).toEqual(grown.recipe);

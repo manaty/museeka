@@ -76,7 +76,10 @@ const audioSchema = z.discriminatedUnion("generator", [
 ]);
 
 export const visualSchema = z.object({
-  model: z.enum(["flower", "tree", "rock", "statue", "arch", "bird", "crab", "crystal", "temple", "waterfall"]),
+  model: z.enum([
+    "flower", "tree", "rock", "statue", "arch", "bird", "crab", "crystal", "temple", "waterfall",
+    "bellflower", "fern", "amphora", "harp", "shell", "mushroom", "drum"
+  ]),
   color: z.string(),
   activeGlow: z.boolean().optional()
 });
@@ -111,8 +114,11 @@ const soundObjectSchema = z.object({
   }),
   audio: audioSchema,
   mappings: z.array(mappingSchema),
-  visual: visualSchema
+  visual: visualSchema,
+  singsFor: instrumentSchema.optional()
 });
+
+const pathPointsSchema = z.array(z.object({ t: z.number().min(0), p: vec3Schema, v: vec3Schema.optional() })).min(2);
 
 const pathSchema = z.object({
   id: z.string(),
@@ -127,8 +133,10 @@ const pathSchema = z.object({
     minGroundClearance: z.number().nonnegative(),
     maxGroundClearance: z.number().positive()
   }),
-  points: z.array(z.object({ t: z.number().min(0), p: vec3Schema, v: vec3Schema.optional() })).min(2),
-  interpolation: z.enum(["catmull-rom", "hermite"])
+  points: pathPointsSchema,
+  interpolation: z.enum(["catmull-rom", "hermite"]),
+  instrument: instrumentSchema.optional(),
+  companions: z.array(z.object({ instrument: instrumentSchema, points: pathPointsSchema })).optional()
 });
 
 export const islandSceneSchema = z.object({

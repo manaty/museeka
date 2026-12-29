@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildExpectedNotes, compareProduced } from "../../src/generation/scoreCompare";
 import { simulateParcours, type ProducedNote } from "../../src/generation/scoreSimulator";
-import type { AudioGenerator, MusicScore, Path3D, SoundObject, Terrain, Trigger, Vec3 } from "../../src/core/types";
+import type { AudioGenerator, MusicEvent, MusicScore, Path3D, SoundObject, Terrain, Trigger, Vec3 } from "../../src/core/types";
 
 const TERRAIN: Terrain = { type: "simple_island", radius: 64, heightScale: 10, seed: 1 };
 const HIGH = 60;
@@ -112,5 +112,41 @@ describe("score comparator", () => {
 
   it("does not accept a note that comes too late", () => {
     expect(compareProduced(score, [heard(0.7, 60), ...exact.slice(1)]).counts).toMatchObject({ missing: 1, extra: 1 });
+  });
+
+  describe("with a drum and a flute at almost the same time, whatever instrument may play", () => {
+    /** A drum on every beat with a flute right behind, all but the first `shift` seconds late, and what is heard of them. */
+    function duet(shift: number) {
+      const beats = Array.from({ length: 40 }, (_, index) => (index === 0 ? 0 : index / 4 + shift));
+      const drum = (time: number, index: number): MusicEvent => ({ id: `drum_${index}`, time, duration: 0.1, kind: "percussion", notes: ["C2"], velocity: 0.8, channel: 9, instrument: "woodblock" });
+      const flute = (time: number, index: number): MusicEvent => ({ id: `flute_${index}`, time: time + 0.008, duration: 0.2, kind: "note", notes: ["G4"], velocity: 0.8, channel: 0, instrument: "flute" });
+      const written: MusicScore = { id: "duet", name: "Duet", tempo: 120, duration: 11, events: beats.flatMap((time, index) => [drum(time, index), flute(time, index)]) };
+      const played = beats.flatMap((time): ProducedNote[] => [
+        { ...heard(time - 0.015, 0), instrument: "woodblock", kind: "percussion" },
+        { ...heard(time - 0.002, 67), instrument: "flute", kind: "phrase" }
+      ]);
+      return { written, played };
+    }
+
+    it("leaves each note to the one that wrote it, at any moment of the song", () => {
+      for (let shift = -0.024; shift <= 0.024; shift += 0.004) {
+        const { written, played } = duet(shift);
+        expect(compareProduced(written, played, { anyInstrument: true }).counts, `${shift}`).toMatchObject({ matched: 80, missing: 0, extra: 0 });
+      }
+    });
+
+    it("says which one fell silent", () => {
+      const { written, played } = duet(0);
+      const { missing, extra } = compareProduced(written, played.filter((_, index) => index !== 24), { anyInstrument: true });
+      expect(missing.map(({ sourceEventId }) => sourceEventId)).toEqual(["drum_12"]);
+      expect(extra).toEqual([]);
+    });
+
+    it("still accepts a note that someone gave to another instrument", () => {
+      const { written, played } = duet(0);
+      const revoiced = played.map((note, index) => (index === 25 ? { ...note, instrument: "violin" as const } : note));
+      expect(compareProduced(written, revoiced, { anyInstrument: true }).counts).toMatchObject({ matched: 80, missing: 0, extra: 0 });
+      expect(compareProduced(written, revoiced).counts).toMatchObject({ matched: 79, missing: 1, extra: 1 });
+    });
   });
 });

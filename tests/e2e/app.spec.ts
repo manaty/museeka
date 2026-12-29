@@ -217,6 +217,35 @@ test("the Studio grows an island that sings every note, keeps it, and opens it i
   await expect(page.getByTestId("transport")).toBeVisible();
 });
 
+test("a song for several instruments has a firefly for each, in the Studio and in the player", async ({ page }) => {
+  await page.goto("/studio/#/music");
+  const songs = page.getByTestId("song-choices").getByRole("listitem");
+  await expect(songs.locator("input:checked")).toHaveCount(1);
+  await songs.locator("input:checked").uncheck();
+  await songs.filter({ hasText: "Canon" }).getByRole("checkbox").check();
+  await expect(page.getByTestId("ask-hint")).toContainText("3");
+  await page.getByTestId("grow").click();
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-state", "good", { timeout: 60_000 });
+  const instruments = await page.getByTestId("voices").getByRole("listitem").allInnerTexts();
+  expect(instruments).toHaveLength(3);
+
+  await page.getByTestId("watch").click();
+  await page.getByTestId("start-button").click({ timeout: 45_000 });
+  const legend = page.getByTestId("voices");
+  await expect(legend.getByRole("listitem")).toHaveText(instruments);
+
+  // It makes way for the settings, and stays off the player as long as that is in use.
+  await page.getByTestId("settings-button").click();
+  await expect(legend).toBeHidden();
+  await page.getByTestId("settings-button").click();
+  await expect(legend).toBeVisible();
+  await expect(page.locator(".demo")).toHaveClass(/idle/, { timeout: 20_000 });
+  await page.waitForTimeout(1000);
+  await expect(page.getByTestId("player")).toHaveCSS("opacity", "1");
+  const [{ y, height }, seek] = await Promise.all([legend, page.getByTestId("seek")].map(async (part) => (await part.boundingBox())!));
+  expect(y + height).toBeLessThanOrEqual(seek.y);
+});
+
 test("a MIDI file added to the Studio becomes an island", async ({ page }) => {
   await page.goto("/studio/#/midi");
   await expect(page.getByTestId("midi-library").getByRole("listitem")).toHaveCount(5);

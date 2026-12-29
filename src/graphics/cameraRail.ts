@@ -1,13 +1,14 @@
 import type { Path3D } from "../core/types";
-import { samplePathAtTime } from "../core/path";
+import { flightsOf, samplePathAtTime } from "../core/path";
 
 /**
- * A pre-computed camera move for one path.
+ * A pre-computed camera move for one song.
  *
  * The firefly darts between notes, so a camera that chases it has to choose
  * between lagging and whipping. The whole path is known in advance, which
  * allows smoothing with a window centred on "now": the camera starts easing
- * into a turn before it happens and never has to catch up.
+ * into a turn before it happens and never has to catch up. When several fly
+ * together it follows the middle of the group and keeps all of them in view.
  */
 export type CameraRail = {
   step: number;
@@ -42,16 +43,13 @@ function gaussian(values: Float64Array, sigmaSeconds: number): Float64Array {
 
 export function buildCameraRail(path: Path3D, groundAt: (x: number, z: number) => number): CameraRail {
   const count = Math.max(2, Math.ceil(path.duration / STEP) + 1);
-  const raw = [0, 1, 2].map(() => new Float64Array(count));
-  for (let index = 0; index < count; index += 1) {
-    const point = samplePathAtTime(path, Math.min(path.duration, index * STEP));
-    for (let axis = 0; axis < 3; axis += 1) raw[axis][index] = point[axis];
-  }
-  const focus = raw.map((axis) => gaussian(axis, FOCUS_SIGMA));
+  const flights = flightsOf(path).map((flight) => Array.from({ length: count }, (_, index) => samplePathAtTime(flight, Math.min(path.duration, index * STEP))));
+  const middle = [0, 1, 2].map((axis) => Float64Array.from({ length: count }, (_, index) => flights.reduce((sum, flight) => sum + flight[index][axis], 0) / flights.length));
+  const focus = middle.map((axis) => gaussian(axis, FOCUS_SIGMA));
 
-  // How far the firefly strays from the focus, so busy passages are framed wider.
+  // How far the fireflies stray from the focus, so busy passages are framed wider.
   const stray = gaussian(
-    raw[0].map((_, i) => Math.hypot(raw[0][i] - focus[0][i], raw[1][i] - focus[1][i], raw[2][i] - focus[2][i])),
+    middle[0].map((_, i) => Math.max(...flights.map((flight) => Math.hypot(flight[i][0] - focus[0][i], flight[i][1] - focus[1][i], flight[i][2] - focus[2][i])))),
     1.6
   );
 

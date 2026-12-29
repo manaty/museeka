@@ -156,6 +156,15 @@
   }
 }
 
+/* Room for the longest names. */
+.maker .options {
+  grid-template-columns: 7fr 9fr;
+}
+
+.maker .options select {
+  padding: 0 8px 0 12px;
+}
+
 .maker .growth {
   overflow: hidden;
   height: 8px;
@@ -213,10 +222,35 @@
   text-align: left;
 }
 
-.maker .verdict em {
-  margin-left: auto;
+.maker .verdict :is(em, small) {
   color: var(--ink-soft);
   font-style: normal;
+}
+
+.maker .verdict em {
+  margin-left: auto;
+}
+
+.maker .flock {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 4px 12px;
+  margin: -10px 0 0;
+  padding: 0;
+  line-height: 1.2;
+  list-style: none;
+}
+
+.maker .flock li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Each object in the light of its firefly. */
+.maker .flock img {
+  flex: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--voice) 42%, transparent), transparent);
 }
 
 .maker .stone {
@@ -242,11 +276,15 @@
 }
 
 .maker .stone h2 span {
-  color: hsl(var(--hue) 90% 76%);
+  color: var(--voice, hsl(var(--hue) 90% 76%));
 }
 
 .maker .stone .round {
   margin: -6px -8px 0 0;
+}
+
+.maker .stone .options {
+  grid-template-columns: 3fr 2fr;
 }
 
 .maker .hover {

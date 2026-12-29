@@ -1,48 +1,39 @@
-import type { AudioGenerator, InstrumentId, Mapping, SoundField, SoundObject, SoundObjectVisual, Trigger } from "../core/types";
+import type { AudioGenerator, InstrumentId, Mapping, MusicEventKind, SoundField, SoundObject, SoundObjectVisual, Trigger } from "../core/types";
 import { triggerRadii } from "../core/trigger";
 import { noteNameToMidi } from "../music/notes";
 import type { Stone } from "./landscape";
 import type { Sound } from "./stops";
 import type { StoneShape } from "./weaver";
 
-const NOTE_MODEL: Record<InstrumentId, SoundObjectVisual["model"]> = {
-  glass_bell: "flower",
-  warm_pad: "statue",
-  flute: "bird",
-  woodblock: "rock",
-  low_pad: "crystal",
-  pluck: "tree",
-  crystal: "crystal",
-  piano: "statue",
-  violin: "bird",
-  cello: "tree"
-};
-
-const NOTE_COLOR: Record<InstrumentId, string> = {
-  glass_bell: "#ffd770",
-  warm_pad: "#a4b0ff",
-  flute: "#9be9ff",
-  woodblock: "#f6c98f",
-  low_pad: "#b89dff",
-  pluck: "#8ff0d2",
-  crystal: "#d2d7ff",
-  piano: "#ecd9b5",
-  violin: "#ff9a5a",
-  cello: "#c97746"
-};
-
 export type Look = { model: SoundObjectVisual["model"]; color: string; scale: number };
-/** Chosen looks for single-note stones, by instrument. Gates and crystals keep theirs: the shape says what they do. */
+/** Chosen looks, by instrument, in place of the usual ones. */
 export type NoteLooks = Partial<Record<InstrumentId, Pick<Look, "model" | "color">>>;
 
-/** How single notes of an instrument look when nobody chose otherwise. */
-export const usualLook = (instrument: InstrumentId) => ({ model: NOTE_MODEL[instrument], color: NOTE_COLOR[instrument] });
+/**
+ * No two alike, in shape or in colour, and none like the trees, flowers and
+ * rocks around: with several instruments, that is how one tells who plays.
+ */
+const USUAL_LOOKS: Record<InstrumentId, Pick<Look, "model" | "color">> = {
+  piano: { model: "statue", color: "#ecd9b5" },
+  glass_bell: { model: "bellflower", color: "#ffd23f" },
+  flute: { model: "bird", color: "#5fe3ff" },
+  violin: { model: "fern", color: "#ff9038" },
+  cello: { model: "amphora", color: "#e0483f" },
+  pluck: { model: "harp", color: "#6fe895" },
+  crystal: { model: "crystal", color: "#e4ebff" },
+  warm_pad: { model: "shell", color: "#6c98ff" },
+  low_pad: { model: "mushroom", color: "#c078ff" },
+  woodblock: { model: "drum", color: "#ff8fc6" }
+};
 
-const GROUP_LOOK: Record<"chord" | "phrase" | "drone" | "percussion", Look> = {
+/** How the notes of an instrument look when nobody chose otherwise. */
+export const usualLook = (instrument: InstrumentId) => USUAL_LOOKS[instrument];
+
+/** Where a single firefly makes everything sing, chords and runs have a shape of their own. */
+const SOLO_LOOKS: Partial<Record<MusicEventKind, Look>> = {
   chord: { model: "arch", color: "#a4b0ff", scale: 1.05 },
   phrase: { model: "crystal", color: "#9be9ff", scale: 1.05 },
-  drone: { model: "temple", color: "#7e6bff", scale: 0.8 },
-  percussion: { model: "rock", color: "#ff9d8d", scale: 1.05 }
+  drone: { model: "temple", color: "#7e6bff", scale: 0.8 }
 };
 
 type Touch = { field: SoundField; trigger: Trigger };
@@ -95,20 +86,36 @@ function tint(hex: string, amount: number): string {
   return `#${channels.map((value) => Math.round(value + (target - value) * share).toString(16).padStart(2, "0")).join("")}`;
 }
 
-function noteLook({ instrument, baseNote }: Extract<AudioGenerator, { generator: "note" }>, register: (midi: number) => number, chosen?: NoteLooks[InstrumentId]): Look {
-  const { model, color } = chosen ?? usualLook(instrument);
-  return { model, color: tint(color, register(noteNameToMidi(baseNote))), scale: 1 };
+/** Names of the notes something plays; none for a drum. */
+export function namesOf(audio: AudioGenerator): string[] {
+  if (audio.generator === "percussion") return [];
+  return audio.generator === "note" ? [audio.baseNote] : audio.generator === "phrase" ? audio.notes.map(({ note }) => note) : audio.notes;
 }
 
-/** `register` runs from -1 for the lowest octave on the island to +1 for the highest. */
+/** What plays several notes is this much larger than what plays one. */
+const SEVERAL_NOTES = 1.2;
+
+function instrumentLook(audio: AudioGenerator, height: number, chosen?: NoteLooks[InstrumentId]): Look {
+  const { model, color } = chosen ?? usualLook(audio.instrument);
+  return { model, color: tint(color, height), scale: namesOf(audio).length > 1 ? SEVERAL_NOTES : 1 };
+}
+
+/**
+ * `register` runs from -1 for the lowest octave to +1 for the highest. Where each
+ * firefly has its own stones, all those of an instrument look alike, whatever they play.
+ */
 export function buildStone(stone: Stone, id: string, register: (midi: number) => number, looks: NoteLooks = {}): SoundObject {
   const { sound } = stone.stop;
   const { audio, kind } = sound;
   const { field, trigger } = touchOf(sound);
-  const look: Look = audio.generator === "note" ? noteLook(audio, register, looks[audio.instrument]) : GROUP_LOOK[kind === "note" ? "chord" : kind];
+  const gate = stone.singsFor ? undefined : SOLO_LOOKS[kind];
+  const heights = namesOf(audio).map((name) => register(noteNameToMidi(name)));
+  const height = heights.reduce((sum, value) => sum + value, 0) / Math.max(1, heights.length);
+  // Among several, the colour tells the instrument first.
+  const look = gate ?? instrumentLook(audio, stone.singsFor ? height / 2 : height, looks[audio.instrument]);
   const degrees = (stone.heading * 180) / Math.PI;
   // Figures watch the firefly arrive; gates open onto its flight.
-  const facing = audio.generator === "note" ? degrees + 180 : degrees;
+  const facing = gate ? degrees : degrees + 180;
   return {
     id,
     kind: `${kind}_stone`,
@@ -121,7 +128,8 @@ export function buildStone(stone: Stone, id: string, register: (midi: number) =>
     trigger,
     audio,
     mappings: [LOUDNESS, { input: "encounter.approachSpeed", output: "brightness", curve: { type: "exponential", k: 1.4 }, range: [audio.generator === "note" ? 0.3 : 0.25, 1] }],
-    visual: { model: look.model, color: look.color, activeGlow: true }
+    visual: { model: look.model, color: look.color, activeGlow: true },
+    ...(stone.singsFor && { singsFor: stone.singsFor })
   };
 }
 
@@ -129,8 +137,7 @@ export function buildStone(stone: Stone, id: string, register: (midi: number) =>
 export function stoneIds(): (sound: Sound) => string {
   const used = new Map<string, number>();
   return ({ kind, audio }) => {
-    const names =
-      audio.generator === "note" ? [audio.baseNote] : audio.generator === "percussion" ? [audio.instrument] : audio.generator === "phrase" ? audio.notes.map(({ note }) => note) : audio.notes;
+    const names = audio.generator === "percussion" ? [audio.instrument] : namesOf(audio);
     const label = `${kind}_${names.slice(0, 8).join("-")}${audio.instrument === "piano" || kind === "percussion" ? "" : `_${audio.instrument}`}`;
     const count = (used.get(label) ?? 0) + 1;
     used.set(label, count);

@@ -20,6 +20,7 @@
   import { ClickToGoDriver } from "../runtime/inputs/ClickToGoDriver";
   import { TouchJoystickDriver } from "../runtime/inputs/TouchJoystickDriver";
   import { downloadJson, loadStudioScene, saveStudioScene } from "../studio/storage";
+  import { shapeIds } from "./names";
 
   type VisualMidiNote = {
     id: string;
@@ -1099,7 +1100,7 @@
         <label>
           Modèle
           <select value={selectedObject.visual.model} on:change={(event) => updateVisualModel((event.currentTarget as HTMLSelectElement).value as SoundObjectVisual["model"])}>
-            {#each ["flower", "tree", "rock", "statue", "arch", "bird", "crab", "crystal", "temple", "waterfall"] as model}
+            {#each shapeIds as model}
               <option value={model}>{model}</option>
             {/each}
           </select>
