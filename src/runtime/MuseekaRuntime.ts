@@ -13,6 +13,11 @@ const MAX_CATCH_UP = 0.25;
 /** Flying by hand, the lowest one can go is just above the heart of a stone. */
 const FREE_FLY_CLEARANCE = 2.2;
 
+/** Seconds a firefly may take to cross a field. */
+const CROSSING = 0.5;
+/** Seconds from the first note an object plays to its last. */
+const lengthOf = ({ audio }: SoundObject) => Math.max(0, ...(audio.generator === "phrase" ? audio.notes : audio.generator === "percussion" ? audio.pattern : []).map(({ dt }) => dt));
+
 export type FreeFlyStart = { position: Vec3; yaw: number; pitch: number };
 
 export type RuntimeMode = "path" | "freefly";
@@ -71,6 +76,8 @@ export class MuseekaRuntime {
   private visitor!: Firefly;
   /** Next point of the listening grid the firefly has yet to reach. */
   private nextTick = 0;
+  /** How far back something may have begun that is still being played, in listening steps. */
+  private memory = 0;
 
   constructor(scene: IslandScene, options: RuntimeOptions = {}) {
     this.scene = scene;
@@ -84,6 +91,8 @@ export class MuseekaRuntime {
     const { soundObjects } = this.scene;
     this.flock = flightsOf(this.currentPath()).map((path) => ({ path, objects: soundObjects.filter((object) => canSing(path, object)), withinReach: new Set() }));
     this.visitor = { objects: soundObjects, withinReach: new Set() };
+    const longest = this.flock.flatMap(({ objects }) => objects).reduce((most, object) => Math.max(most, lengthOf(object)), 0);
+    this.memory = Math.ceil((longest + CROSSING) / ENCOUNTER_STEP);
   }
 
   getMode(): RuntimeMode {
@@ -103,9 +112,8 @@ export class MuseekaRuntime {
       if (start) this.freeFly.initialize(start.position, start.yaw, start.pitch);
       else this.freeFly.initialize(position);
     }
-    this.audio.reset();
-    this.previousActive.clear();
     this.recentTriggers = [];
+    this.settle();
   }
 
   setFreeFlyInput(input: FreeFlyInput) {
@@ -144,11 +152,16 @@ export class MuseekaRuntime {
     this.settle();
   }
 
-  /** After a jump: forget what was ringing, listen from the new moment on. */
+  /**
+   * After a jump or a change: forget what was ringing, listen from the new moment
+   * on. An object that began to sing just before goes on, so listen back to it.
+   */
   private settle() {
-    this.audio.reset();
+    const byHand = this.mode === "freefly";
+    this.audio.reset(byHand ? this.accumulatedTime : this.playback.getTime());
     this.previousActive.clear();
     this.nextTick = Math.ceil(this.playback.getTime() / ENCOUNTER_STEP - 1e-6);
+    for (let tick = Math.max(0, this.nextTick - this.memory); tick < this.nextTick && !byHand; tick += 1) this.meet(this.flock, this.placesAt(tick), tick * ENCOUNTER_STEP);
   }
 
   setMasterVolume(volume: number) {
@@ -195,14 +208,15 @@ export class MuseekaRuntime {
     this.playback.update(dt);
     const after = this.playback.getTime();
     if (after > before) {
-      const secondsPerPathSecond = dt / (after - before);
-      for (; this.nextTick * ENCOUNTER_STEP <= after + 1e-6; this.nextTick += 1) {
-        const time = this.nextTick * ENCOUNTER_STEP;
-        const places = this.flock.map(({ path }) => aboveGround(samplePathState(path, time, time - ENCOUNTER_STEP), this.scene.terrain));
-        this.listen(this.flock, places, time, (after - time) * secondsPerPathSecond);
-      }
+      for (; this.nextTick * ENCOUNTER_STEP <= after + 1e-6; this.nextTick += 1) this.listen(this.flock, this.placesAt(this.nextTick), this.nextTick * ENCOUNTER_STEP);
+      this.audio.play(after, { rate: this.playback.getRate(), over: !this.playback.isPlaying() });
     }
     return this.flock.map(({ path }) => this.playback.getState(path));
+  }
+
+  /** Where each firefly of the song is at a point of the listening grid. */
+  private placesAt(tick: number): PlayerState[] {
+    return this.flock.map(({ path }) => aboveGround(samplePathState(path, tick * ENCOUNTER_STEP, (tick - 1) * ENCOUNTER_STEP), this.scene.terrain));
   }
 
   /** Free flight has no score to match: just never skip over a field, and glide over the hills. */
@@ -218,19 +232,24 @@ export class MuseekaRuntime {
       // Look deltas are per frame, not per second: apply them only once.
       if (input) input = { ...input, lookDx: 0, lookDy: 0 };
     }
+    this.audio.play(this.accumulatedTime);
     return player;
   }
 
-  private listen(fireflies: Firefly[], places: PlayerState[], time: number, lateBy = 0) {
+  /** What each firefly meets at this moment, for the sound engine to know what sings. */
+  private meet(fireflies: Firefly[], places: PlayerState[], time: number): Encounter[] {
     // Every object is always live, whichever song plays: music emerges from
     // spatial encounters, each firefly's with its own objects.
-    this.encounters = fireflies.flatMap((firefly, index) => {
+    return fireflies.flatMap((firefly, index) => {
       const candidates = this.objectsWithinReach(firefly, places[index].position);
       const encounters = computeEncounters(places[index], candidates);
-      this.audio.update(candidates, encounters, time, lateBy, index);
+      this.audio.listen(candidates, encounters, time, index);
       return encounters;
     });
+  }
 
+  private listen(fireflies: Firefly[], places: PlayerState[], time: number) {
+    this.encounters = this.meet(fireflies, places, time);
     const currentActive = new Set(this.encounters.filter((encounter) => encounter.field.intensity >= 0.2).map((encounter) => encounter.objectId));
     const newTriggers = [...currentActive].filter((id) => !this.previousActive.has(id));
     if (newTriggers.length > 0) {

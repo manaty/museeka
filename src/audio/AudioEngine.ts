@@ -73,6 +73,9 @@ type ContinuousVoice = {
 
 type MappedParams = Partial<Record<MappingOutput, number>>;
 
+/** Notes struck together, `dt` seconds after their object began to sing. */
+type Strike = { dt: number; instrument: InstrumentId; notes: string[]; duration: number; velocity: number; volume: number };
+
 export type AudioDebugAnalysis = {
   rms: number;
   peak: number;
@@ -121,6 +124,13 @@ export type AudioEngineOptions = {
  * lets notes found mid-frame keep their exact spacing.
  */
 const LOOK_AHEAD = 0.025;
+/**
+ * Seconds of music handed to Tone in advance, so that a slow frame does not
+ * disturb it. The rest of a phrase waits here, where a pause or a jump stops it.
+ */
+const AHEAD = 0.2;
+/** The clock of the sound trembles by some milliseconds against that of the pictures; further apart than this, one of them has jumped. */
+const TREMBLE = 0.05;
 
 const ALL_INSTRUMENTS: InstrumentId[] = ["glass_bell", "warm_pad", "flute", "woodblock", "low_pad", "pluck", "crystal", "piano", "violin", "cello"];
 
@@ -134,6 +144,27 @@ function transposeNote(note: string, semitones = 0): string {
   }
 
   return Tone.Frequency(note).transpose(Math.round(semitones)).toNote();
+}
+
+/** Everything an object plays when it sings. */
+function strikesOf(generator: AudioGenerator, params: MappedParams): Strike[] {
+  const { instrument } = generator;
+  const volume = Math.max(0, Math.min(1, params.volume ?? 0.85));
+  const scale = volume * Math.max(0.1, params.brightness ?? 0.85);
+  const strike = (dt: number, notes: string[], duration: number, velocity: number, by = instrument): Strike => ({ dt, instrument: by, notes, duration, velocity: velocityToGain(velocity) * scale, volume });
+  const pitched = (note: string) => transposeNote(note, params.pitchSemitones ?? 0);
+  switch (generator.generator) {
+    case "note":
+      return [strike(0, [pitched(generator.baseNote)], generator.duration, generator.velocity)];
+    case "chord":
+      return [strike(0, generator.notes.map(pitched), generator.duration, generator.velocity)];
+    case "drone":
+      return [strike(0, generator.notes.map(pitched), 2, generator.velocity ?? 0.5)];
+    case "phrase":
+      return generator.notes.map(({ dt, note, duration, velocity, instrument: by }) => strike(dt, [pitched(note)], duration, velocity ?? 0.7, by));
+    case "percussion":
+      return generator.pattern.map(({ dt, velocity }) => strike(dt, ["C5"], 0.08, velocity));
+  }
 }
 
 function createSampleMap(instrument: InstrumentId): Record<string, string> | null {
@@ -282,7 +313,14 @@ export class AudioEngine {
   private readonly reverb = new Tone.Reverb({ decay: 3.8, preDelay: 0.03, wet: 1 });
   private readonly reverbSend = new Tone.Gain(0.3);
   private pendingNotes: NoteEvent[] = [];
-  private lateBy = 0;
+  /** What the objects that sang still have to play, by moment of the path. */
+  private later: Array<{ time: number; strike: Strike }> = [];
+  /** The moment the path was taken up at: what is listened to before that stays silent. */
+  private from = 0;
+  /** The last moment played, and the one up to which everything has been handed to Tone. */
+  private sent = { at: 0, until: 0 };
+  /** When the path would have begun, on the clock of the sound. */
+  private origin = 0;
 
   constructor(options: AudioEngineOptions = {}) {
     this.sampleInstrumentIds = options.instruments?.length ? options.instruments : ALL_INSTRUMENTS;
@@ -358,7 +396,8 @@ export class AudioEngine {
     Tone.Destination.volume.value = Tone.gainToDb(Math.max(0.0001, this.masterVolume));
   }
 
-  reset() {
+  /** Forgets what was ringing and what was still to come, and takes the path up at the moment `from`. */
+  reset(from = 0) {
     for (const voice of this.continuousVoices.values()) {
       voice.synth.releaseAll();
       voice.active = false;
@@ -366,6 +405,9 @@ export class AudioEngine {
     }
     this.triggerStates.clear();
     this.pendingNotes = [];
+    this.later = [];
+    this.from = from - 1e-6; // moments are only that exact
+    if (from < this.sent.at || from > this.sent.until) this.sent = { at: from, until: from };
   }
 
   dispose() {
@@ -393,14 +435,13 @@ export class AudioEngine {
   }
 
   /**
-   * `lateBy`: seconds since this moment happened, when a frame covers several.
-   * `firefly` tells apart those that fly together: each touches objects on its own.
+   * Finds out what sings at a moment of the path; `play` makes it heard. `firefly`
+   * tells apart those that fly together: each touches objects on its own.
    */
-  update(objects: SoundObject[], encounters: Encounter[], elapsed: number, lateBy = 0, firefly = 0) {
+  listen(objects: SoundObject[], encounters: Encounter[], time: number, firefly = 0) {
     if (!this.started) {
       return;
     }
-    this.lateBy = Math.min(LOOK_AHEAD, Math.max(0, lateBy));
 
     const encounterById = new Map(encounters.map((encounter) => [encounter.objectId, encounter]));
 
@@ -410,20 +451,33 @@ export class AudioEngine {
 
       const touch = `${firefly} ${object.id}`;
       if (object.trigger.mode === "continuous") {
-        this.updateContinuous(touch, object, encounter);
+        if (time >= this.from) this.updateContinuous(touch, object, encounter);
       } else {
-        this.updateTriggered(touch, object, encounter, elapsed);
+        this.updateTriggered(touch, object, encounter, time);
       }
     }
+  }
 
+  /**
+   * Plays what was found up to `time`, the moment of the path it is now, and the
+   * little that follows; everything left when `over`. `rate`: seconds of the path in a second.
+   */
+  play(time: number, { rate = 1, over = false } = {}) {
+    if (!this.started) return;
+    const now = Tone.now();
+    const origin = now - time / rate;
+    this.origin = Math.abs(origin - this.origin) < TREMBLE ? this.origin + (origin - this.origin) * 0.1 : origin;
+    const until = over ? Infinity : time + AHEAD * rate;
+    for (const { time: moment, strike } of this.later) if (moment <= until) this.strike(strike, Math.max(now - LOOK_AHEAD, this.origin + moment / rate));
+    this.later = this.later.filter(({ time: moment }) => moment > until);
+    this.sent = { at: time, until };
     this.accumulateRecordingAnalysis();
   }
 
   /** Sounds an object, or just a voice, without anyone flying past it. */
   triggerPreview({ id, audio }: Pick<SoundObject, "id" | "audio">, lateBy = 0) {
-    const params: MappedParams = { volume: 0.9 };
-    this.lateBy = Math.min(LOOK_AHEAD, lateBy);
-    this.playGenerator(audio, params);
+    const now = Tone.now() - Math.min(LOOK_AHEAD, lateBy);
+    for (const strike of strikesOf(audio, { volume: 0.9 })) this.strike(strike, now + strike.dt);
     this.pendingNotes.push({ objectId: id, notes: this.notesForGenerator(audio) });
   }
 
@@ -479,18 +533,25 @@ export class AudioEngine {
     }
   }
 
-  private updateTriggered(touch: string, object: SoundObject, encounter: Encounter, elapsed: number) {
+  private updateTriggered(touch: string, object: SoundObject, encounter: Encounter, time: number) {
     let state = this.triggerStates.get(touch);
     if (!state) {
       state = restingTrigger();
       this.triggerStates.set(touch, state);
     }
     const guard = this.permissivePeakGuard ? FREE_GUARD : PATH_GUARD;
-    if (stepTrigger(state, object.trigger, encounter.field.intensity, elapsed, guard)) this.sing(object, encounter);
+    if (stepTrigger(state, object.trigger, encounter.field.intensity, time, guard)) this.sing(object, encounter, time);
   }
 
-  private sing(object: SoundObject, encounter: Encounter) {
-    this.playGenerator(object.audio, this.mappedParams(object, encounter));
+  private sing(object: SoundObject, encounter: Encounter, time: number) {
+    const strikes = strikesOf(object.audio, this.mappedParams(object, encounter)).map((strike) => ({ time: time + strike.dt, strike }));
+    if (time < this.from) {
+      // It sang before the path was taken up: only the rest of it is still to come.
+      const resumed = Math.max(this.from, this.sent.until);
+      this.later.push(...strikes.filter((strike) => strike.time >= resumed));
+      return;
+    }
+    this.later.push(...strikes);
     this.pendingNotes.push({ objectId: object.id, notes: this.notesForGenerator(object.audio) });
   }
 
@@ -543,48 +604,13 @@ export class AudioEngine {
     }
   }
 
-  private playGenerator(generator: AudioGenerator, params: MappedParams) {
-    const synth = this.getPooledInstrument(generator.instrument);
+  private strike({ instrument, notes, duration, velocity, volume }: Strike, time: number) {
+    const voice = this.getPooledInstrument(instrument);
     // An instrument outside the preloaded set is still fetching: Tone throws
     // if asked to play it, which would take the whole frame loop down.
-    if (synth instanceof Tone.Sampler && !synth.loaded) return;
-    const volume = Math.max(0, Math.min(1, params.volume ?? 0.85));
-    const velocityScale = volume * Math.max(0.1, params.brightness ?? 0.85);
-    synth.volume.value = Tone.gainToDb(Math.max(0.0001, volume));
-
-    const pitch = params.pitchSemitones ?? 0;
-    const now = Tone.now() - this.lateBy;
-
-    if (generator.generator === "note") {
-      synth.triggerAttackRelease(transposeNote(generator.baseNote, pitch), toneDuration(generator.duration), now, velocityToGain(generator.velocity) * velocityScale);
-      return;
-    }
-
-    if (generator.generator === "chord") {
-      synth.triggerAttackRelease(generator.notes.map((note) => transposeNote(note, pitch)), toneDuration(generator.duration), now, velocityToGain(generator.velocity) * velocityScale);
-      return;
-    }
-
-    if (generator.generator === "phrase") {
-      for (const { dt, note, duration, velocity, instrument } of generator.notes) {
-        const voice = instrument ? this.getPooledInstrument(instrument) : synth;
-        if (voice instanceof Tone.Sampler && !voice.loaded) continue;
-        if (voice !== synth) voice.volume.value = synth.volume.value;
-        voice.triggerAttackRelease(transposeNote(note, pitch), toneDuration(duration), now + dt, velocityToGain(velocity ?? 0.7) * velocityScale);
-      }
-      return;
-    }
-
-    if (generator.generator === "percussion") {
-      for (const hit of generator.pattern) {
-        synth.triggerAttackRelease("C5", 0.08, now + hit.dt, velocityToGain(hit.velocity) * velocityScale);
-      }
-      return;
-    }
-
-    if (generator.generator === "drone") {
-      synth.triggerAttackRelease(generator.notes.map((note) => transposeNote(note, pitch)), toneDuration(2), now, velocityToGain(generator.velocity ?? 0.5) * velocityScale);
-    }
+    if (voice instanceof Tone.Sampler && !voice.loaded) return;
+    voice.volume.value = Tone.gainToDb(Math.max(0.0001, volume));
+    voice.triggerAttackRelease(notes, toneDuration(duration), time, velocity);
   }
 
   private getWaveform(): Float32Array {

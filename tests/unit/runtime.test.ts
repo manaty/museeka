@@ -19,7 +19,8 @@ vi.mock("../../src/audio/AudioEngine", () => ({
     takeNotes() {
       return [];
     }
-    update(objects: SoundObject[], encounters: Encounter[], time: number, _lateBy: number, firefly: number) {
+    play() {}
+    listen(objects: SoundObject[], encounters: Encounter[], time: number, firefly: number) {
       for (const { objectId, field } of encounters) {
         if (field.intensity > 0) heard.push(`${time.toFixed(2)} ${objectId} ${field.intensity.toFixed(6)}`);
       }
@@ -103,9 +104,9 @@ describe("several fireflies", () => {
     island.paths[0].companions!.forEach((companion, index) => expect(companions[index].position).toEqual(samplePathAtTime({ ...island.paths[0], ...companion }, time)));
 
     for (const { id, transform } of island.soundObjects) {
-      heard.length = 0;
       runtime.setMode("path");
       runtime.setMode("freefly", { position: transform.position, yaw: 0, pitch: 0 });
+      heard.length = 0;
       expect(runtime.update(0.02).companions).toEqual([]);
       expect(heard.some((line) => line.includes(` ${id} `))).toBe(true);
     }

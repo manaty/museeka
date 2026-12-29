@@ -39,7 +39,7 @@ export class PlaybackController {
     this.previousTime = this.time;
 
     if (this.playing) {
-      this.time += dt * this.speed * this.path.speedScale;
+      this.time += dt * this.getRate();
       if (this.time > this.path.duration) {
         this.time = this.path.duration;
         this.playing = false;
@@ -54,6 +54,11 @@ export class PlaybackController {
 
   getTime() {
     return this.time;
+  }
+
+  /** Seconds of the path in a second. */
+  getRate() {
+    return this.speed * this.path.speedScale;
   }
 
   isPlaying() {
