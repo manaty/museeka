@@ -114,7 +114,6 @@ Un morceau composé devient aussi une île, comme un fichier MIDI.
 - `journeys.ts`, `inspire.ts`, `advice.ts` : la tension des accords, les surprises, les conseils.
 - `ear/` : le rythme tapé et l'air fredonné. Le son du micro est analysé sur place et ne quitte pas la page.
 - `sound/` : les mêmes instruments pour l'écoute et pour l'export. `files/` : MIDI, WAV, zip et lecteur web.
-
 - `worlds.ts`, `tide.ts` : les instruments de chaque monde, la lumière et la marée de chaque passage.
 
 Les dessins sont dans `src/studio/compose/`, et les textes de chaque page dans son `words.ts`, en français et en anglais.
