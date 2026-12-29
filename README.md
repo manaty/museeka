@@ -20,6 +20,7 @@ L'import MIDI calcule désormais des candidats mélodiques compacts avant suppre
 
 Pendant un morceau, la lumière passe de l'heure dorée à la nuit. Chaque pierre qui sonne s'allume dans la couleur de sa note (cercle des quintes, `src/graphics/palette.ts`) et reste éveillée : à la fin, la caméra recule et le morceau apparaît dessiné sur l'île.
 
+- À plusieurs instruments, chacun a sa luciole, ses objets et sa couleur. Une légende dit qui joue.
 - L'image ne réagit qu'aux notes réellement jouées (`RuntimeSnapshot.notes`), jamais à une timeline.
 - La lecture écoute les champs sonores sur la même grille de 20 ms que le simulateur (`ENCOUNTER_STEP`) : les notes vérifiées à la génération sont celles qu'on entend, quel que soit l'écran.
 - La qualité graphique baisse d'elle-même si la machine ne suit pas (`QUALITY` dans `MuseekaRenderer.ts`).
@@ -35,6 +36,8 @@ Pendant un morceau, la lumière passe de l'heure dorée à la nuit. Chaque pierr
 2. `weaver.ts` pose les pierres et dessine le vol en même temps. Un passage qui revient survole les mêmes pierres. Un trajet n'est gardé que si la vraie courbe, à sa vraie vitesse (`FLIGHT_LIMITS` dans `flight.ts`), ne réveille aucune autre pierre.
 3. `scoreSimulator.ts` refait chaque vol et `scoreCompare.ts` compare les notes entendues à la partition.
 
+Un morceau à plusieurs instruments se joue à plusieurs lucioles, une par instrument. Chacune ne fait chanter que ses propres pierres (`singsFor`) et passe devant les autres en silence. `guide.ts` trace d'abord le chemin du groupe, puis `flock.ts` tisse le vol de chacune à moins de 7 m de ce chemin : deux lucioles ne sont jamais à plus de 14 m l'une de l'autre (`LEASH`). Celle qui n'a rien à jouer tourne avec les autres, au-dessus des pierres. Les dix instruments ont dix objets et dix couleurs qu'on ne peut pas confondre (`USUAL_LOOKS` dans `stones.ts`).
+
 `npm run build` refait l'île de la démo et s'arrête si un morceau n'est pas joué note pour note. Après un changement du générateur, lancer `npm run generate:scene` et committer les fichiers modifiés de `public/data/` : les tests comparent cette île aux fichiers MIDI.
 
 ## Le Studio
@@ -42,10 +45,10 @@ Pendant un morceau, la lumière passe de l'heure dorée à la nuit. Chaque pierr
 - **Apprendre** (`/studio/#/learn`) : huit leçons courtes, à l'oreille.
 - **Composer** (`#/compose`) : sept gestes pour dessiner une musique et l'emporter dans un jeu. Voir plus bas.
 - **Mondes** (`#/world`) : les sept gestes réunis dans un seul paysage, où tout ce qu'on voit s'entend. Voir plus bas.
-- **Mon île** (`/studio/#/music`) : choisir des morceaux, faire pousser l'île, puis toucher une pierre pour l'écouter, la déplacer ou la transformer. L'île s'ouvre ensuite dans le lecteur public (`/?island=mine`).
+- **Mon île** (`/studio/#/music`) : choisir des morceaux, faire pousser l'île, puis toucher une pierre pour l'écouter, la déplacer ou la transformer. Avec le son du fichier, il y a autant de lucioles que d'instruments ; avec un seul son pour tout, il n'y en a qu'une. L'île s'ouvre ensuite dans le lecteur public (`/?island=mine`).
 - **Le terrain** (`#/scene`) : sculpter l'île, choisir sa taille et ses couleurs.
 - **MIDI** (`#/midi`) : ajouter des morceaux, les écouter en entier ou mélodie par mélodie.
-- **Instruments** et **Objets** (`#/instruments`, `#/objects`) : écouter les dix voix, choisir l'allure de chacune sur l'île.
+- **Instruments** et **Objets** (`#/instruments`, `#/objects`) : écouter les dix voix, choisir l'objet et la couleur de chacune sur l'île.
 - **Studio classique** (`#/legacy`) : l'ancien éditeur, avec l'analyse détaillée du rendu.
 
 Les petits films des cartes (`public/films/`) sont tournés dans le vrai Studio. Quand une page change d'allure, lancer `npm run film:studio` pour tous les refaire, ou `npm run film:studio -- land stones` pour quelques-uns. Il faut `ffmpeg` avec `libsvtav1`, et le Chromium de Playwright ou le chemin d'un autre dans `CHROMIUM`.

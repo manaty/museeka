@@ -590,7 +590,7 @@ export class MuseekaRenderer {
 
   /** The room each firefly takes in the picture: the more there are, the less. */
   private get room(): number {
-    return Math.max(0.55, this.flights.length ** -0.35);
+    return Math.max(0.55, Math.max(1, this.flights.length) ** -0.35);
   }
 
   /** A flash, a ripple on the ground and sparks, all in the stone's own colour. */

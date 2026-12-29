@@ -2,7 +2,10 @@ import { locale } from "../../ui/i18n";
 
 const fr = {
   ask: "Que doit chanter ton île ?",
-  askHint: "Chaque note aura sa pierre. Avec plusieurs morceaux, une même pierre peut servir à tous.",
+  askHint: (fireflies: number) =>
+    fireflies > 1
+      ? `Chaque note aura sa pierre, et chaque instrument sa luciole : ${fireflies} voleront ensemble.`
+      : "Chaque note aura sa pierre. Avec plusieurs morceaux, une même pierre peut servir à tous.",
   composed: "Composé dans le Studio",
   addMidi: "Ajouter un fichier MIDI",
   dropHint: "ou dépose-le n'importe où ici",
@@ -14,7 +17,6 @@ const fr = {
   ownLand: "Pousser sur le terrain que j'ai sculpté",
   grow: "Faire pousser l'île",
   growing: "L'île pousse",
-  fireflies: (count: number) => `${count} instruments, ${count} lucioles qui voleront ensemble.`,
   growingHint: (fireflies: number) => `Chaque note cherche sa place, puis ${fireflies > 1 ? `les ${fireflies} lucioles apprennent à voler ensemble` : "la luciole apprend le chemin"}.`,
   cancel: "Annuler",
   backToIsland: "Revenir à mon île",
@@ -57,7 +59,10 @@ const fr = {
 
 const en: typeof fr = {
   ask: "What should your island sing?",
-  askHint: "Every note gets its own stone. With several songs, one stone can serve them all.",
+  askHint: (fireflies) =>
+    fireflies > 1
+      ? `Every note gets its own stone, and every instrument its own firefly: ${fireflies} will fly together.`
+      : "Every note gets its own stone. With several songs, one stone can serve them all.",
   composed: "Composed in the Studio",
   addMidi: "Add a MIDI file",
   dropHint: "or drop one anywhere here",
@@ -69,7 +74,6 @@ const en: typeof fr = {
   ownLand: "Grow it on the land I sculpted",
   grow: "Grow the island",
   growing: "The island is growing",
-  fireflies: (count) => `${count} instruments, ${count} fireflies that will fly together.`,
   growingHint: (fireflies) => `Each note is finding its place, then ${fireflies > 1 ? `the ${fireflies} fireflies learn to fly together` : "the firefly learns the way"}.`,
   cancel: "Cancel",
   backToIsland: "Back to my island",

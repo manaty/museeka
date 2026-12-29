@@ -6,7 +6,7 @@ import type { Sound } from "./stops";
 import type { StoneShape } from "./weaver";
 
 export type Look = { model: SoundObjectVisual["model"]; color: string; scale: number };
-/** Chosen looks, by instrument. */
+/** Chosen looks, by instrument, in place of the usual ones. */
 export type NoteLooks = Partial<Record<InstrumentId, Pick<Look, "model" | "color">>>;
 
 /**

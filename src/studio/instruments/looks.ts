@@ -18,7 +18,7 @@ const stored = (key: string): unknown => {
   }
 };
 
-/** How this visitor wants single notes to look, for the instruments they changed. */
+/** What this visitor wants the objects of each instrument to look like, for those they changed. */
 export function loadLooks(): NoteLooks {
   const looks = looksSchema.safeParse(stored(KEY));
   if (looks.success) return looks.data;

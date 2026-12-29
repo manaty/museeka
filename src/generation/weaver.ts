@@ -114,7 +114,7 @@ type Care = {
 
 const ALL_ROUND = Array.from({ length: 72 }, (_, index) => ((index % 24) * 15 + 180) % 360);
 const CALM: Care = { spacing: SPACING, neighbours: NEIGHBOURS, topSpeed: 19, headings: [0, 18, -18, 38, -38, 62, -62, 92, -92, 130, -130, 175], polite: true, desperate: false };
-const KEEN: Care = { spacing: 3, neighbours: 2, topSpeed: 23, headings: ALL_ROUND, polite: false, desperate: false };
+const KEEN: Care = { spacing: 3, neighbours: 1.6, topSpeed: 23, headings: ALL_ROUND, polite: false, desperate: false };
 const DESPERATE: Care = { spacing: 1.2, neighbours: 1.2, topSpeed: Infinity, headings: ALL_ROUND, polite: false, desperate: true };
 
 /** A place in the air where a flight changes course, and its ground velocity there. */
@@ -335,12 +335,12 @@ class Weaver {
     const options: Option[] = [];
 
     const consider = (stone: Stone, isNew: boolean, base: number) => {
+      const apart = this.apart(stone, k);
+      if (apart === null) return;
       const way = this.wayTo(here, stone, k);
       const { drift } = way.first;
       const speed = Math.hypot(...drift);
       if (speed > care.topSpeed || Math.hypot(...way.last.drift) > care.topSpeed) return;
-      const apart = this.apart(stone, k);
-      if (apart === null) return;
       let through = drift;
       let cost = branch.cost + base + apart + this.placeCost(stone.x, stone.z) * 0.5 + this.lateness(branch, stone, k) + 0.1 * Math.max(0, (speed - 11) / 4) ** 2;
       if (k >= 2) {

@@ -2,8 +2,8 @@ import type { InstrumentId } from "../../core/types";
 import { locale } from "../../ui/i18n";
 
 const fr = {
-  looksHint: "Choisis l'allure des notes de chaque instrument. Les prochaines îles que tu feras pousser la prendront.",
-  groupsHint: "Les accords restent des arches, les traits rapides des cristaux et les percussions des rochers : on les reconnaît ainsi de loin.",
+  looksHint: "Choisis l'objet et la couleur de chaque instrument, pour les prochaines îles que tu feras pousser. À plusieurs, chacun aura aussi sa luciole, de la même couleur.",
+  groupsHint: "Quand un instrument joue seul, ses accords restent des arches et ses traits rapides des cristaux : on les reconnaît ainsi de loin.",
   shape: "Forme",
   color: "Couleur",
   usual: "Allure d'origine",
@@ -26,8 +26,8 @@ const fr = {
 };
 
 const en: typeof fr = {
-  looksHint: "Choose what each instrument's notes look like. The next islands you grow will use it.",
-  groupsHint: "Chords stay arches, quick runs crystals and drums rocks, so you can tell them apart from afar.",
+  looksHint: "Choose the object and the color of each instrument, for the next islands you grow. When several play, each also gets its own firefly, in the same color.",
+  groupsHint: "When one instrument plays alone, its chords stay arches and its quick runs crystals, so you can tell them apart from afar.",
   shape: "Shape",
   color: "Color",
   usual: "Original look",

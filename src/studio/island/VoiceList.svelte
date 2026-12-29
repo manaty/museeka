@@ -22,7 +22,7 @@
 </script>
 
 <p class="aside">{words.voices(voices.length)}</p>
-<ul class="voices" data-testid="voices">
+<ul class="flock" data-testid="voices">
   {#each voices as voice (voice.instrument)}
     <li style={`--voice: #${lightOf(voice.color).getHexString()}`}>
       <img src={pictures[lookOf(voice)]} alt={shapeName(voice.model)} width="52" height="52" />

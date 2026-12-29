@@ -32,7 +32,7 @@
 </script>
 
 <h1>{words.ask}</h1>
-<p class="aside">{words.askHint}</p>
+<p class="aside" data-testid="ask-hint">{words.askHint(fireflies)}</p>
 
 <ul class="songs" data-testid="song-choices">
   {#each library as { id, track, score, composed } (id)}
@@ -69,7 +69,6 @@
     </select>
   </label>
 </div>
-{#if fireflies > 1}<p class="aside" data-testid="fireflies">{words.fireflies(fireflies)}</p>{/if}
 
 {#if ownLand}
   <label class="tick"><input type="checkbox" checked={ownLand.chosen} on:change={ownLand.toggle} data-testid="own-land" />{words.ownLand}</label>
