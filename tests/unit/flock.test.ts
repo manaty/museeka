@@ -109,6 +109,13 @@ describe("a song for several instruments", () => {
     }
   });
 
+  it("keeps a colour that is given by its name", () => {
+    const painted = grown.scene.soundObjects.map((object) => (object.singsFor === "piano" ? { ...object, visual: { ...object.visual, color: "tomato" } } : object));
+    const colors = Object.fromEntries(voicesOf(song, painted).map(({ instrument, color }) => [instrument, color]));
+    expect(colors.piano).toBe("tomato");
+    expect(colors.cello).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
   it("stays in the picture, even on a narrow phone", () => {
     const rail = buildCameraRail(song, (x, z) => terrainGroundY(x, z, grown.scene.terrain));
     const camera = new THREE.PerspectiveCamera(66, 390 / 844);

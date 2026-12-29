@@ -13,8 +13,11 @@ export function voicesOf(path: Path3D, objects: SoundObject[]): Voice[] {
   });
 }
 
+/** The average of colours. One written another way than #rrggbb, by its name for instance, can only stand for itself. */
 function average(colors: string[]): string {
-  const channels = [1, 3, 5].map((start) => colors.reduce((sum, color) => sum + Number.parseInt(color.slice(start, start + 2), 16), 0) / colors.length);
+  const known = colors.filter((color) => /^#[\da-f]{6}$/i.test(color));
+  if (known.length === 0) return colors[0];
+  const channels = [1, 3, 5].map((start) => known.reduce((sum, color) => sum + Number.parseInt(color.slice(start, start + 2), 16), 0) / known.length);
   return `#${channels.map((value) => Math.round(value).toString(16).padStart(2, "0")).join("")}`;
 }
 
