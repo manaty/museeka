@@ -357,7 +357,7 @@ export const forest: Skin = {
       ctx.arc(x, -1.7, 0.13, 0, Math.PI);
     }
     ctx.fill();
-    // The fore wheel, smaller.
+    // The fore wheel, smaller. It turns faster: with more spokes, it would seem to go backwards.
     ctx.save();
     ctx.translate(1.42, 0.42);
     ctx.rotate(turn * 2 * Math.PI * 1.7);
@@ -365,8 +365,8 @@ export const forest: Skin = {
     ctx.lineWidth = 0.08;
     ctx.beginPath();
     ctx.arc(0, 0, 0.56, 0, 7);
-    for (let spoke = 0; spoke < 5; spoke++) {
-      const angle = (spoke * Math.PI) / 5;
+    for (let spoke = 0; spoke < 4; spoke++) {
+      const angle = (spoke * Math.PI) / 4;
       ctx.moveTo(-Math.cos(angle) * 0.56, -Math.sin(angle) * 0.56);
       ctx.lineTo(Math.cos(angle) * 0.56, Math.sin(angle) * 0.56);
     }

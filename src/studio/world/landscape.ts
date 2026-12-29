@@ -50,8 +50,8 @@ export type View = {
   passage: number;
   /** How present a part is during a passage, from 0 when it is left out to 1. */
   heard: (part: PartId, passage: number) => number;
-  /** How far a hand has turned the wheel, in turns, and how much of it is left to paint while its own drawing covers it. */
-  spin: number;
+  /** How far the wheel has rolled, in turns, and how much of it is left to paint while its own drawing covers it. */
+  turn: number;
   rolling: number;
   /** Where the firefly sleeps while nothing is heard. */
   place: number;
@@ -205,7 +205,7 @@ export class Landscape {
     });
   }
 
-  draw(piece: Piece, score: Score, { world, shot, passage, heard, spin, rolling, place: resting }: View, now: number | null, clock: number, seconds: number) {
+  draw(piece: Piece, score: Score, { world, shot, passage, heard, turn, rolling, place: resting }: View, now: number | null, clock: number, seconds: number) {
     this.fit();
     const { width, height } = this;
     const skin = SKINS[world];
@@ -275,7 +275,7 @@ export class Landscape {
       this.people(easel, life, "all");
     } else this.turn(easel, life, dot ? 2 / dot : Math.max(2, this.density));
     this.firefly(easel, score, now, resting, presence, seconds);
-    this.wheel(easel, skin, piece, score, shot.wheel, now, spin, rolling);
+    this.wheel(easel, skin, piece, score, shot, now, turn, rolling);
   }
 
   /** Everything that lives on the land and over it. */
@@ -457,9 +457,9 @@ export class Landscape {
   }
 
   /** The rhythm turns once a bar. What sounds is always at the top. */
-  private wheel(easel: Easel, skin: Skin, piece: Piece, { bar }: Score, { x, y, radius }: Shot["wheel"], now: number | null, spin: number, rolling: number) {
+  private wheel(easel: Easel, skin: Skin, piece: Piece, { bar }: Score, { wheel: { x, y, radius }, bend }: Shot, now: number | null, turn: number, rolling: number) {
     const { light, width, height, round } = easel;
-    const roll: Roll = { turn: spin - (now ?? 0) / bar, now: now ?? 0 };
+    const roll: Roll = { turn, now: now ?? 0 };
     const hidden = rolling < 0.01 || y - radius * 3.8 > height || x - radius * 4 > width;
     const around = (paint: Skin["carrier"]) => {
       if (hidden || round >= 1) return;
@@ -481,16 +481,18 @@ export class Landscape {
     const { ctx } = easel;
     ctx.save();
     ctx.translate(x, y);
+    // Over the land it rolls the way one goes. At the heart of a little planet it shows its other side, and turns with the ground.
+    ctx.scale(mix(-1, 1, bend), 1);
     ctx.globalAlpha = rolling;
-    ctx.rotate(roll.turn * 2 * Math.PI);
+    ctx.rotate(-turn * 2 * Math.PI);
     ctx.fillStyle = css(blend(light.top, [0.03, 0.05, 0.14], 0.6), 0.92);
     ctx.strokeStyle = css(blend(EMBER, light.low, 0.4), 0.9);
     ctx.lineWidth = Math.max(1.5, radius * 0.035);
     for (let blade = 0; blade < 12; blade++) {
-      const turn = (blade / 12) * 2 * Math.PI;
+      const angle = (blade / 12) * 2 * Math.PI;
       ctx.beginPath();
-      ctx.moveTo(Math.sin(turn) * radius * 0.9, -Math.cos(turn) * radius * 0.9);
-      ctx.lineTo(Math.sin(turn) * radius * 1.14, -Math.cos(turn) * radius * 1.14);
+      ctx.moveTo(Math.sin(angle) * radius * 0.9, -Math.cos(angle) * radius * 0.9);
+      ctx.lineTo(Math.sin(angle) * radius * 1.14, -Math.cos(angle) * radius * 1.14);
       ctx.stroke();
     }
     ctx.beginPath();
@@ -506,11 +508,11 @@ export class Landscape {
       ctx.stroke();
       piece.wheel[ring].forEach((lane, step) => {
         if (lane === null) return;
-        const turn = (step / bar) * 2 * Math.PI;
+        const angle = (step / bar) * 2 * Math.PI;
         const glow = now === null ? 0 : Math.max(0, 1 - mod(now - step, bar) / 3);
         ctx.fillStyle = css(blend(RING_COLORS[index], WHITE, glow));
         ctx.beginPath();
-        ctx.arc(Math.sin(turn) * at, -Math.cos(turn) * at, radius * (0.036 + glow * 0.03), 0, 7);
+        ctx.arc(Math.sin(angle) * at, -Math.cos(angle) * at, radius * (0.036 + glow * 0.03), 0, 7);
         ctx.fill();
       });
     });

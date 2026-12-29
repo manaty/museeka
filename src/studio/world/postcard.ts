@@ -15,7 +15,7 @@ export function paintPostcard(canvas: HTMLCanvasElement, piece: Piece, world: Wo
   const shot = aim(score, piece, { gesture: null, passage: fullest, step, cell: [0, 0] }, frame);
   const landscape = new Landscape(canvas);
   landscape.resize(frame.width, frame.height, scale * Math.min(2, window.devicePixelRatio || 1));
-  landscape.draw(piece, score, { world, shot, passage: fullest, heard: presenceIn(piece, null, fullest), spin: 0, rolling: 1, place: step }, null, 4, 1);
+  landscape.draw(piece, score, { world, shot, passage: fullest, heard: presenceIn(piece, null, fullest), turn: 0, rolling: 1, place: step }, null, 4, 1);
 }
 
 const waiting: Array<() => void> = [];

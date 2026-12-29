@@ -12,6 +12,7 @@
   import { isWhole, passageAt, presenceIn, sample } from "../compose/listening";
   import type { Approach, Edit, Hand, Taste } from "../compose/tool";
   import { words } from "../compose/words";
+  import { Axle } from "./axle";
   import { aim, courseIn, glide, type Shot } from "./camera";
   import { handlesIn, type Handle } from "./handles";
   import { echoOf, move, nudge, sameMusic, shine, sourceOf, type Echo, type Grip, type Nudge } from "./hands";
@@ -88,8 +89,7 @@
   /** What a mouse is over, and where it is. */
   let hovered: Grip | null = null;
   let mouse: Point | null = null;
-  /** How far the wheel is from where it rolls by itself, in turns. */
-  let spin = 0;
+  const axle = new Axle();
   /** What the arrows have done to a handle, as long as nothing else changes the piece. */
   let nudged: (Nudge & { hand: string }) | null = null;
   /** The handle that has the keyboard, and the last that had it among those of its kind. */
@@ -176,10 +176,10 @@
     // Under a hand, the land keeps still.
     shot = glide(shot, drag ? { ...goal, lens: shot.lens, bend: shot.bend } : goal, still ? 1 : settle(seconds, 0.42), score.total);
     if (drag?.kind === "change" && drag.grip?.kind === "sun") shot.sun = sunUnder(drag);
-    if (!drag) spin = Math.abs(spin) < 0.003 ? 0 : mix(spin, 0, still ? 1 : settle(seconds, 0.12));
+    axle.follow(shot.lens.step, sounding, score.bar, drag ? 0 : still ? 1 : settle(seconds, 0.12));
     rolling = mix(rolling, gesture === "wheel" ? 0 : 1, still ? 1 : settle(seconds, 0.18));
 
-    landscape.draw(drawn, score, { world, shot, passage: here, heard, spin, rolling, place }, sounding, clock, seconds);
+    landscape.draw(drawn, score, { world, shot, passage: here, heard, turn: axle.turn, rolling, place }, sounding, clock, seconds);
     const hand = drag?.start ?? null;
     const under = hand ?? (hovered && !active ? mouse : null);
     signs.draw(
@@ -245,7 +245,7 @@
       const turnOf = ({ x, y }: Point) => Math.atan2(x - shot.wheel.x, shot.wheel.y - y) / 2 / Math.PI;
       const turned = mod(turnOf(last) - turnOf(before) + 0.5, 1) - 0.5;
       drag.turned += turned;
-      spin += turned;
+      axle.turn += turned;
       by = Math.round(drag.turned * NOTCHES);
     } else if (grip.kind === "hill") by = Math.round(up / RUNG);
     else if (grip.kind === "water") by = Math.round(up / Math.max(9, shot.lens.rise * shot.swell));
