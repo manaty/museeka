@@ -52,20 +52,6 @@ export type Airspace = {
 /** How far step `i` of a flight is from the heart of a stone: less than 1 is close enough to make it sing. */
 const depth = (samples: Float32Array, i: number, { x, y, z, across, up }: Spot) => ((samples[i * 3] - x) ** 2 + (samples[i * 3 + 2] - z) ** 2) / across ** 2 + ((samples[i * 3 + 1] - y) / up) ** 2;
 
-/** Does a leg come back within reach of the stone it left, or leave the one it has reached, and make it sing twice? */
-export function turnsBack({ from, to, samples }: Leg): boolean {
-  const last = samples.length / 3 - 1;
-  return [from, to].some((end) => {
-    let furthest = 0;
-    for (let step = 1; step < last; step += 1) {
-      const away = depth(samples, end === from ? step : last - step, end);
-      if (away < Math.min(1, furthest)) return true;
-      furthest = Math.max(furthest, away);
-    }
-    return false;
-  });
-}
-
 const smooth = (u: number) => u * u * (3 - 2 * u);
 /** How much of a hop has been climbed at step `i`: none at the ends, all in the middle. */
 const hopShare = (i: number, steps: number) => smooth(1 - Math.abs((2 * i) / steps - 1));
@@ -149,9 +135,14 @@ export function fly({ from, to, start, duration, leaving, arriving }: Course, { 
   // A stone sings at the first closest pass, so come straight in without overshooting.
   for (let i = steps - 1, nearer = 0; i > 0 && !force; i -= 1) {
     const away = depth(samples, i, to);
-    if (away > 1) break;
-    if (away < nearer) return null;
+    if (away < Math.min(1, nearer)) return null;
     nearer = away;
+  }
+  // It has sung by the first look after that. Coming back within reach, or only turning round and coming nearer than then, would make it sing again.
+  for (let i = 2, near = depth(samples, 1, from); i < steps && !force; i += 1) {
+    const away = depth(samples, i, from);
+    if (away < Math.min(1, near)) return null;
+    if (away > 1) near = 1;
   }
 
   let fastest = 0;

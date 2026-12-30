@@ -10,10 +10,11 @@ import { FLIGHT_LIMITS } from "../../src/generation/flight";
 import { LEASH } from "../../src/generation/guide";
 import { simulateParcours } from "../../src/generation/scoreSimulator";
 import { usualLook } from "../../src/generation/stones";
-import { joined, linesOf, stopsIn, stopsOf } from "../../src/generation/stops";
+import { joined, linesOf, stopsIn, stopsOf, type Line } from "../../src/generation/stops";
 import { buildCameraRail, sampleCameraRail } from "../../src/graphics/cameraRail";
 import { lightOf } from "../../src/graphics/palette";
 import { parseMidiArrayBuffer } from "../../src/music/midi";
+import { midiToNoteName } from "../../src/music/notes";
 import { checkIsland, placeOf, transcribe } from "../../src/studio/island/check";
 import { moveStone, removeStone, standAt } from "../../src/studio/island/edits";
 import { readIsland, writeIsland } from "../../src/studio/island/files";
@@ -31,6 +32,10 @@ function songFrom(file: string, id: string) {
 const note = (instrument: InstrumentId, time: number, name = "C4"): MusicEvent => ({
   id: `${instrument}_${time}`, time, duration: 0.3, kind: "note", notes: [name], velocity: 0.8, channel: 0, instrument
 });
+
+/** A tune for the piano that hardly ever comes back to notes it has already played. */
+const wandering = (times: number[]) => times.map((time, index) => note("piano", time, midiToNoteName(36 + (Math.floor(index * index * 0.618) % 60))));
+const steadily = (count: number, aSecond: number, from = 0) => Array.from({ length: count }, (_, index) => from + index / aSecond);
 
 /** Violin, piano and cello. */
 const canon = songFrom("02-pachelbel-canon.mid", "canon");
@@ -307,9 +312,27 @@ describe("a song for one instrument", () => {
     const { scene } = growIsland({ songs: [{ id: "two", name: "Two", duration: 3, tempo: 120, events }], recipe: { songs: ["two"], length: null, sound: "original", seed: 1 } });
     expect(scene.soundObjects.map(({ audio, visual }) => [audio.generator, visual.model]).sort()).toEqual([["chord", "arch"], ["note", "statue"]]);
   });
+
+  // With so little room, stones used to sing twice, or for a firefly that was only passing.
+  it.each([
+    ["on the smallest island there is", steadily(200, 5), 40, [1]],
+    ["when it starts in the middle of a rush", steadily(40, 5, 0.24), 24, [32, 33]],
+    ["when the firefly has to hurry", steadily(60, 2), 18, [8]],
+    ["when an object has to play two moments", steadily(60, 4), 20, [59]],
+    ["when the only free places are close by", [...steadily(40, 5), ...steadily(10, 1 / 9, 17)], 14, [9, 47]],
+    ["when an object has to stand in the way", [...steadily(40, 5), ...steadily(10, 1 / 9, 17)], 14, [105]]
+  ])("has each note once %s", (_, times, radius, seeds) => {
+    const song = { id: "song", name: "Song", duration: times[times.length - 1] + 1, tempo: 120, events: wandering(times) };
+    for (const seed of seeds) {
+      const island = growIsland({ songs: [song], recipe: { songs: ["song"], length: null, sound: "original", seed }, terrain: { radius } });
+      expect(checkIsland(island).song.problems, `island ${seed}`).toEqual([]);
+    }
+  });
 });
 
 describe("taking a song apart", () => {
+  const notesIn = (lines: Line[]) => lines.flatMap(({ stops }) => stops.map(({ sound: { audio } }) => (audio.generator === "phrase" ? audio.notes.length : 1))).reduce((sum, count) => sum + count);
+
   it("gives every instrument the moments it plays", () => {
     const lines = linesOf({ events: [note("piano", 0), note("violin", 0), note("piano", 1), note("cello", 1.5)] });
     expect(lines.map(({ instrument, stops }) => [instrument, stops.map(({ time }) => time)])).toEqual([["piano", [0, 1]], ["violin", [0]], ["cello", [1.5]]]);
@@ -319,8 +342,17 @@ describe("taking a song apart", () => {
     const hurried = (["piano", "violin", "cello", "flute", "pluck"] as const).flatMap((instrument) => Array.from({ length: 120 }, (_, index) => note(instrument, index / 4)));
     const lines = linesOf({ events: hurried });
     expect(stopsIn(lines) / 30).toBeLessThanOrEqual(10.5);
-    const heard = lines.flatMap(({ stops }) => stops.map(({ sound: { audio } }) => (audio.generator === "phrase" ? audio.notes.length : 1)));
-    expect(heard.reduce((sum, count) => sum + count)).toBe(hurried.length);
+    expect(notesIn(lines)).toBe(hurried.length);
+  });
+
+  it("lets each object play more where one instrument has more to play than the island can hold", () => {
+    // Alone, it needs half the room it would in a group.
+    const lines = linesOf({ events: wandering(steadily(200, 5)) }, 50);
+    expect(stopsIn(lines)).toBeLessThanOrEqual(100);
+    expect(notesIn(lines)).toBe(200);
+    // And playing the same few notes over and over takes no more room.
+    const tune = steadily(200, 5).map((time, index) => note("piano", time, ["C4", "E4", "G4", "B4"][index % 4]));
+    expect(stopsIn(linesOf({ events: tune }, 50))).toBe(200);
   });
 
   it("can leave two moments in a row to one object, that plays them in rhythm", () => {

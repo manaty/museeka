@@ -100,8 +100,8 @@ export const joined = (first: Stop, second: Stop): Stop => stopOf([...first.even
 
 /**
  * Takes a song apart, one line for each instrument. Where many of them hurry at
- * once, each stone plays a little more, until there is room for all. `room` is
- * how many stones the island has room for.
+ * once, or the island is small for the song, each stone plays a little more,
+ * until there is room for all. `room` is counted as in `roomFor`.
  */
 export function linesOf({ events }: Pick<MusicScore, "events">, room = Infinity): Line[] {
   const instruments = [...new Set(events.map(({ instrument }) => instrument))];
@@ -109,15 +109,24 @@ export function linesOf({ events }: Pick<MusicScore, "events">, room = Infinity)
     instruments
       .map((instrument) => ({ instrument, stops: stopsOf({ events: events.filter((event) => event.instrument === instrument) }, gap) }))
       .filter(({ stops }) => stops.length > 0);
-  if (instruments.length < 2) return linesWith(MIN_STOP_GAP);
-  let gap = MIN_GROUP_GAP;
+  let gap = instruments.length > 1 ? MIN_GROUP_GAP : MIN_STOP_GAP;
   let lines = linesWith(gap);
   // At the very least, each has one stone that plays all it has to play.
-  while (busiest(lines) > MOST_STOPS || stopsIn(lines) > Math.max(room, lines.length)) lines = linesWith((gap *= 1.2));
+  while (busiest(lines) > MOST_STOPS || roomFor(lines) > Math.max(room, lines.length)) lines = linesWith((gap *= 1.2));
   return lines;
 }
 
 export const stopsIn = (lines: Line[]) => lines.reduce((sum, { stops }) => sum + stops.length, 0);
+
+/**
+ * Room a song takes on the island, as a number of stones in a group: one for
+ * each moment. A firefly alone goes wherever it likes and comes back over its
+ * own stones, so it takes half that, and only for turns it has not made before.
+ */
+export const roomFor = (lines: Line[]) => (lines.length > 1 ? stopsIn(lines) : turnsIn(lines) / 2);
+
+/** How often a song goes on from two sounds to a third as it never did before. */
+const turnsIn = (lines: Line[]) => new Set(lines.flatMap(({ stops }) => stops.map(({ sound }, k) => [stops[k - 2]?.sound.key, stops[k - 1]?.sound.key, sound.key].join(" > ")))).size;
 
 /** Most stops a second anywhere in a song, all lines together. */
 function busiest(lines: Line[]): number {

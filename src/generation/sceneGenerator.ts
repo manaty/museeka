@@ -7,7 +7,7 @@ import { compareProduced } from "./scoreCompare";
 import { simulateParcours } from "./scoreSimulator";
 import { weaveFlock, type Flight } from "./flock";
 import { buildStone, shapeOf, stoneIds, type NoteLooks } from "./stones";
-import { linesOf, stopsIn, type Line, type Stop } from "./stops";
+import { linesOf, roomFor, stopsIn, type Line, type Stop } from "./stops";
 import { weaveSong, type Weave } from "./weaver";
 
 export type IslandOptions = {
@@ -36,7 +36,7 @@ const SPRING: [number, number] = [6, -34];
 /** Land one stone needs, in square metres; less in a group, whose fireflies pass each other's stones in silence. */
 const LAND_PER_STONE = 46;
 const LAND_IN_GROUP = 20;
-/** However large the island, more stones than this would slow a phone down. */
+/** However large the island, songs that take more room than this would have too many stones for a phone. */
 const MOST_IN_GROUP = 900;
 
 /**
@@ -51,7 +51,7 @@ export function generateSceneFromScores(scores: MusicScore[], { seed = 12345, me
   const terrain: Terrain = { ...TERRAIN, ...shape, seed };
   const visualObjects = buildings(terrain);
   const island = new Island(terrain, landmarksOf(visualObjects));
-  const rooms = shareRoom(scores.map((score) => stonesFor(linesOf(score))), Math.min(MOST_IN_GROUP, (Math.PI * island.shore ** 2) / LAND_IN_GROUP));
+  const rooms = shareRoom(scores.map((score) => roomFor(linesOf(score))), Math.min(MOST_IN_GROUP, (Math.PI * island.shore ** 2) / LAND_IN_GROUP));
   const songs = scores.map((score, song) => ({ score, lines: linesOf(score, rooms[song]) })).filter(({ lines }) => lines.length > 0);
   if (songs.length === 0) throw new Error("There are no notes to place on the island.");
 
