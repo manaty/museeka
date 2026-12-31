@@ -2,7 +2,7 @@
 
 .genres {
   display: grid;
-  grid-template-rows: minmax(min-content, auto) minmax(540px, 1fr) auto;
+  grid-template-rows: minmax(min-content, auto) minmax(450px, 1fr) auto;
   height: 100%;
   overflow: hidden auto;
   background: radial-gradient(110% 100% at 50% 40%, #1d2358, #111741 60%, #080c26);
@@ -144,7 +144,7 @@
   position: relative;
   min-width: 1160px;
   height: 100%;
-  min-height: 540px;
+  min-height: 450px;
 }
 
 .genres .map > .waters {
@@ -384,10 +384,6 @@
     padding: 20px 20px 4px;
   }
 
-  .genres.busy .others {
-    display: none;
-  }
-
   .genres .answers {
     min-width: 0;
   }
@@ -398,8 +394,14 @@
   }
 }
 
-/* On a small phone, or on its side, what is said and pressed takes less room: the map keeps some. */
-@media (max-height: 640px) {
+/* While something plays, the whole map has to stay in sight wherever it can: what is around it takes less room. */
+@media (max-width: 900px), (max-height: 768px) {
+  .genres.busy .others {
+    display: none;
+  }
+}
+
+@media (max-height: 700px) {
   .genres.busy > header {
     gap: 10px 28px;
     min-height: 0;
@@ -457,7 +459,7 @@
   }
 }
 
-@media (max-height: 640px) and (min-width: 640px) {
+@media (max-height: 700px) and (min-width: 640px) {
   .genres.busy > header {
     grid-template-columns: minmax(0, 1fr) auto;
   }

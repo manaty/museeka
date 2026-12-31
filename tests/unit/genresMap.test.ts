@@ -23,7 +23,10 @@ function trace(path: string): Point[] {
 const between = (one: Point, other: Point) => Math.hypot(one.x - other.x, one.y - other.y);
 
 describe("The map of the river", () => {
-  it.each([[1160, 540], [1440, 640], [1920, 860]])("keeps every stop in sight and clear of its neighbours (%i × %i)", (width, height) => {
+  /** From the lowest map there may be to that of a large screen. */
+  const MAPS = [[1160, 450], [1920, 450], [1160, 540], [1440, 640], [1920, 860], [1160, 1000]];
+
+  it.each(MAPS)("keeps every stop in sight and clear of its neighbours (%i × %i)", (width, height) => {
     const { stops, start, radius } = riverIn(width, height);
     const all = [start, ...GENRES.map((id) => stops[id])];
     for (const [index, spot] of all.entries()) {
@@ -35,7 +38,7 @@ describe("The map of the river", () => {
     }
   });
 
-  it.each([[1160, 540], [1440, 640], [1920, 860]])("lets the water run from each genre to those it feeds, always east, and never under another stop (%i × %i)", (width, height) => {
+  it.each(MAPS)("lets the water run from each genre to those it feeds, always east, and never under another stop (%i × %i)", (width, height) => {
     const { stops, streams, radius } = riverIn(width, height);
     expect(streams.filter(({ from, to }) => from && to).map(({ from, to }) => `${from}-${to}`).sort()).toEqual(GENRES.flatMap((to) => PARENTS[to].map((from) => `${from}-${to}`)).sort());
     for (const { from, to, path } of streams) {

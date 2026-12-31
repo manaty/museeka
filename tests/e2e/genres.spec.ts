@@ -226,6 +226,45 @@ for (const [width, height] of [[320, 568], [844, 390], [1280, 600]]) {
   });
 }
 
+test.describe("in French, where the names are longer", () => {
+  test.use({ locale: "fr-FR" });
+
+  test("the whole map is in sight while something plays, and no name touches another stop", async ({ page }) => {
+    /** Names and dates that are cut, or closer than 8 pixels to the disc of another stop. */
+    const troubles = () =>
+      page.evaluate(() => {
+        const frame = document.querySelector(".scroller")!.getBoundingClientRect();
+        const stops = [...document.querySelectorAll("li[data-stop]")].map((stop) => {
+          const { x, y, width } = stop.querySelector(".disc")!.getBoundingClientRect();
+          const texts = [...stop.querySelectorAll("strong, span:not(.visually-hidden)")].map((text) => {
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            return { said: text.textContent!, ...(range.getBoundingClientRect().toJSON() as DOMRect) };
+          });
+          return { stop, x: x + width / 2, y: y + width / 2, radius: width / 2, texts };
+        });
+        return stops.flatMap(({ stop, texts }) =>
+          texts.flatMap(({ said, left, right, top, bottom }) => [
+            ...(top < frame.top || bottom > frame.bottom ? [`${said} is cut`] : []),
+            ...stops
+              .filter((other) => other.stop !== stop && Math.hypot(Math.max(left - other.x, 0, other.x - right), Math.max(top - other.y, 0, other.y - bottom)) < other.radius + 8)
+              .map((other) => `${said} touches ${other.texts[0].said}`)
+          ])
+        );
+      });
+    for (const [width, height] of [[1280, 720], [1366, 650], [1440, 790], [1536, 730], [1920, 950], [1180, 820], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/studio/#/learn/genres");
+      await page.getByTestId("descend").click();
+      await expect.poll(troubles, `the descent on ${width} × ${height}`).toEqual([]);
+      await page.getByTestId("stop").click();
+      await page.getByTestId("quiz").click();
+      await expect.poll(troubles, `the game on ${width} × ${height}`).toEqual([]);
+      await page.getByRole("button", { name: "Revenir à la carte" }).click();
+    }
+  });
+});
+
 test("on a phone held sideways, the game keeps its question, its answers and its buttons in sight", async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   const rounds = await openGame(page);

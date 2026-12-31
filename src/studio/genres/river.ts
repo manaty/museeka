@@ -52,9 +52,10 @@ function wind(way: Point[]): string {
 }
 
 export function riverIn(width: number, height: number): River {
-  const radius = Math.max(40, Math.min(58, width * 0.031));
+  // The names keep their size on every screen: on a low map, the stops make room for them.
+  const radius = Math.max(30, Math.min(58, Math.max(40, width * 0.031), height / 7.5 - 30));
   const breadth = radius * 0.29;
-  const place = ([x, y]: Place): Point => ({ x: mix(radius * 2.1, width - radius * 2.1, x), y: mix(radius * 1.6, height - radius * 2.3, y) });
+  const place = ([x, y]: Place): Point => ({ x: mix(radius + 50, width - radius - 50, x), y: mix(radius + 33, height - radius - 52, y) });
   const routes = GENRES.flatMap((to) => PARENTS[to].map((from) => ({ from, to, way: [STOPS[from], ...(BENDS[`${from}-${to}`] ?? []), STOPS[to]].map(place) })));
   type Route = (typeof routes)[number];
 
@@ -78,7 +79,7 @@ export function riverIn(width: number, height: number): River {
       ...routes.map((route) => stream(route.from, route.to, [moor(route.way[0], berth(route, "from")), ...route.way.slice(1, -1), moor(route.way[route.way.length - 1], berth(route, "to"))])),
       ...GENRES.filter((id) => childrenOf(id).length === 0).map((id) => {
         const from = place(STOPS[id]);
-        return stream(id, null, [from, { x: from.x + radius * 2.1, y: from.y }]);
+        return stream(id, null, [from, { x: Math.min(width, from.x + radius * 2.1), y: from.y }]);
       })
     ]
   };
