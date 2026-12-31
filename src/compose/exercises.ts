@@ -1,5 +1,5 @@
 import type { Gesture } from "./advice";
-import { dress, outfitOf, type GenreId } from "./genres";
+import { dress, openingOf, outfitOf, type GenreId } from "./genres";
 import { readRing, readTheme, tide } from "./notation";
 import { editSection, fit, layersOf, type Piece, type Ring, type RingId } from "./piece";
 import { barOf, beatOf } from "./rhythm";
@@ -21,6 +21,11 @@ export type Exercise = {
 const laid = (ring: Ring) => ring.flatMap((lane, step) => (lane === null ? [] : [step]));
 /** Whether a ring strikes there, and nowhere else. */
 const falls = (ring: Ring, ...steps: number[]) => laid(ring).join() === steps.join();
+/** Whether the strikes of a ring cut the circle in equal parts, wherever they start. */
+const cuts = (ring: Ring, parts: number) => {
+  const steps = laid(ring);
+  return steps.length === parts && steps.every((step, index) => step - steps[0] === (index * ring.length) / parts);
+};
 /** The same music, with some rings laid otherwise. */
 const wheel = (rings: Partial<Record<RingId, string>>) => (piece: Piece): Piece =>
   fit({ ...piece, wheel: { ...piece.wheel, ...Object.fromEntries(Object.entries(rings).map(([id, text]) => [id, readRing(text)])) } });
@@ -66,7 +71,7 @@ const levels = ({ tide }: Piece) => tide.map(({ level }) => level);
 const looped = (piece: Piece) => levels(piece).findIndex((level, index, all) => level === 1 && all[index + 1] === 1);
 
 type Draft = Omit<Exercise, "model" | "start"> & {
-  /** What makes the model, when it is not the genre as it is. */
+  /** What makes the model, when it is not the genre as it is. A tune written by hand is better heard without its second part. */
   model?: (piece: Piece) => Piece;
   start: (piece: Piece) => Piece;
 };
@@ -74,6 +79,7 @@ type Draft = Omit<Exercise, "model" | "start"> & {
 const DRAFTS: Record<GenreId, Draft> = {
   chant: {
     gesture: "theme",
+    model: openingOf,
     start: line("4:0 4:0 4:4 4:4 4:5 4:5 8:4"),
     goals: {
       walk: (piece) => themeOf(piece).length >= 6 && gaps(themeOf(piece)).every((gap) => gap <= 1),
@@ -89,14 +95,14 @@ const DRAFTS: Record<GenreId, Draft> = {
     gesture: "wheel",
     start: wheel({ low: "", bright: "" }),
     goals: {
-      two: ({ wheel }) => falls(wheel.low, 0, 6),
-      three: ({ wheel }) => falls(wheel.bright, 0, 4, 8)
+      two: ({ wheel }) => cuts(wheel.low, 2),
+      three: ({ wheel }) => cuts(wheel.bright, 3)
     }
   },
 
   baroque: {
     gesture: "stars",
-    model: stairs(0, -1, -2, -3),
+    model: (piece) => stairs(0, -1, -2, -3)(openingOf(piece)),
     start: stairs(0, 0, 0, 0),
     goals: {
       down: (piece) => lastShifts(piece).every((shift, index, all) => index === 0 || shift < all[index - 1]),
@@ -124,6 +130,7 @@ const DRAFTS: Record<GenreId, Draft> = {
 
   ragtime: {
     gesture: "theme",
+    model: openingOf,
     start: line("4:0 4:0 4:2 4:2 4:4 4:4 4:5 4:4"),
     goals: {
       early: (piece) => syncopes(piece) >= 1,

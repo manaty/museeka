@@ -19,6 +19,7 @@
   export let edit: Edit;
   export let taste: Taste;
   export let bare = false;
+  export let alone = false;
   /** The land is the drawing: only the controls show. */
   export let landed = false;
   /** The stop the next island will take. */
@@ -166,31 +167,33 @@
 
 <aside class="panel">
   <slot name="top" />
-  <section class="field">
-    <h2>{texts.stops}</h2>
-    <div class="relief">
-      {#each phrases as phrase}
-        <div class="phrase">
-          <svg viewBox={`0 0 ${phrase.length * 25} 50`} preserveAspectRatio="none" aria-hidden="true"><path d={`${hill(phrase.map(({ tension }) => tension))}V50H0Z`} /></svg>
-          {#each phrase as { chord, index, tension }}
-            <button
-              class:chosen={index === stop}
-              class:sounding={index === sounding}
-              style={`--rise: ${tension * 38}px; --hue-color: ${tint(rootOf(piece, chord))}`}
-              aria-label={texts.stop(index + 1, label(chord))}
-              aria-current={index === stop ? "true" : undefined}
-              on:click={() => {
-                stop = index;
-                taste(sample(piece, section, index * bar, (index + 1) * bar, ["pad", "bass"]));
-              }}
-              data-testid={`stop-${index + 1}`}
-            ><i></i><span>{label(chord)}</span></button>
-          {/each}
-        </div>
-      {/each}
-    </div>
-    <p class="aside">{landed ? texts.sparks : texts.current}</p>
-  </section>
+  {#if !alone}
+    <section class="field">
+      <h2>{texts.stops}</h2>
+      <div class="relief">
+        {#each phrases as phrase}
+          <div class="phrase">
+            <svg viewBox={`0 0 ${phrase.length * 25} 50`} preserveAspectRatio="none" aria-hidden="true"><path d={`${hill(phrase.map(({ tension }) => tension))}V50H0Z`} /></svg>
+            {#each phrase as { chord, index, tension }}
+              <button
+                class:chosen={index === stop}
+                class:sounding={index === sounding}
+                style={`--rise: ${tension * 38}px; --hue-color: ${tint(rootOf(piece, chord))}`}
+                aria-label={texts.stop(index + 1, label(chord))}
+                aria-current={index === stop ? "true" : undefined}
+                on:click={() => {
+                  stop = index;
+                  taste(sample(piece, section, index * bar, (index + 1) * bar, ["pad", "bass"]));
+                }}
+                data-testid={`stop-${index + 1}`}
+              ><i></i><span>{label(chord)}</span></button>
+            {/each}
+          </div>
+        {/each}
+      </div>
+      <p class="aside">{landed ? texts.sparks : texts.current}</p>
+    </section>
+  {/if}
 
   {#if !bare}
     <section class="field">

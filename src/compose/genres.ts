@@ -1,5 +1,6 @@
 import { far, readRing, readTheme } from "./notation";
-import { DRUM_RINGS, fit, RINGS, setMeter, type CounterRole, type Piece, type RingId, type Section, type Wheel } from "./piece";
+import { passages } from "./perform";
+import { cellSize, DRUM_RINGS, fit, RINGS, setMeter, type CounterRole, type Piece, type RingId, type Section, type Wheel } from "./piece";
 import { barOf, type Meter, type Swing } from "./rhythm";
 import { climb, natural, scaleOf, STEPS, type Chord, type ChordColor, type Mode } from "./theory";
 import type { ThemeNote } from "./theme";
@@ -313,6 +314,9 @@ export type Outfit = Record<FacetId, GenreId | null>;
 export const outfitOf = (genre: GenreId, facets: readonly FacetId[] = FACETS): Outfit =>
   Object.fromEntries(FACETS.map((facet) => [facet, facets.includes(facet) ? genre : null])) as Outfit;
 
+/** The tune as it is, before any genre. */
+export const PLAINLY: Outfit = { beat: null, chords: null, phrase: null, band: null };
+
 const NUMERALS = ["i", "ii", "iii", "iv", "v", "vi", "vii"];
 const COLORS: Record<string, ChordColor | undefined> = { 7: "seventh", 9: "ninth" };
 
@@ -392,3 +396,14 @@ export function dress(outfit: Outfit, id: string, name = ""): Piece {
   );
   return fit({ ...sung, wheel: Object.fromEntries(RINGS.map((ring) => [ring, readRing(beat.rings[ring] ?? "")])) as Wheel });
 }
+
+/** Where a step of the tune falls once it has changed clothes: on the same word, whatever the time it takes. */
+export function sameWord(from: Piece, to: Piece): (step: number) => number {
+  const [before, after] = [from, to].map((piece) => cellSize(piece, piece.sections[0]));
+  const figures = passages(to).at(-1)! / after;
+  return (step) => ((step / before) % figures) * after;
+}
+
+/** The tune until it has said everything once: its first two lines, or the twelve bars of a blues. */
+export const openingOf = (piece: Piece): Piece =>
+  piece.sections.length > 2 ? piece : fit({ ...piece, sections: piece.sections.slice(0, 1), tide: piece.tide.slice(0, 1) });

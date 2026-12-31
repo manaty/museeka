@@ -39,6 +39,52 @@
   min-height: 52px;
 }
 
+/* The other chapter: the river of genres, in small. */
+.trail .door {
+  position: absolute;
+  z-index: 1;
+  right: max(28px, 50% - 566px);
+  bottom: 30px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: min(36vw, 48vh, 460px);
+  color: inherit;
+  text-align: center;
+  text-decoration: none;
+}
+
+.trail .door:hover {
+  filter: brightness(1.2);
+}
+
+.trail .door .waters {
+  width: 100%;
+  height: auto;
+}
+
+.trail .door circle {
+  fill: #141a4a;
+  stroke: var(--water);
+  stroke-width: 6;
+}
+
+.trail .door .found {
+  fill: var(--water);
+}
+
+.trail .door strong {
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 400;
+}
+
+.trail .door span {
+  color: var(--ink-soft);
+  font-size: 14px;
+  text-wrap: balance;
+}
+
 .trail .way {
   position: relative;
   height: 100%;
@@ -251,6 +297,31 @@
     position: static;
     width: auto;
     padding: 28px 20px 0;
+  }
+
+  .trail .door {
+    position: static;
+    grid-template: auto auto / 128px minmax(0, 1fr);
+    align-items: end;
+    justify-items: start;
+    gap: 2px 18px;
+    width: auto;
+    margin: 26px 20px 6px;
+    text-align: left;
+  }
+
+  .trail .door .waters {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .trail .door strong {
+    font-size: 21px;
+    line-height: 1.2;
+  }
+
+  .trail .door span {
+    align-self: start;
   }
 
   .trail .way {

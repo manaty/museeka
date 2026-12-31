@@ -21,6 +21,7 @@
   export let taste: Taste;
   export let onCell: (cell: number | null) => void = () => {};
   export let bare = false;
+  export let alone = false;
   export let locked = false;
   /** The land is the drawing: only the controls show. */
   export let landed = false;
@@ -217,18 +218,20 @@
 
 <aside class="panel">
   <slot name="top" />
-  <section class="field">
-    <h2>{texts.cellName(chosen + 1)} <small>{describe(cell)}</small></h2>
-    <div class="turns">
-      {#each turns as { id, on, act, ...rest }}
-        <button aria-pressed={id === "up" || id === "down" ? undefined : on} disabled={locked || ("off" in rest && rest.off)} on:click={act} data-testid={`turn-${id}`}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={GLYPHS[id]} /></svg>
-          {id === "own" && on ? texts.follow : texts.turns[id]}
-        </button>
-      {/each}
-    </div>
-    {#if cell.own && !locked && !bare}<button class="link" on:click={() => onCell(chosen)}>{texts.edit}</button>{/if}
-  </section>
+  {#if !alone}
+    <section class="field">
+      <h2>{texts.cellName(chosen + 1)} <small>{describe(cell)}</small></h2>
+      <div class="turns">
+        {#each turns as { id, on, act, ...rest }}
+          <button aria-pressed={id === "up" || id === "down" ? undefined : on} disabled={locked || ("off" in rest && rest.off)} on:click={act} data-testid={`turn-${id}`}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={GLYPHS[id]} /></svg>
+            {id === "own" && on ? texts.follow : texts.turns[id]}
+          </button>
+        {/each}
+      </div>
+      {#if cell.own && !locked && !bare}<button class="link" on:click={() => onCell(chosen)}>{texts.edit}</button>{/if}
+    </section>
+  {/if}
 
   {#if !bare}
     <section class="field">

@@ -61,7 +61,7 @@ const STRINGS = {
   studio_objects_planned:     { fr: "Bibliothèque de presets visuels · Création de nouvelles formes · Choix de la couleur / texture · Définition du champ (sphère, ellipsoïde…) · Association à un instrument", en: "Visual preset library · New shape creation · Color / texture picker · Field definition (sphere, ellipsoid…) · Bind to an instrument" },
 
   studio_learn_title:         { fr: "Apprendre",                                                  en: "Learn" },
-  studio_learn_desc:          { fr: "Huit leçons courtes, une idée à la fois. Chacune allume une note de ta première phrase.", en: "Eight short lessons, one idea at a time. Each one lights a note of your first phrase." },
+  studio_learn_desc:          { fr: "Huit leçons courtes pour composer, puis un fleuve de quinze genres à descendre.", en: "Eight short lessons to start composing, then a river of fifteen genres to travel down." },
   studio_compose_title:       { fr: "Composer",                                                   en: "Compose" },
   studio_compose_desc:        { fr: "Sept gestes pour dessiner une musique à toi, prête pour un jeu ou pour une île.", en: "Seven gestures to draw music of your own, ready for a game or an island." },
   studio_world_title:         { fr: "Mondes",                                                     en: "Worlds" },

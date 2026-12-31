@@ -36,6 +36,8 @@
   export let quiet: () => void = () => {};
   /** Only the drawing, without the controls that repeat it. */
   export let bare = false;
+  /** Not even those a lesson needs. */
+  export let alone = false;
   /** The music is there to be heard, not changed. */
   export let locked = false;
   /** The land is the drawing: only the controls show. */
@@ -49,11 +51,11 @@
 {#if gesture === "light"}
   <Sky {piece} {section} {at} {edit} {taste} {bare} {landed}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Sky>
 {:else if gesture === "journey"}
-  <SeaChart {piece} {section} {at} {edit} {taste} {bare} {landed} bind:stop={chosen}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></SeaChart>
+  <SeaChart {piece} {section} {at} {edit} {taste} {bare} {alone} {landed} bind:stop={chosen}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></SeaChart>
 {:else if gesture === "theme"}
   <Comets {piece} {section} {at} {edit} {taste} {cell} {onCell} {quiet} {bare} {landed} bind:chosen><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Comets>
 {:else if gesture === "stars"}
-  <Stars {piece} {section} {at} {edit} {taste} {onCell} {bare} {locked} {landed} bind:chosen><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Stars>
+  <Stars {piece} {section} {at} {edit} {taste} {onCell} {bare} {alone} {locked} {landed} bind:chosen><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Stars>
 {:else if gesture === "wheel"}
   <Wheel {piece} {section} {at} {edit} {taste} {bare} {locked} bind:resting><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Wheel>
 {:else if gesture === "tide"}

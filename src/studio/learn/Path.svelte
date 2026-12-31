@@ -10,6 +10,7 @@
   import Firefly from "../compose/Firefly.svelte";
   import { keepPiece } from "../compose/pieces";
   import { words as composer } from "../compose/words";
+  import Door from "../genres/Door.svelte";
   import { navigate } from "../router";
   import { colorOf, litLessons } from "./progress";
   import { words } from "./words";
@@ -99,6 +100,8 @@
       {/if}
     </div>
   </header>
+
+  <Door />
 
   <div class="way" bind:clientWidth={width} bind:clientHeight={height}>
     {#if width && height}

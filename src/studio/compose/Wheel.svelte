@@ -4,11 +4,12 @@
   import { tweened } from "svelte/motion";
   import { grooveIn, GROOVES, scatter } from "../../compose/inspire";
   import { LANES, RINGS, type Piece, type Ring, type RingId } from "../../compose/piece";
-  import { barOf, beatOf, swung, unswung, weightOf, type Meter, type Swing } from "../../compose/rhythm";
+  import { barOf, beatOf, swung, unswung, weightOf, type Meter } from "../../compose/rhythm";
   import { mod } from "../../compose/theory";
   import { togglePart } from "../../compose/tide";
   import { at as point, between, mayDraw, mix, pointerIn, polar, rimIn, RING_HUES, roomIn, smooth, wedge, type Point } from "./drawing";
   import Firefly from "./Firefly.svelte";
+  import Lean from "./Lean.svelte";
   import { partOf, sample, type Instrument } from "./listening";
   import type { Edit, Hand, Taste } from "./tool";
   import { words } from "./words";
@@ -71,8 +72,6 @@
   /** Pebbles shine as the hand passes over them. */
   $: glow = (step: number) => (local === null ? 0 : Math.max(0, 1 - mod(local - step, bar) / 2.2));
   $: count = wheel[active].filter((lane) => lane !== null).length;
-  /** The notes that can go by pairs. */
-  $: pairs = (meter === "6/8" ? [1] : [2, 1]) as Array<Swing["size"]>;
 
   // ─── Writing ───────────────────────────────────────────────────────────
 
@@ -277,20 +276,7 @@
       </div>
     </div>
 
-    <fieldset class="field">
-      <legend>{texts.swing}</legend>
-      <div class="segments">
-        <label><input class="visually-hidden" type="radio" name="swing" checked={!piece.swing} on:change={() => edit({ ...piece, swing: undefined })} />{texts.straight}</label>
-        {#each pairs as size}
-          <label><input class="visually-hidden" type="radio" name="swing" checked={piece.swing !== undefined && (meter === "6/8" || piece.swing.size === size)} on:change={() => edit({ ...piece, swing: { size, late: piece.swing?.late ?? 0.8 } })} data-testid={`swing-${size}`} />{texts.pairs[size]}</label>
-        {/each}
-      </div>
-      {#if piece.swing}
-        {@const { size, late } = piece.swing}
-        <input type="range" min="0.05" max="1" step="0.05" value={late} style={`--played: ${late * 100}%`} aria-label={texts.late} aria-valuetext={`${Math.round(late * 100)} %`} on:input={(event) => edit({ ...piece, swing: { size, late: Number(event.currentTarget.value) } }, event.currentTarget)} data-testid="late" />
-      {/if}
-      <p class="aside">{texts.swingHint}</p>
-    </fieldset>
+    <Lean {piece} {edit} />
 
     <section class="field">
       <h2>{texts.grooves}</h2>
