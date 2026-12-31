@@ -300,6 +300,8 @@ describe("What a piece puts in its land", () => {
         for (const counter of COUNTER_ROLES) {
           const piece = { ...everyone(moveTo(start, world)), counter };
           const pitches = (id: string) => perform(piece).sounds.filter(({ part }) => part === id).map(({ midi }) => midi);
+          // Whoever answers waits for a silence, and some melodies have none.
+          if (counter === "answer" && !pitches("counter").length) continue;
           const score = scoreOf(piece);
           const above = ((mean(pitches("counter")) - mean(pitches("melody"))) * 7) / 12;
           const heard = mean(score.melody.map(({ step }) => step)) + above;

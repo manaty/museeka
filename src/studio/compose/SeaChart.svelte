@@ -35,7 +35,8 @@
   $: bar = barOf(meter);
   $: room = roomIn(width, height);
   $: size = room.small ? 21 : Math.min(40, (room.bottom - room.top) / 12);
-  $: spots = width ? spotsIn(mode, size, { ...room, top: room.top + (room.small ? 4 : 14) }) : [];
+  $: visited = piece.sections.flatMap(({ chords }) => chords);
+  $: spots = width ? spotsIn(mode, size, { ...room, top: room.top + (room.small ? 4 : 14) }, visited) : [];
   $: seats = new Map(spots.map((spot) => [spot.id, spot]));
   $: idOf = (chord: Chord) => nameOf(natural(mode, chord));
   $: islandOf = (chord: Chord): Spot => seats.get(idOf(chord)) ?? { chord, id: idOf(chord), light: 0, tension: 0, far: true, x: room.left + size, y: room.top + size };

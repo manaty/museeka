@@ -4,7 +4,7 @@
   import { tweened } from "svelte/motion";
   import { grooveIn, GROOVES, scatter } from "../../compose/inspire";
   import { LANES, RINGS, type Piece, type Ring, type RingId } from "../../compose/piece";
-  import { barOf, beatOf, weightOf, type Meter } from "../../compose/rhythm";
+  import { barOf, beatOf, swung, unswung, weightOf, type Meter, type Swing } from "../../compose/rhythm";
   import { mod } from "../../compose/theory";
   import { togglePart } from "../../compose/tide";
   import { at as point, between, mayDraw, mix, pointerIn, polar, rimIn, RING_HUES, roomIn, smooth, wedge, type Point } from "./drawing";
@@ -42,6 +42,8 @@
 
   $: ({ meter, wheel } = piece);
   $: bar = barOf(meter);
+  /** Where a step stands on the circle, in turns. When the music swings, the steps come closer two by two. */
+  $: turnOf = (step: number) => swung(meter, piece.swing, step) / bar;
   $: room = roomIn(width, height);
   $: center = { x: (room.left + room.right) / 2, y: (room.top + room.bottom) / 2 };
   $: rim = rimIn(room);
@@ -58,7 +60,7 @@
     const { inner, outer } = bandOf(ring);
     return mix(inner, outer, (lane + 0.5) / LANES[ring]);
   };
-  $: seat = (ring: RingId, step: number, lane: number) => polar(radiusOf(ring, lane), step / bar, center);
+  $: seat = (ring: RingId, step: number, lane: number) => polar(radiusOf(ring, lane), turnOf(step), center);
   $: pebbles = (ring: RingId) => wheel[ring].flatMap((lane, step) => (lane === null ? [] : [{ step, lane, ...seat(ring, step, lane) }]));
 
   /** The figure a ring draws: straight for what strikes, round for what flows. */
@@ -69,6 +71,8 @@
   /** Pebbles shine as the hand passes over them. */
   $: glow = (step: number) => (local === null ? 0 : Math.max(0, 1 - mod(local - step, bar) / 2.2));
   $: count = wheel[active].filter((lane) => lane !== null).length;
+  /** The notes that can go by pairs. */
+  $: pairs = (meter === "6/8" ? [1] : [2, 1]) as Array<Swing["size"]>;
 
   // ─── Writing ───────────────────────────────────────────────────────────
 
@@ -106,7 +110,7 @@
     const open = bandOf(active);
     return {
       ring: band?.ring ?? null,
-      step: mod(Math.round((Math.atan2(dx, -dy) / 2 / Math.PI) * bar), bar),
+      step: mod(Math.round(unswung(meter, piece.swing, (Math.atan2(dx, -dy) / 2 / Math.PI) * bar)), bar),
       lane: between(Math.floor(((radius - open.inner) / (open.outer - open.inner)) * LANES[active]), 0, LANES[active] - 1)
     };
   }
@@ -170,14 +174,14 @@
         <radialGradient id="wheel-pond"><stop offset="0" stop-color="#2a2f74" /><stop offset="0.75" stop-color="#141c4e" /><stop offset="1" stop-color="#0c1338" /></radialGradient>
       </defs>
       <circle cx={center.x} cy={center.y} r={rim} fill="url(#wheel-pond)" />
-      {#if local !== null}<path class="wake" d={wedge(heart, rim, local / bar - 0.07, local / bar, center)} />{/if}
+      {#if local !== null}<path class="wake" d={wedge(heart, rim, turnOf(local) - 0.07, turnOf(local), center)} />{/if}
 
       {#each bands as { ring, inner, outer }}
         <circle class="track" class:active={ring === active} cx={center.x} cy={center.y} r={(inner + outer) / 2} stroke={colorOf(ring)} stroke-width={Math.max(0, outer - inner - 2)} />
       {/each}
       {#each { length: bar } as _, step}
         {@const weight = weightOf(meter, step)}
-        {@const [from, to] = [polar(heart, step / bar, center), polar(rim, step / bar, center)]}
+        {@const [from, to] = [polar(heart, turnOf(step), center), polar(rim, turnOf(step), center)]}
         {#if weight >= 0.5}<line class="spoke" x1={from.x} y1={from.y} x2={to.x} y2={to.y} opacity={weight * 0.35} />{/if}
         {#if step % beatOf(meter) === 0}
           {@const label = polar(rim + (room.small ? -9 : 15), step / bar, center)}
@@ -220,8 +224,8 @@
         ><circle cx={x} cy={y} r="13" /></g>
       {/each}
       {#if local !== null}
-        {@const hand = polar(rim, local / bar, center)}
-        {@const root = polar(heart, local / bar, center)}
+        {@const hand = polar(rim, turnOf(local), center)}
+        {@const root = polar(heart, turnOf(local), center)}
         <line class="hand" x1={root.x} y1={root.y} x2={hand.x} y2={hand.y} />
         <Firefly x={hand.x} y={hand.y} size={room.small ? 4 : 5} />
       {/if}
@@ -272,6 +276,21 @@
         <button on:click={() => spin(1)} disabled={count === 0} aria-label={texts.spinOn}>{texts.spin} ↻</button>
       </div>
     </div>
+
+    <fieldset class="field">
+      <legend>{texts.swing}</legend>
+      <div class="segments">
+        <label><input class="visually-hidden" type="radio" name="swing" checked={!piece.swing} on:change={() => edit({ ...piece, swing: undefined })} />{texts.straight}</label>
+        {#each pairs as size}
+          <label><input class="visually-hidden" type="radio" name="swing" checked={piece.swing !== undefined && (meter === "6/8" || piece.swing.size === size)} on:change={() => edit({ ...piece, swing: { size, late: piece.swing?.late ?? 0.8 } })} data-testid={`swing-${size}`} />{texts.pairs[size]}</label>
+        {/each}
+      </div>
+      {#if piece.swing}
+        {@const { size, late } = piece.swing}
+        <input type="range" min="0.05" max="1" step="0.05" value={late} style={`--played: ${late * 100}%`} aria-label={texts.late} aria-valuetext={`${Math.round(late * 100)} %`} on:input={(event) => edit({ ...piece, swing: { size, late: Number(event.currentTarget.value) } }, event.currentTarget)} data-testid="late" />
+      {/if}
+      <p class="aside">{texts.swingHint}</p>
+    </fieldset>
 
     <section class="field">
       <h2>{texts.grooves}</h2>

@@ -11,8 +11,8 @@ export type Spot = Island & Point & { id: string };
  * Lays the islands of a mode on the sea: the brighter to the right, the tenser to the top. Those that
  * would touch drift apart, except home, which stays where it is.
  */
-export function spotsIn(mode: Mode, size: number, { left, right, top, bottom }: { left: number; right: number; top: number; bottom: number }): Spot[] {
-  const islands = islandsOf(mode);
+export function spotsIn(mode: Mode, size: number, { left, right, top, bottom }: { left: number; right: number; top: number; bottom: number }, visited: Chord[] = []): Spot[] {
+  const islands = islandsOf(mode, visited);
   const lights = islands.map(({ light }) => light);
   const [dark, bright] = [Math.min(...lights), Math.max(...lights)];
   const highest = Math.max(...islands.map(({ tension }) => tension));

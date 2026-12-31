@@ -4,7 +4,7 @@ import { beatKit, KITS, type KitId } from "./drums";
 import { nearest, recordings, type Recording, type RecordingId } from "./samples";
 
 /** A note to play now or soon. Times are in seconds, on the clock of the context. */
-export type Note = { midi: number; velocity: number; at: number; length: number };
+export type Note = { midi: number; velocity: number; at: number; length: number; blue?: boolean };
 export type Play = (note: Note) => void;
 
 type Maker = (context: BaseAudioContext, out: AudioNode, samples: Recording[]) => Play;
@@ -42,15 +42,23 @@ function side(context: BaseAudioContext, pan: number, out: AudioNode): AudioNode
 
 // ─── Recorded instruments ────────────────────────────────────────────────
 
-type Take = Touch & { dark?: number; bright?: number; skip?: number; longest?: number };
+type Take = Touch & { dark?: number; bright?: number; skip?: number; longest?: number; bends?: boolean };
+
+/** The way into a blue note, in semitones around it: from well below, to a place that no key of a piano plays. */
+const BEND = { from: -0.8, to: 0.2, seconds: 0.13 };
 
 /** A soft touch is quieter and darker, as on any instrument. */
-const recorded = ({ dark = 900, bright = 9000, skip = 0, longest = Infinity, ...touch }: Take): Maker =>
+const recorded = ({ dark = 900, bright = 9000, skip = 0, longest = Infinity, bends = false, ...touch }: Take): Maker =>
   (context, out, samples) => (note) => {
     const { pitch, buffer } = nearest(samples, note.midi);
     const source = context.createBufferSource();
     source.buffer = buffer;
-    source.playbackRate.value = 2 ** ((note.midi - pitch) / 12);
+    const speed = (by = 0) => 2 ** ((note.midi + by - pitch) / 12);
+    source.playbackRate.value = speed();
+    if (bends && note.blue) {
+      source.playbackRate.setValueAtTime(speed(BEND.from), note.at);
+      source.playbackRate.linearRampToValueAtTime(speed(BEND.to), note.at + BEND.seconds);
+    }
     const tone = lowpass(context, dark + (bright - dark) * note.velocity ** 1.5 + pitchOf(note.midi) * 2);
     const gain = context.createGain();
     const end = shape(gain.gain, { ...note, length: Math.min(note.length, longest) }, note.velocity ** 1.4, touch);
@@ -69,16 +77,23 @@ const bowed = (stroke: number, take: Take): Maker => (context, out, samples) => 
   };
 };
 
-/** Places in a section of violins: where they sit, how they tune, and when they enter the recording. */
-const DESKS = [{ pan: -0.7, tune: -0.07, from: 0.2 }, { pan: 0, tune: 0.01, from: 0.55 }, { pan: 0.7, tune: 0.08, from: 0.9 }];
+/** A place among those who play the same notes: where it sits, how it tunes in semitones, and when it enters the recording. */
+type Desk = { pan: number; tune: number; from: number };
 
-const ensemble: Maker = (context, out, samples) => (note) => {
+const VIOLINS: Desk[] = [{ pan: -0.7, tune: -0.07, from: 0.2 }, { pan: 0, tune: 0.01, from: 0.55 }, { pan: 0.7, tune: 0.08, from: 0.9 }];
+const TRUMPETS: Desk[] = [{ pan: -0.5, tune: -0.06, from: 0.012 }, { pan: 0, tune: 0.01, from: 0 }, { pan: 0.5, tune: 0.07, from: 0.02 }];
+/** The strings of a piano that nobody has tuned for years. */
+const WORN: Desk[] = [{ pan: -0.3, tune: -0.09, from: 0 }, { pan: 0.3, tune: 0.09, from: 0 }];
+/** A harpsichord key pulls two strings, the second an octave higher. */
+const CHOIRS: Desk[] = [{ pan: -0.15, tune: 0, from: 0 }, { pan: 0.15, tune: 12.02, from: 0 }];
+
+const ensemble = (desks: Desk[], { dark = 2400, bright = 7600, ...touch }: Take): Maker => (context, out, samples) => (note) => {
   const { pitch, buffer } = nearest(samples, note.midi);
-  const tone = lowpass(context, 2400 + 5200 * note.velocity);
+  const tone = lowpass(context, dark + (bright - dark) * note.velocity);
   const gain = context.createGain();
-  const end = shape(gain.gain, note, note.velocity ** 1.3 * 0.6, { attack: 0.26, release: 0.7 });
+  const end = shape(gain.gain, note, note.velocity ** 1.3 * 0.6, touch);
   tone.connect(gain).connect(out);
-  for (const { pan, tune, from } of DESKS) {
+  for (const { pan, tune, from } of desks) {
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = 2 ** ((note.midi - pitch + tune) / 12);
@@ -86,6 +101,16 @@ const ensemble: Maker = (context, out, samples) => (note) => {
     source.start(note.at, from);
     source.stop(end);
   }
+};
+
+/** An amplifier asked for more than it can give: it rounds off every wave, and a note that fades still fills it. */
+const overdriven = (make: Maker): Maker => (context, out, samples) => {
+  const amplifier = context.createWaveShaper();
+  amplifier.curve = Float32Array.from({ length: 2049 }, (_, index) => Math.tanh((index / 1024 - 1) * 14));
+  amplifier.oversample = "2x";
+  const speaker = lowpass(context, 4200);
+  amplifier.connect(speaker).connect(level(context, 0.3, out));
+  return make(context, amplifier, samples);
 };
 
 // ─── Invented instruments ────────────────────────────────────────────────
@@ -100,6 +125,30 @@ const SAW = Array.from({ length: 40 }, (_, index) => 0.6 / (index + 1));
 
 /** The thin square of old consoles, high for only a part of each turn. */
 const pulse = (part: number) => Array.from({ length: 48 }, (_, index) => (Math.sin(Math.PI * (index + 1) * part) * 0.9) / (index + 1));
+
+/** Seconds a computed string is left to ring. */
+const RINGS = 2.5;
+
+/** Strings plucked near their end, computed one every four semitones: the wave runs along each of them, and comes back duller each time. */
+function strings(context: BaseAudioContext, lowest: number, highest: number): Recording[] {
+  const { sampleRate: rate } = context;
+  return Array.from({ length: Math.ceil((highest - lowest) / 4) + 1 }, (_, index) => {
+    const period = Math.round(rate / pitchOf(lowest + index * 4));
+    const buffer = context.createBuffer(1, Math.round(rate * RINGS), rate);
+    const wave = buffer.getChannelData(0);
+    // The quill holds the string an eighth of the way, then lets it go.
+    for (let at = 0; at < period; at++) wave[at] = at < period / 8 ? 0.5 : -0.5 / 7;
+    const kept = 0.001 ** (period / rate / (RINGS * 1.6 - index * 0.2));
+    for (let at = period; at < wave.length; at++) wave[at] = kept * (0.72 * wave[at - period] + 0.28 * (wave[at - period - 1] ?? 0));
+    return { pitch: 69 + 12 * Math.log2(rate / (period + 0.28) / 440), buffer };
+  });
+}
+
+/** Quills pull every string with the same strength: a harpsichord cannot play softer or louder. */
+const harpsichord: Maker = (context, out) => {
+  const play = ensemble(CHOIRS, { attack: 0.001, release: 0.12, dark: 9000, bright: 9000 })(context, out, strings(context, 41, 101));
+  return (note) => play({ ...note, velocity: 0.7 });
+};
 
 function sing(context: BaseAudioContext, note: Note, wave: PeriodicWave, cents = 0): OscillatorNode {
   const voice = context.createOscillator();
@@ -253,6 +302,49 @@ const ocarina: Maker = (context, out) => {
   };
 };
 
+/** Hammers on thin metal rods: a round tone, a small bell that dies at once, and a growl when they are struck hard. */
+const epiano: Maker = (context, out) => (note) => {
+  const pitch = pitchOf(note.midi);
+  const gain = context.createGain();
+  const end = shape(gain.gain, note, note.velocity ** 1.2 * 0.4, { attack: 0.002, release: 0.2, sink: { to: 0.2, in: 0.9 } });
+  gain.connect(out);
+  const tone = context.createOscillator();
+  tone.frequency.value = pitch;
+  tone.connect(gain);
+  // Each of them bends the tone faster than the ear can follow, and hears its own colour.
+  const colors = [1, 14].map((ratio) => {
+    const color = context.createOscillator();
+    color.frequency.value = Math.min(12000, pitch * ratio);
+    const depth = context.createGain();
+    depth.gain.setValueAtTime(pitch * (ratio === 1 ? 1.5 * note.velocity : 0.5), note.at);
+    depth.gain.setTargetAtTime(ratio === 1 ? pitch * 0.2 : 0, note.at, ratio === 1 ? 0.35 : 0.04);
+    color.connect(depth).connect(tone.frequency);
+    return color;
+  });
+  for (const voice of [tone, ...colors]) {
+    voice.start(note.at);
+    voice.stop(end);
+  }
+};
+
+/** The pipes that each drawbar of an electric organ lets in: an octave below the key, then the key, and so on up. */
+const DRAWBARS = [0.7, 0.8, 0.5, 0.5, 0, 0.2, 0, 0.25, 0, 0.07, 0, 0.07, 0, 0, 0, 0.1];
+
+const organ: Maker = (context, out) => {
+  const wave = timbre(context, DRAWBARS);
+  return (note) => {
+    const gain = context.createGain();
+    const end = shape(gain.gain, note, 0.2 * (0.5 + 0.5 * note.velocity), { attack: 0.006, release: 0.05 });
+    gain.connect(out);
+    const voice = sing(context, { ...note, midi: note.midi - 12 }, wave);
+    voice.connect(gain);
+    // The loudspeaker turns in its cabinet.
+    tremble(context, note, [voice], { speed: 6.3, cents: 8, after: 0 }, end);
+    voice.start(note.at);
+    voice.stop(end);
+  };
+};
+
 /** Lead, arpeggio or bass of an old console, by its wave and its touch. */
 const console8 = (strengths: number[], peak: number, touch: Touch, cutoff: number, held: number): Maker => (context, out) => {
   const wave = timbre(context, strengths);
@@ -325,7 +417,18 @@ const VOICES: Record<VoiceId, { recording?: RecordingId; make: Maker }> = {
   violin: { recording: "violin", make: bowed(6, { attack: 0.045, release: 0.24, skip: 0.02, dark: 2200, bright: 11000 }) },
   cello: { recording: "cello", make: bowed(2.1, { attack: 0.04, release: 0.3, skip: 0.035, dark: 1300, bright: 7500 }) },
   horn: { recording: "horn", make: recorded({ attack: 0.035, release: 0.28, skip: 0.04, dark: 700, bright: 6500 }) },
-  strings: { recording: "violin", make: ensemble },
+  strings: { recording: "violin", make: ensemble(VIOLINS, { attack: 0.26, release: 0.7 }) },
+  brass: { recording: "trumpet", make: ensemble(TRUMPETS, { attack: 0.014, release: 0.14, dark: 1400, bright: 8500 }) },
+  saloon: { recording: "piano", make: ensemble(WORN, { attack: 0.001, release: 0.4, dark: 1500, bright: 10000 }) },
+  electric: { recording: "electric", make: recorded({ attack: 0.001, release: 0.1, dark: 1500, bright: 9000, bends: true }) },
+  drive: { recording: "electric", make: overdriven(recorded({ attack: 0.001, release: 0.12, dark: 3000, bright: 9000, bends: true })) },
+  upright: { recording: "bass", make: recorded({ attack: 0.004, release: 0.1, dark: 260, bright: 1500, sink: { to: 0.2, in: 0.45 } }) },
+  sax: { recording: "sax", make: recorded({ attack: 0.02, release: 0.12, skip: 0.02, dark: 1100, bright: 9000, bends: true }) },
+  trumpet: { recording: "trumpet", make: recorded({ attack: 0.012, release: 0.1, skip: 0.01, dark: 1200, bright: 10000, bends: true }) },
+  reeds: { recording: "reeds", make: recorded({ attack: 0.02, release: 0.09, skip: 0.05, dark: 1400, bright: 9000, bends: true }) },
+  harpsichord: { make: harpsichord },
+  epiano: { make: epiano },
+  organ: { make: organ },
   bows: { recording: "violin", make: recorded({ attack: 0.008, release: 0.14, dark: 2000, bright: 10000, skip: 0.03, longest: 0.13 }) },
   mist: { make: mist },
   choir: { make: choir },

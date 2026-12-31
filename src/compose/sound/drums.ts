@@ -1,7 +1,7 @@
 import { createSeededRandom, type Random } from "../../generation/random";
 import { CYMBAL, DRUMS } from "../perform";
 
-export const KITS = ["soft", "hands", "taiko", "kit", "retro"] as const;
+export const KITS = ["soft", "hands", "taiko", "kit", "retro", "bell", "jazz", "club"] as const;
 export type KitId = (typeof KITS)[number];
 
 /** Sound of one drum at each moment, in seconds after the hit. */
@@ -57,6 +57,13 @@ function metal(tools: Tools, low: number, high: number, decay: number, attack = 
 
 const mix = (...parts: Array<[Stroke, number]>): Stroke => (t) => parts.reduce((sum, [stroke, gain]) => sum + stroke(t) * gain, 0);
 
+/** The same stroke a moment later. */
+const later = (seconds: number, stroke: Stroke): Stroke => (t) => (t < seconds ? 0 : stroke(t - seconds));
+
+/** Hands that clap almost together. */
+const clap = (tools: Tools): Stroke =>
+  mix(...[0, 0.011, 0.021].map((late): [Stroke, number] => [later(late, hiss(tools, 900, 5200, 0.006)), 1]), [later(0.03, hiss(tools, 900, 4200, 0.07)), 0.7]);
+
 type Drum = { seconds: number; gain: number; stroke: (tools: Tools) => Stroke };
 const drum = (seconds: number, gain: number, stroke: Drum["stroke"]): Drum => ({ seconds, gain, stroke });
 
@@ -107,6 +114,30 @@ const BOOKS: Record<KitId, Record<number, Drum>> = {
     [DRUMS.grain]: drum(0.1, 0.12, (tools) => crackle(tools, 22000, 0.014)),
     [DRUMS.wood]: drum(0.12, 0.16, () => (t) => Math.sign(Math.sin(TURN * (t < 0.03 ? 990 : 1320) * t)) * fall(t, 0.03)),
     [CYMBAL]: drum(0.9, 0.22, (tools) => crackle(tools, 14000, 0.25))
+  },
+  // Two drums of wood and skin, a gourd in its net of seeds, and an iron bell.
+  bell: {
+    [DRUMS.low]: drum(0.9, 0.8, (tools) => mix([skin(118, 88, 0.03, 0.2), 1], [ring([[173, 0.35, 0.1], [231, 0.2, 0.06]]), 1], [hiss(tools, 120, 1800, 0.012), 0.6])),
+    [DRUMS.bright]: drum(0.4, 0.42, (tools) => mix([skin(392, 341, 0.012, 0.07), 1], [ring([[561, 0.4, 0.045], [803, 0.25, 0.03]]), 1], [hiss(tools, 1200, 7500, 0.01), 0.8])),
+    [DRUMS.grain]: drum(0.25, 0.2, (tools) => mix([hiss(tools, 2600, 9500, 0.022, 0.006), 1], [later(0.035, hiss(tools, 2600, 9500, 0.03, 0.01)), 0.55])),
+    [DRUMS.wood]: drum(0.8, 0.3, (tools) => mix([ring([[842, 0.7, 0.17], [1693, 0.4, 0.11], [2381, 0.34, 0.08], [3460, 0.2, 0.05], [5120, 0.12, 0.03]]), 1], [hiss(tools, 2500, 9000, 0.004), 0.5])),
+    [CYMBAL]: drum(1.2, 0.24, (tools) => hiss(tools, 2600, 9500, 0.3, 0.05))
+  },
+  // A stick on a great cymbal, brushes, and a foot on two small ones.
+  jazz: {
+    [DRUMS.low]: drum(0.5, 0.6, (tools) => mix([skin(96, 58, 0.025, 0.15, 0.003), 1], [hiss(tools, 200, 1500, 0.008), 0.4])),
+    [DRUMS.bright]: drum(0.5, 0.36, (tools) => mix([hiss(tools, 1000, 8000, 0.08, 0.008), 1], [ring([[196, 0.3, 0.06], [322, 0.15, 0.04]]), 1])),
+    [DRUMS.grain]: drum(1.4, 0.26, (tools) => mix([metal(tools, 3200, 9800, 0.32), 0.55], [ring([[3150, 0.5, 0.05], [4730, 0.4, 0.04], [6900, 0.3, 0.03]]), 0.8])),
+    [DRUMS.wood]: drum(0.2, 0.22, (tools) => mix([metal(tools, 4200, 9500, 0.028), 0.7], [hiss(tools, 3500, 11000, 0.02, 0.003), 0.9])),
+    [CYMBAL]: drum(3, 0.3, (tools) => metal(tools, 1900, 8500, 0.9, 0.004))
+  },
+  // Circuits that do not try to pass for drums: a deep one, a clap, and two hisses, one closed, one open.
+  club: {
+    [DRUMS.low]: drum(0.7, 0.9, (tools) => mix([skin(190, 47, 0.026, 0.2, 0.0006), 1], [hiss(tools, 1500, 6000, 0.003), 0.35])),
+    [DRUMS.bright]: drum(0.5, 0.42, clap),
+    [DRUMS.grain]: drum(0.12, 0.16, (tools) => mix([metal(tools, 7500, 13500, 0.016), 0.6], [hiss(tools, 8000, 15000, 0.018), 0.9])),
+    [DRUMS.wood]: drum(0.5, 0.2, (tools) => mix([metal(tools, 7000, 13500, 0.13), 0.6], [hiss(tools, 7500, 15000, 0.12), 0.8])),
+    [CYMBAL]: drum(1.8, 0.26, (tools) => metal(tools, 4000, 12500, 0.45))
   }
 };
 

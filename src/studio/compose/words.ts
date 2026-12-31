@@ -190,6 +190,8 @@ const fr = {
     spans: { 1: "1 mesure", 2: "2 mesures" },
     magnet: "Aimant",
     magnetHint: "Les notes qui durent glissent vers la note la plus proche de l'accord.",
+    blue: "Notes bleues",
+    blueHint: "La troisième et la septième note de la gamme descendent d'un demi-ton, comme dans le blues.",
     apart: (index: number) => `Tu écris la constellation ${index} à part. Le thème ne change pas.`,
     backToTheme: "Revenir au thème"
   },
@@ -258,6 +260,11 @@ const fr = {
     spin: "Tourner",
     spinBack: "Tourner l'anneau en arrière",
     spinOn: "Tourner l'anneau en avant",
+    swing: "Balancement",
+    straight: "Droit",
+    pairs: { 2: "En croches", 1: "En doubles" },
+    late: "Force du balancement",
+    swingHint: "Les notes vont par deux : une longue, une courte. En croches, c'est le swing du jazz. En doubles, celui du hip-hop.",
     grooves: "Des roues qui roulent déjà",
     groove: { lullaby: "Berceuse", stroll: "Balade", dance: "Danse", gallop: "Galop", rain: "Pluie" } satisfies Record<GrooveId, string>
   },
@@ -287,7 +294,21 @@ const fr = {
       hands: "Mains",
       taiko: "Grands tambours",
       kit: "Batterie",
-      retro: "Boîte à rythmes"
+      retro: "Batterie console",
+      harpsichord: "Clavecin",
+      saloon: "Piano de saloon",
+      epiano: "Piano électrique",
+      organ: "Orgue",
+      reeds: "Harmonica",
+      electric: "Guitare électrique",
+      drive: "Guitare saturée",
+      upright: "Contrebasse",
+      sax: "Saxophone",
+      trumpet: "Trompette",
+      brass: "Cuivres",
+      bell: "Cloche et tambours",
+      jazz: "Batterie de jazz",
+      club: "Boîte à rythmes"
     } satisfies Record<VoiceId, string>,
     passage: (index: number, letter: string) => `Niveau de l'eau, passage ${index}, partie ${letter}`,
     passageName: (index: number) => `Passage ${index}`,
@@ -305,7 +326,8 @@ const fr = {
     roles: {
       thread: ["Fil", "Une ligne lente qui glisse sous la mélodie."],
       shadow: ["Ombre", "La mélodie, doublée quelques notes plus bas."],
-      echo: ["Écho", "La mélodie revient une demi-mesure plus tard."]
+      echo: ["Écho", "La mélodie revient une demi-mesure plus tard."],
+      answer: ["Réponse", "Quelqu'un écoute, et répond à la mélodie dans ses silences."]
     } satisfies Record<CounterRole, [string, string]>
   },
 
@@ -617,6 +639,8 @@ const en: typeof fr = {
     spans: { 1: "1 bar", 2: "2 bars" },
     magnet: "Magnet",
     magnetHint: "Notes that last slide to the nearest note of the chord.",
+    blue: "Blue notes",
+    blueHint: "The third and seventh notes of the scale come down half a step, as in the blues.",
     apart: (index) => `You are writing constellation ${index} on its own. The theme does not change.`,
     backToTheme: "Back to the theme"
   },
@@ -685,6 +709,11 @@ const en: typeof fr = {
     spin: "Turn",
     spinBack: "Turn the ring backward",
     spinOn: "Turn the ring forward",
+    swing: "Swing",
+    straight: "Straight",
+    pairs: { 2: "In eighths", 1: "In sixteenths" },
+    late: "Amount of swing",
+    swingHint: "Notes go by pairs: a long one, a short one. In eighths, it is the swing of jazz. In sixteenths, that of hip-hop.",
     grooves: "Wheels that already roll",
     groove: { lullaby: "Lullaby", stroll: "Stroll", dance: "Dance", gallop: "Gallop", rain: "Rain" }
   },
@@ -714,7 +743,21 @@ const en: typeof fr = {
       hands: "Hands",
       taiko: "Big drums",
       kit: "Drum kit",
-      retro: "Drum machine"
+      retro: "Console drums",
+      harpsichord: "Harpsichord",
+      saloon: "Saloon piano",
+      epiano: "Electric piano",
+      organ: "Organ",
+      reeds: "Harmonica",
+      electric: "Electric guitar",
+      drive: "Distorted guitar",
+      upright: "Double bass",
+      sax: "Saxophone",
+      trumpet: "Trumpet",
+      brass: "Brass",
+      bell: "Bell and drums",
+      jazz: "Jazz drums",
+      club: "Drum machine"
     },
     passage: (index, letter) => `Water level, passage ${index}, part ${letter}`,
     passageName: (index) => `Passage ${index}`,
@@ -732,7 +775,8 @@ const en: typeof fr = {
     roles: {
       thread: ["Thread", "A slow line that glides under the melody."],
       shadow: ["Shadow", "The melody, doubled a few notes lower."],
-      echo: ["Echo", "The melody comes back half a bar later."]
+      echo: ["Echo", "The melody comes back half a bar later."],
+      answer: ["Answer", "Someone listens, and answers the melody in its silences."]
     }
   },
 

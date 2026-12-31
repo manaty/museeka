@@ -4,7 +4,7 @@
   import { cueOf, type CueId } from "../../compose/game";
   import { passages, type Sound } from "../../compose/perform";
   import { cellSize, type Piece } from "../../compose/piece";
-  import { barOf } from "../../compose/rhythm";
+  import { barOf, unswung } from "../../compose/rhythm";
   import { Player, playOnce } from "../../compose/sound/player";
   import { mod } from "../../compose/theory";
   import { bringBack, during, firstOf } from "../../compose/tide";
@@ -54,7 +54,7 @@
   /** When the drawing was first seen. */
   let seen = Infinity;
   let tuning = false;
-  /** The step being heard, null in silence. */
+  /** The step being heard, as it is written, null in silence. */
   let at: number | null = null;
   /** The same in the whole piece, and where a land waits for the music. */
   let now: number | null = null;
@@ -110,7 +110,8 @@
     seen = Math.min(seen, time);
     playing = player.playing;
     tuning = player.wanted && !playing;
-    at = player.position();
+    const heard = player.position();
+    at = heard === null ? null : unswung(piece.meter, piece.swing, heard);
     now = at === null ? null : at + (near ? starts[passage] : 0);
     if (now !== null) place = now;
   }

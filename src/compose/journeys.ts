@@ -34,10 +34,12 @@ const FAR = {
   shady: [FIVE, FOUR, FLAT_SIX, major(1, 1), major(0, 0)]
 };
 
-/** Every chord within reach, seven from the scale and a few from further away. */
-export function islandsOf(mode: Mode): Island[] {
+/** Every chord within reach: seven from the scale, a few from further away, and those a journey already goes through. */
+export function islandsOf(mode: Mode, visited: Chord[] = []): Island[] {
   const near = Array.from({ length: STEPS }, (_, degree): Chord => ({ degree }));
-  const far = FAR[isShady(mode) ? "shady" : "bright"].filter((chord) => natural(mode, chord).borrowed);
+  const far = [...FAR[isShady(mode) ? "shady" : "bright"], ...visited.map(({ color: _color, ...chord }) => chord)].filter(
+    (chord, index, all) => natural(mode, chord).borrowed && all.findIndex((each) => sameChord(each, chord)) === index
+  );
   return [...near, ...far].map((chord) => ({
     chord,
     light: lightOf(mode, chord),
