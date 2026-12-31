@@ -58,7 +58,7 @@ Morceaux, terrain et île restent dans le navigateur (`localStorage`). L'île po
 
 ## D'un enregistrement aux notes
 
-Un MP3 (ou M4A, WAV, OGG, FLAC) ajouté dans **Mon île** ou dans **MIDI** est écouté sur l'appareil, sans rien envoyer. On voit ce qui est entendu, on compare l'original et les notes, on règle le détail, on retire ou on ajoute une note du doigt, et on choisit qui joue la mélodie, les accords et la basse. Le morceau est ensuite gardé comme un fichier MIDI, ou téléchargé.
+Un MP3 (ou M4A, WAV, OGG, FLAC) ajouté ou déposé dans **Mon île** ou dans **MIDI** est écouté sur l'appareil, sans rien envoyer. On voit ce qui est entendu, on compare l'original et les notes, on règle le détail, on retire ou on ajoute une note, du doigt ou avec les flèches et Entrée, et on choisit qui joue la mélodie, les accords et la basse. Le morceau est ensuite gardé comme un fichier MIDI, ou téléchargé.
 
 L'oreille est dans `src/hearing/`. Elle travaille dans des workers (`src/studio/hearing/ear.ts`), deux secondes de son à la fois :
 

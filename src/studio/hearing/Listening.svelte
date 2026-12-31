@@ -13,14 +13,14 @@
   import { midiToNoteName } from "../../music/notes";
   import { t } from "../../ui/i18n";
   import { instrumentIds, instrumentName } from "../../ui/names";
-  import { formatTime } from "../../ui/tracks";
+  import { formatTime, noteLabel } from "../../ui/tracks";
   import { createListener } from "../instruments/listen";
   import { loadLooks } from "../instruments/looks";
   import "../kit.css";
   import { download, makeMidiId, type StoredMidi } from "../storage";
   import { lengthOf, listenTo, LONGEST, soundOf, together, type Listening } from "./ear";
   import "./hearing.css";
-  import { glowOf, HIGHEST, paintGlow, paintMoments, paintStars, prepared, starAt, TURN, type Star, type View } from "./sky";
+  import { glowOf, HIGHEST, paintGlow, paintMoments, paintRing, paintStars, prepared, starAt, starFrom, TURN, type Star, type View } from "./sky";
   import { words } from "./words";
 
   export let file: File;
@@ -41,6 +41,9 @@
   const WAITING = "#8f9fff";
   /** Likelihood a note needs, from the most detail to the least. */
   const [ALL, FEW] = [0.3, 0.9];
+  const needed = (detail: number) => FEW + (ALL - FEW) * detail;
+  /** Seconds after which a note is missed, rather than played late: nobody follows the music while the page is out of sight. */
+  const MISSED = 0.2;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
   const title = file.name.replace(/\.[^.]+$/, "").replace(/_/g, " ");
@@ -72,16 +75,22 @@
   let mode: (typeof MODES)[number] = "both";
   let time = 0;
   let playing = false;
+  /** How many times instruments are being waited for. */
+  let loading = 0;
   let frame = 0;
   let before = performance.now();
   let view: View = { from: 0, seconds: MOST_SECONDS, low: LOWEST, high: HIGHEST };
   let shine = { glow: 1, stars: 0 };
   let press: { x: number; y: number; time: number; moving: boolean } | null = null;
+  /** The note reached with the keyboard, by name, and what is said of it. */
+  let inHand = "";
+  let said = "";
+  let withKeys = false;
 
   const nameOf = ({ start, midi }: Pick<HeardNote, "start" | "midi">) => `${start.toFixed(3)} ${midi}`;
 
   $: possible = (understood?.notes ?? []).map((note) => (nameOf(note) in decided ? { ...note, sure: decided[nameOf(note)] ? 1 : 0 } : note));
-  $: notes = pickNotes(possible, FEW + (ALL - FEW) * detail);
+  $: notes = pickNotes(possible, needed(detail));
   $: voices = voicesOf(notes);
   $: counts = VOICES.map((voice) => ({ voice, count: voices.filter((other) => other === voice).length })).filter(({ count }) => count > 0);
   $: played = notes.flatMap((note, index) => (resting[voices[index]] ? [] : [{ ...note, voice: voices[index], instrument: players[voices[index]] }]));
@@ -94,7 +103,8 @@
   $: range = { low: pitches.reduce((a, b) => Math.min(a, b)) - 2, high: pitches.reduce((a, b) => Math.max(a, b)) + 2 };
   $: bars = understood ? understood.pulse.beats.filter((_, index) => (index - understood!.pulse.first) % understood!.pulse.bar === 0) : [];
   $: tempo = understood ? (understood.pulse.steady ? words.steady(Math.round(60 / (understood.pulse.beats[1] - understood.pulse.beats[0]))) : words.free) : "";
-  $: status = phase === "opening" ? words.opening : phase === "hearing" ? words.hearing(Math.floor(share * 100)) : phase === "heard" ? `${words.heard(notes.length)}, ${tempo}` : "";
+  $: status = phase === "opening" ? words.opening : phase === "hearing" ? words.hearing : phase === "heard" ? `${words.heard(notes.length)}, ${tempo}` : "";
+  $: waiting = loading > 0 && !playing;
   $: recording?.setVolume(mode === "notes" ? 0 : mode === "both" ? 0.6 : 1);
   $: listener.hush(!playing || mode === "original");
   $: if (strip && phase === "heard") paintStrip(stars, range);
@@ -117,18 +127,16 @@
   // ─── Hearing ───────────────────────────────────────────────────────────
 
   async function listen() {
-    const address = URL.createObjectURL(file);
-    const length = await lengthOf(address);
-    URL.revokeObjectURL(address);
-    if (length && length > LONGEST) return fail(words.tooLong(file.name, LONGEST / 60));
+    const isTooLong = (seconds = 0) => Math.floor(seconds) > LONGEST;
     let buffer: AudioBuffer;
     try {
+      if (isTooLong(await lengthOf(file))) return fail(words.tooLong(file.name, LONGEST / 60));
       buffer = await soundOf(file);
     } catch {
       return fail(words.unreadable(file.name));
     }
     if (closed) return;
-    if (buffer.duration > LONGEST) return fail(words.tooLong(file.name, LONGEST / 60));
+    if (isTooLong(buffer.duration)) return fail(words.tooLong(file.name, LONGEST / 60));
     duration = buffer.duration;
     phase = "hearing";
     let turns = 0;
@@ -144,7 +152,12 @@
       console.error(caught);
       return fail(words.failed(file.name));
     }
-    if (understood.notes.every(({ sure }) => sure < ALL)) return fail(words.silent(file.name));
+    const surest = understood.notes.reduce((most, { sure }) => Math.max(most, sure), 0);
+    if (surest < ALL) return fail(words.silent(file.name));
+    if (surest < needed(detail)) {
+      detail = 1;
+      notice = words.unsure;
+    }
     recording = new Recording(buffer);
     phase = "heard";
     void listener.load(Object.values(players)).catch(console.error); // said again if it still fails when playing
@@ -179,6 +192,8 @@
     paintMoments(context, size, view, bars, "rgba(255, 246, 230, 0.09)");
     paintStars(context, size, view, stars, playing ? time : -1, shine.stars);
     paintMoments(context, size, view, [time], "#fff6e6");
+    const held = inHand && stars.find((star) => nameOf(star) === inHand);
+    if (held) paintRing(context, size, view, held);
   }
 
   /** The whole song on one line. */
@@ -191,20 +206,36 @@
 
   // ─── Listening to it ───────────────────────────────────────────────────
 
-  async function play() {
-    if (!recording) return;
+  /** Waits for the instruments that are about to be heard, and says so if they do not come. */
+  async function gather(instruments: InstrumentId[]): Promise<boolean> {
     notice = "";
+    loading++;
     try {
-      await listener.prepare([...new Set(played.map(({ instrument }) => instrument))]);
+      await listener.prepare(instruments);
+      return !closed;
     } catch (caught) {
       console.error(caught);
       notice = words.noSound;
-      return;
+      return false;
+    } finally {
+      loading--;
     }
-    if (closed) return;
+  }
+
+  /** The original needs no instrument. */
+  const heardNow = () => (mode === "original" ? [] : [...new Set(played.map(({ instrument }) => instrument))]);
+
+  async function play() {
+    letGo();
+    if (!recording || !(await gather(heardNow())) || playing) return;
     if (time >= duration - 0.1) time = 0;
     playing = true;
     recording.play(time);
+  }
+
+  function changeMode(choice: typeof mode) {
+    mode = choice;
+    if (playing) void gather(heardNow());
   }
 
   function pause() {
@@ -219,7 +250,7 @@
     time = recording.time;
     if (mode !== "original") {
       for (const { start, end, midi, velocity, instrument } of played) {
-        if (start < last || start >= time) continue;
+        if (start < last || start >= time || time - start > MISSED) continue;
         listener.sound({ generator: "note", instrument, baseNote: midiToNoteName(midi), duration: end - start, velocity }, time - start);
       }
     }
@@ -227,21 +258,20 @@
   }
 
   function seek(to: number) {
+    letGo();
     time = Math.max(0, Math.min(duration, to));
     if (playing) recording?.play(time);
   }
 
-  async function give(voice: Voice, instrument: InstrumentId) {
+  function give(voice: Voice, instrument: InstrumentId) {
     players = { ...players, [voice]: instrument };
-    try {
-      await listener.load([instrument]);
-    } catch (caught) {
-      console.error(caught);
-      notice = words.noSound;
-    }
+    void gather([instrument]);
   }
 
-  // ─── The sky under a finger ────────────────────────────────────────────
+  // ─── The sky under a finger, or under the keys ─────────────────────────
+
+  /** Takes a note out of the song, or puts it in. */
+  const change = (star: Star) => (decided = { ...decided, [nameOf(star)]: star.faint });
 
   function pressDown(event: PointerEvent) {
     if (phase !== "heard" || !event.isPrimary || event.button !== 0) return;
@@ -263,7 +293,37 @@
     if (moving) return;
     const { left, top } = sky.getBoundingClientRect();
     const star = starAt(stars, { width: sky.clientWidth, height: sky.clientHeight }, view, event.clientX - left, event.clientY - top);
-    if (star) decided = { ...decided, [nameOf(star)]: star.faint };
+    if (star) change(star);
+  }
+
+  function letGo() {
+    inHand = "";
+    said = "";
+  }
+
+  const tell = ({ start, midi, faint }: Star) => (said = words.note(`${noteLabel(midiToNoteName(midi))!.name} ${Math.floor(midi / 12) - 1}`, formatTime(start), !faint));
+
+  /** From one note to another with the arrows: the music waits at each of them. */
+  function walk(event: KeyboardEvent) {
+    if (phase !== "heard" || event.altKey || event.ctrlKey || event.metaKey) return;
+    const held = stars.find((star) => nameOf(star) === inHand);
+    if (event.key === "Enter" && held) {
+      change(held);
+      tell({ ...held, faint: !held.faint });
+    }
+    if (!event.key.startsWith("Arrow")) return;
+    event.preventDefault();
+    const next = starFrom(stars, held ?? { start: time, end: time, midi: -Infinity }, event.key);
+    if (!next) return;
+    if (playing) pause();
+    seek(next.start);
+    inHand = nameOf(next);
+    tell(next);
+  }
+
+  function leaveSky() {
+    letGo();
+    withKeys = false;
   }
 
   // ─── Keeping it ────────────────────────────────────────────────────────
@@ -300,7 +360,7 @@
   <header>
     <div>
       <h1 id="hearing-title" tabindex="-1" bind:this={heading}>{title}</h1>
-      <p aria-live={phase === "hearing" ? "off" : "polite"} data-testid="hearing-status">{status}</p>
+      <p aria-live="polite" data-testid="hearing-status">{status}{#if phase === "hearing"}<span aria-hidden="true">{words.percent(Math.floor(share * 100))}</span>{/if}</p>
     </div>
     <button class="round" on:click={onClose} aria-label={words.close} data-testid="hearing-close">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
@@ -309,12 +369,28 @@
 
   {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
 
-  <canvas class="sky" bind:this={sky} aria-label={words.sky} hidden={phase === "failed"} data-testid="hearing-sky" on:pointerdown={pressDown} on:pointermove={pressMove} on:pointerup={pressUp} on:pointercancel={() => (press = null)}></canvas>
+  <canvas
+    class="sky"
+    bind:this={sky}
+    role={phase === "heard" ? "application" : "img"}
+    aria-label={phase === "heard" ? `${words.sky} ${words.keys}` : words.sky}
+    tabindex={phase === "heard" ? 0 : undefined}
+    hidden={phase === "failed"}
+    data-testid="hearing-sky"
+    on:pointerdown={pressDown}
+    on:pointermove={pressMove}
+    on:pointerup={pressUp}
+    on:pointercancel={() => (press = null)}
+    on:keydown={walk}
+    on:focus={() => (withKeys = sky.matches(":focus-visible"))}
+    on:blur={leaveSky}
+  ></canvas>
+  <p class="visually-hidden" aria-live="polite" data-testid="hearing-note">{waiting ? words.loading : said}</p>
   <div class="strip" hidden={phase === "failed"}>
     <canvas bind:this={strip} aria-hidden="true"></canvas>
     {#if phase === "heard"}
       <span style={`left: ${(view.from / duration) * 100}%; width: ${Math.min(1, view.seconds / duration) * 100}%`} aria-hidden="true"></span>
-      <input type="range" min="0" max={duration} step="0.05" value={time} aria-label={words.place} on:input={(event) => seek(Number(event.currentTarget.value))} data-testid="hearing-seek" />
+      <input type="range" min="0" max={duration} step="0.05" value={time} aria-label={words.place} aria-valuetext={formatTime(time)} on:input={(event) => seek(Number(event.currentTarget.value))} data-testid="hearing-seek" />
     {/if}
   </div>
 
@@ -322,16 +398,16 @@
     <p class="aside">{words.alone}</p>
   {:else if phase === "heard"}
     <div class="player">
-      <button class="round solid" on:click={playing ? pause : play} aria-label={playing ? t("pause") : t("play")} data-testid="hearing-play">
+      <button class="round solid" on:click={playing ? pause : play} aria-label={playing ? t("pause") : t("play")} aria-busy={waiting} data-testid="hearing-play">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d={playing ? "M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" : "M8 4.8v14.4L19.5 12Z"} /></svg>
       </button>
-      <time>{formatTime(time)} / {formatTime(duration)}</time>
+      <time>{waiting ? words.loading : `${formatTime(time)} / ${formatTime(duration)}`}</time>
       <div class="segments" role="radiogroup" aria-label={words.listenTo}>
         {#each MODES as choice}
-          <label><input class="visually-hidden" type="radio" name="hearing-mode" value={choice} bind:group={mode} />{words.modes[choice]}</label>
+          <label><input class="visually-hidden" type="radio" name="hearing-mode" value={choice} checked={mode === choice} on:change={() => changeMode(choice)} />{words.modes[choice]}</label>
         {/each}
       </div>
-      <p class="aside">{words.touch}</p>
+      <p class="aside">{withKeys ? words.keys : words.touch}</p>
     </div>
 
     <div class="choices">
@@ -350,7 +426,7 @@
       </ul>
       <label class="detail">
         {words.detail}
-        <input type="range" min="0" max="1" step="0.05" bind:value={detail} style={`--played: ${detail * 100}%`} data-testid="hearing-detail" />
+        <input type="range" min="0" max="1" step="0.05" bind:value={detail} aria-valuetext={`${Math.round(detail * 100)} %`} style={`--played: ${detail * 100}%`} data-testid="hearing-detail" />
         <span><small>{words.essential}</small><small>{words.everything}</small></span>
       </label>
     </div>

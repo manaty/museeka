@@ -3,13 +3,16 @@ import { locale } from "../../ui/i18n";
 
 const fr = {
   opening: "Ouverture du morceau",
-  hearing: (percent: number) => `Écoute en cours : ${percent} %`,
+  hearing: "Écoute en cours",
+  percent: (percent: number) => ` : ${percent} %`,
   alone: "Tout se passe sur ton appareil : ta musique n'est envoyée nulle part.",
   heard: (notes: number) => (notes === 1 ? "1 note entendue" : `${notes} notes entendues`),
   steady: (tempo: number) => `à ${tempo} battements par minute`,
   free: "avec un tempo libre",
   touch: "Touche une note pour l'enlever, une lueur pour l'ajouter.",
-  sky: "Les notes entendues, les plus aiguës en haut. Glisse pour avancer ou reculer.",
+  keys: "Flèches : aller d'une note à l'autre. Entrée : l'enlever ou l'ajouter. Espace : écouter.",
+  sky: "Les notes entendues, les plus aiguës en haut.",
+  note: (name: string, moment: string, inSong: boolean) => `${name}, à ${moment}, ${inSong ? "dans le morceau" : "hors du morceau"}`,
   place: "Moment du morceau",
   listenTo: "Écouter",
   modes: { original: "L'original", both: "Les deux", notes: "Les notes" },
@@ -23,24 +26,30 @@ const fr = {
   keep: "Garder ce morceau",
   download: "Télécharger le MIDI",
   close: "Fermer",
+  loading: "Chargement des sons",
+  dropNow: "Lâche-le ici",
   honest: "Un instrument seul s'entend le mieux. D'un morceau entier, il reste ce qui ressort, sans les percussions. Avant de le partager, vérifie que tu en as le droit.",
   thanks: "Notes trouvées grâce à",
   unreadable: (name: string) => `Ce navigateur ne sait pas lire « ${name} ». Essaie avec un fichier MP3, M4A ou WAV.`,
   tooLong: (name: string, minutes: number) => `« ${name} » dure plus de ${minutes} minutes. Choisis un morceau plus court.`,
   silent: (name: string) => `Aucune note n'a été entendue dans « ${name} ».`,
+  unsure: "Rien ne ressort dans ce morceau : voici tout ce qui pourrait être une note.",
   failed: (name: string) => `L'écoute de « ${name} » s'est arrêtée. Ferme les autres onglets, puis réessaie.`,
-  noSound: "Les instruments n'ont pas pu être chargés. Vérifie ta connexion, puis réessaie."
+  noSound: "Les instruments n'ont pas pu être chargés. Vérifie ta connexion, puis réessaie. L'original s'écoute sans eux."
 };
 
 const en: typeof fr = {
   opening: "Opening the song",
-  hearing: (percent) => `Listening: ${percent}%`,
+  hearing: "Listening",
+  percent: (percent) => `: ${percent}%`,
   alone: "Everything happens on your device: your music is not sent anywhere.",
   heard: (notes) => (notes === 1 ? "1 note heard" : `${notes} notes heard`),
   steady: (tempo) => `at ${tempo} beats a minute`,
   free: "with a free tempo",
   touch: "Touch a note to remove it, a glimmer to add it.",
-  sky: "The notes heard, the highest at the top. Drag to move through the song.",
+  keys: "Arrows: go from one note to another. Enter: remove it or add it. Space: listen.",
+  sky: "The notes heard, the highest at the top.",
+  note: (name, moment, inSong) => `${name}, at ${moment}, ${inSong ? "in the song" : "not in the song"}`,
   place: "Place in the song",
   listenTo: "Listen to",
   modes: { original: "The original", both: "Both", notes: "The notes" },
@@ -54,13 +63,16 @@ const en: typeof fr = {
   keep: "Keep this song",
   download: "Download the MIDI",
   close: "Close",
+  loading: "Loading the sounds",
+  dropNow: "Drop it here",
   honest: "A single instrument is heard best. From a full song, what stands out is kept, without the drums. Before you share it, make sure you have the right to.",
   thanks: "Notes found thanks to",
   unreadable: (name) => `This browser cannot read “${name}”. Try an MP3, M4A or WAV file.`,
   tooLong: (name, minutes) => `“${name}” is longer than ${minutes} minutes. Choose a shorter song.`,
   silent: (name) => `No notes were heard in “${name}”.`,
+  unsure: "Nothing stands out in this song: here is everything that could be a note.",
   failed: (name) => `Listening to “${name}” stopped. Close other tabs, then try again.`,
-  noSound: "The instruments could not be loaded. Check your connection, then try again."
+  noSound: "The instruments could not be loaded. Check your connection, then try again. The original can be heard without them."
 };
 
 export const words = locale === "fr" ? fr : en;

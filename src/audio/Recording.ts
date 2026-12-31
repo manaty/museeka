@@ -32,7 +32,7 @@ export class Recording {
   }
 
   dispose(): void {
-    this.source?.dispose();
+    this.pause(); // a sound that still plays stays in memory
     this.output.dispose();
   }
 }

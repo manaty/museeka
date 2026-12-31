@@ -10,7 +10,8 @@
   import { instrumentName } from "../../ui/names";
   import { formatTime, trackInfo } from "../../ui/tracks";
   import { isSound, SONG_FILES } from "../hearing/ear";
-  import Listening from "../hearing/Listening.svelte";
+  import DropZone from "../hearing/DropZone.svelte";
+  import Recordings from "../hearing/Recordings.svelte";
   import { createListener } from "../instruments/listen";
   import "../kit.css";
   import "../midi/midi.css";
@@ -79,10 +80,13 @@
     corpusNotice = "";
   }
 
-  async function addFiles(event: Event) {
+  function pickFiles(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
-    const files = [...(input.files ?? [])];
+    void takeFiles([...(input.files ?? [])]);
     input.value = "";
+  }
+
+  async function takeFiles(files: File[]) {
     notice = "";
     for (const file of files) {
       if (isSound(file)) {
@@ -135,6 +139,7 @@
     } finally {
       loading = false;
     }
+    if (toHear.length > 0) return;
     if (time >= duration) time = 0;
     listener.hush(false);
     playing = true;
@@ -208,7 +213,7 @@
     <aside>
       <label class="main">
         {words.add}
-        <input class="visually-hidden" type="file" accept={SONG_FILES} multiple on:change={addFiles} data-testid="midi-file" />
+        <input class="visually-hidden" type="file" accept={SONG_FILES} multiple on:change={pickFiles} data-testid="midi-file" />
       </label>
       <ul class="library" aria-label={words.library} data-testid="midi-library">
         {#each library as midi (midi.id)}
@@ -321,15 +326,7 @@
       </article>
     {/if}
   </div>
+  <DropZone open={toHear.length === 0} onFiles={takeFiles} />
 </section>
 
-{#each toHear.slice(0, 1) as file (file)}
-  <Listening
-    {file}
-    onKeep={(midi) => {
-      toHear = toHear.slice(1);
-      addSong(midi);
-    }}
-    onClose={() => (toHear = toHear.slice(1))}
-  />
-{/each}
+<Recordings bind:files={toHear} onKeep={addSong} />

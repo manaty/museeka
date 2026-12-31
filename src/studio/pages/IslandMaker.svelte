@@ -11,7 +11,8 @@
   import { instrumentName } from "../../ui/names";
   import { formatTime, noteLabel, trackInfo } from "../../ui/tracks";
   import { isSound } from "../hearing/ear";
-  import Listening from "../hearing/Listening.svelte";
+  import DropZone from "../hearing/DropZone.svelte";
+  import Recordings from "../hearing/Recordings.svelte";
   import { notesOf, placeOf, type Problem, type SongCheck } from "../island/check";
   import { changeStone, lookAlike, moveStone, removeStone, standAt, voiced } from "../island/edits";
   import { keepCreation, loadCreation, readIsland, writeIsland } from "../island/files";
@@ -69,7 +70,6 @@
   let selectedId: string | null = null;
   let press: Press | null = null;
   let hover: { x: number; y: number; stone: SoundObject } | null = null;
-  let dropping = false;
   /** Recordings waiting to be heard, the first one first. */
   let toHear: File[] = [];
 
@@ -200,7 +200,7 @@
     keepSoon();
     renderer.raiseStones();
     await Promise.all([samples, new Promise((resolve) => setTimeout(resolve, reducedMotion ? 0 : RISE_SECONDS * 1000))]);
-    if (creation === next && phase === "ready" && !following) void play();
+    if (creation === next && phase === "ready" && !following && toHear.length === 0) void play();
   }
 
   // ─── Listening ─────────────────────────────────────────────────────────
@@ -209,6 +209,7 @@
     if (!runtime || !renderer || !song) return;
     clearTimeout(playTimer);
     await runtime.unlockAudio();
+    if (toHear.length > 0) return;
     if (time >= song.duration) rewind();
     const wait = time > 0 || following || reducedMotion ? 0 : LEAD_IN_MS; // let the camera get there first
     follow();
@@ -389,12 +390,6 @@
     }
   }
 
-  function drop(event: DragEvent) {
-    event.preventDefault();
-    dropping = false;
-    if (phase !== "growing" && toHear.length === 0) void takeFiles([...(event.dataTransfer?.files ?? [])]);
-  }
-
   function download() {
     if (!creation) return;
     const name = creation.scene.paths.map((path) => trackInfo(path).title).join(" + ");
@@ -468,12 +463,7 @@
   const names = (notes: string[]) => [...new Set(notes.flatMap((note) => noteLabel(note)?.name ?? []))].join(" ") || words.drum;
 </script>
 
-<svelte:window
-  on:keydown={onKeydown}
-  on:dragover|preventDefault={() => (dropping = phase !== "growing" && toHear.length === 0)}
-  on:dragleave={(event) => event.relatedTarget === null && (dropping = false)}
-  on:drop={drop}
-/>
+<svelte:window on:keydown={onKeydown} />
 
 <div class="kit maker" data-phase={phase} data-testid="island-maker">
   <div
@@ -575,17 +565,13 @@
     {/if}
   </aside>
 
-  {#if dropping}<p class="dropping" aria-hidden="true">{words.dropNow}</p>{/if}
+  <DropZone open={phase !== "growing" && toHear.length === 0} onFiles={takeFiles} />
 </div>
 
-{#each toHear.slice(0, 1) as file (file)}
-  <Listening
-    {file}
-    onKeep={(midi) => {
-      toHear = toHear.slice(1);
-      addSong(midi);
-      recipe = { ...recipe, sound: "original" }; // its instruments were just chosen
-    }}
-    onClose={() => (toHear = toHear.slice(1))}
-  />
-{/each}
+<Recordings
+  bind:files={toHear}
+  onKeep={(midi) => {
+    addSong(midi);
+    recipe = { ...recipe, sound: "original" }; // its instruments were just chosen
+  }}
+/>

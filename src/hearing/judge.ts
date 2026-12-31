@@ -14,6 +14,8 @@ const HARMONICS = [0, 36, 57, 72, 84, 93, -36, -57];
 const AROUND = 86;
 /** This many decibels under that moment, all is silence. */
 const DEPTH = 70;
+/** And this many under the loudest moment of the piece, there is only the breath of the recording. The softest notes are twenty decibels louder. */
+const BREATH = 60;
 
 /** The answer of a small network to what is seen around a possible beginning: from 0 to 1, how likely it is that it is real. */
 function judgement(clues: number[]): number {
@@ -52,12 +54,16 @@ export function strikesIn({ starts, held, levels }: Heard): Strike[] {
     return most;
   });
 
+  const least = loudest.reduce((most, each) => Math.max(most, each), -Infinity) - BREATH;
+
   const strikes: Strike[] = [];
   for (let frame = 1; frame < frames - 3; frame++) {
     let top: number | undefined;
     for (let key = 0; key < KEYS; key++) {
       const start = starts[frame * KEYS + key];
       if (start < LEAST || [-2, -1, 1, 2].some((step) => frame + step >= 0 && starts[(frame + step) * KEYS + key] > start)) continue;
+      const loudness = Math.max(...[1, 2, 3, 4, 5].flatMap((step) => [0, 36, 57].map((shift) => levelAt(frame + step, 3 * key + shift))));
+      if (loudness < least) continue;
       top ??= loudest.subarray(Math.max(0, frame - AROUND), frame + AROUND + 1).reduce((most, each) => Math.max(most, each));
       const height = top;
       const startNear = (other: number) => (isKey(other) ? Math.max(...[-1, 0, 1].map((step) => starts[within(frame + step) * KEYS + other])) : 0);
@@ -74,7 +80,6 @@ export function strikesIn({ starts, held, levels }: Heard): Strike[] {
         ...HARMONICS.slice(1).map((shift) => power(3, shift)),
         key / (KEYS / 2) - 1
       ]);
-      const loudness = Math.max(...[1, 2, 3, 4, 5].flatMap((step) => [0, 36, 57].map((shift) => levelAt(frame + step, 3 * key + shift))));
       strikes.push({ frame, key, sure, loudness });
     }
   }

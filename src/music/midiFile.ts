@@ -22,10 +22,13 @@ export const noteOf = (channel: number, midi: number, velocity: number, from: nu
   { tick: to, data: [0x80 | channel, midi, 0] }
 ];
 
+const strikes = ({ data }: Message) => Number(data[0] >> 4 === 9);
+
 function trackOf(messages: Message[]): number[] {
   let before = 0;
   const data = [...messages]
-    .sort((a, b) => a.tick - b.tick)
+    // A key is let go before it is struck again, or the new note would be cut at once.
+    .sort((a, b) => a.tick - b.tick || strikes(a) - strikes(b))
     .flatMap(({ tick, data }) => {
       const wait = tick - before;
       before = tick;

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { InstrumentId } from "../../src/core/types";
 import { fourier } from "../../src/hearing/fourier";
-import { BINS, KEPT, KEYS, nothingYet, remember, turnsFor, windowOf } from "../../src/hearing/heard";
+import { BINS, KEPT, KEYS, nothingYet, RATE, remember, turnsFor, WINDOW, windowOf } from "../../src/hearing/heard";
 import { hear, understand } from "../../src/hearing/listen";
 import { glimpse } from "../../src/hearing/network";
 import { pickNotes, type HeardNote } from "../../src/hearing/notes";
@@ -17,9 +17,12 @@ import { BEAT, played, soundOf, TUNE, type Played } from "./band";
 const LEAD = 0.3;
 const sound = soundOf(played(2), { lead: LEAD });
 
-function listenTo(sound: Float32Array) {
-  const whole = nothingYet(sound.length);
+/** Listens to a sound, and to the seconds of silence that follow it. No silence is perfect: in this breath, the network believes that it hears a note. */
+function listenTo(sound: Float32Array, silence = 0) {
+  const whole = nothingYet(sound.length + silence * RATE);
   for (let turn = 0; turn < turnsFor(sound.length); turn++) remember(whole, turn, hear(windowOf(sound, turn)));
+  const breath = hear(Float32Array.from({ length: WINDOW }, (_, at) => 1e-4 * Math.sin((at + 1050368) ** 2)));
+  for (let turn = turnsFor(sound.length); turn < turnsFor(sound.length + silence * RATE); turn++) remember(whole, turn, breath);
   return understand(whole);
 }
 
@@ -75,6 +78,13 @@ describe("The ear", () => {
     expect(new Set(events.map(({ instrument }) => instrument))).toEqual(new Set<InstrumentId>(["violin", "piano", "cello"]));
     // Without the silence before, and each note exactly where it was meant.
     expect(tracks![0].notes.map(({ time, note }) => [Math.round(time * 1e4) / 1e4, noteNameToMidi(note)])).toEqual([0, 1].flatMap((turn) => TUNE.melody.map(({ start, midi }) => [start + turn * 16 * BEAT, midi])));
+  });
+
+  it("finds nothing in the silence after a tune, and keeps its tempo", () => {
+    const { notes, pulse } = listenTo(soundOf(played(1), { lead: LEAD }), 20);
+    expect(notes.filter(({ start }) => start > LEAD + 16 * BEAT)).toEqual([]);
+    expect(pulse.steady).toBe(true);
+    expect(pulse.beats[1] - pulse.beats[0]).toBeCloseTo(BEAT, 6);
   });
 
   it("finds nothing in silence, nor in no sound at all", () => {

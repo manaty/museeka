@@ -55,17 +55,19 @@ export function paintGlow(context: CanvasRenderingContext2D, size: Size, view: V
   context.globalAlpha = 1;
 }
 
+/** The shape of a note, from its left edge and the middle of its height. */
+function capsule(context: CanvasRenderingContext2D, x: number, y: number, long: number, tall: number): void {
+  const round = tall / 2;
+  context.beginPath();
+  context.arc(x + round, y, round, Math.PI / 2, 1.5 * Math.PI);
+  context.arc(x + Math.max(tall, long) - round, y, round, -Math.PI / 2, Math.PI / 2);
+  context.closePath();
+}
+
 /** Draws the notes in sight. Those sounding at `now` shine. */
 export function paintStars(context: CanvasRenderingContext2D, size: Size, view: View, stars: Star[], now: number, strength: number): void {
   const { middle, thick } = rowsOf(view, size);
   const across = size.width / view.seconds;
-  const capsule = (x: number, y: number, long: number, tall: number) => {
-    const round = tall / 2;
-    context.beginPath();
-    context.arc(x + round, y, round, Math.PI / 2, 1.5 * Math.PI);
-    context.arc(x + Math.max(tall, long) - round, y, round, -Math.PI / 2, Math.PI / 2);
-    context.closePath();
-  };
   for (const { start, end, midi, color, strength: force, faint } of stars) {
     if (end < view.from || start > view.from + view.seconds) continue;
     const [x, y, long] = [(start - view.from) * across, middle(midi), (end - start) * across - 1];
@@ -73,7 +75,7 @@ export function paintStars(context: CanvasRenderingContext2D, size: Size, view: 
       context.globalAlpha = 0.45 * strength;
       context.strokeStyle = color;
       context.lineWidth = 1;
-      capsule(x, y, long, thick * 0.8);
+      capsule(context, x, y, long, thick * 0.8);
       context.stroke();
       continue;
     }
@@ -81,7 +83,7 @@ export function paintStars(context: CanvasRenderingContext2D, size: Size, view: 
     if (shining) {
       context.globalAlpha = 0.28 * strength;
       context.fillStyle = color;
-      capsule(x - thick, y, long + 2 * thick, thick * 3);
+      capsule(context, x - thick, y, long + 2 * thick, thick * 3);
       context.fill();
     }
     const fade = context.createLinearGradient(x, 0, x + Math.max(thick, long), 0);
@@ -89,10 +91,20 @@ export function paintStars(context: CanvasRenderingContext2D, size: Size, view: 
     fade.addColorStop(1, `${color}66`);
     context.globalAlpha = (shining ? 1 : 0.55 + 0.45 * force) * strength;
     context.fillStyle = fade;
-    capsule(x, y, long, thick);
+    capsule(context, x, y, long, thick);
     context.fill();
   }
   context.globalAlpha = 1;
+}
+
+/** A ring around the note in hand. */
+export function paintRing(context: CanvasRenderingContext2D, size: Size, view: View, { start, end, midi }: Star): void {
+  const { middle, thick } = rowsOf(view, size);
+  const across = size.width / view.seconds;
+  context.strokeStyle = "#fff6e6";
+  context.lineWidth = 2;
+  capsule(context, (start - view.from) * across - 5, middle(midi), Math.max(thick, (end - start) * across - 1) + 10, thick + 10);
+  context.stroke();
 }
 
 /** A thin upright line at each of these moments. */
@@ -103,7 +115,7 @@ export function paintMoments(context: CanvasRenderingContext2D, { width, height 
   }
 }
 
-/** The note closest to a point, if it is within reach of a finger. */
+/** The note closest to a point, if it is within reach of a finger. Of two in the same place, it is the one drawn over the other. */
 export function starAt<Item extends { start: number; end: number; midi: number }>(stars: Item[], size: Size, view: View, x: number, y: number, reach = 16): Item | null {
   const { middle } = rowsOf(view, size);
   const across = size.width / view.seconds;
@@ -111,9 +123,28 @@ export function starAt<Item extends { start: number; end: number; midi: number }
   for (const star of stars) {
     const [left, right] = [(star.start - view.from) * across, (star.end - view.from) * across];
     const away = Math.hypot(Math.max(0, left - x, x - right), y - middle(star.midi));
-    if (away < least) [closest, least] = [star, away];
+    if (away <= least) [closest, least] = [star, away];
   }
   return closest;
+}
+
+type Spot = { start: number; end: number; midi: number };
+/** A second counts for this many semitones, when looking for the note above another one. */
+const ASIDE = 10;
+
+/**
+ * The note an arrow key leads to: before or after another one in time, or the closest one above or below that sounds with it.
+ * From a mere moment, under all its notes, the first one that comes.
+ */
+export function starFrom<Item extends Spot>(stars: Item[], here: Spot, key: string): Item | null {
+  const order = (a: Spot, b: Spot) => a.start - b.start || a.midi - b.midi;
+  const inOrder = [...stars].sort(order);
+  if (key === "ArrowLeft") return inOrder.filter((star) => order(star, here) < 0).pop() ?? null;
+  if (key === "ArrowRight" || here.midi === -Infinity) return inOrder.find((star) => order(star, here) > 0) ?? null;
+  const above = (star: Item) => (key === "ArrowUp" ? star.midi - here.midi : here.midi - star.midi);
+  const away = (star: Item) => above(star) + ASIDE * Math.abs(star.start - here.start);
+  const together = inOrder.filter((star) => above(star) > 0 && star.start < here.end && here.start < star.end);
+  return together.sort((a, b) => away(a) - away(b))[0] ?? null;
 }
 
 /** Makes a canvas as sharp as the screen, and clears it. */

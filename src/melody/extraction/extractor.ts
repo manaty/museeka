@@ -40,7 +40,7 @@ function nameHint(trackName: string): number {
   let score = 0;
   if (/m[eé]lod|lead|vocal|voice|chant|theme|solo/.test(name)) score += 2;
   if (/flute|violin|oboe|clarinet|sax|trumpet/.test(name)) score += 0.5;
-  if (/bass|drum|perc|chord|accord|pad|accomp/.test(name)) score -= 2;
+  if (/bass|drum|perc|chord|accords?(?!\p{L})|pad|accomp/u.test(name)) score -= 2; // an accordion often leads
   return score;
 }
 

@@ -68,6 +68,13 @@ describe("reading a MIDI file", () => {
   });
 });
 
+describe("writing a MIDI file", () => {
+  it("lets go of a key before it strikes it again, in whatever order the notes come", () => {
+    const [first, second] = [noteOf(0, 60, 0.8, 0, 480), noteOf(0, 60, 0.8, 480, 960)];
+    expect(midiFile(480, [[...second, ...first]])).toEqual(midiFile(480, [[...first, ...second]]));
+  });
+});
+
 describe("arranging for one firefly", () => {
   const track = (id: string, notes: Array<[number, string]>) => ({
     id,

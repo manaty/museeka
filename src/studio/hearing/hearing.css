@@ -1,3 +1,19 @@
+/* Songs brought to the Studio. A file held over a page: */
+
+.kit .dropping {
+  position: fixed;
+  inset: 16px;
+  z-index: 6; /* over the header too */
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--ember);
+  border-radius: 24px;
+  background: rgba(11, 18, 48, 0.78);
+  font-family: var(--display);
+  font-size: 34px;
+  pointer-events: none;
+}
+
 /* A song being heard: a night sky where each note is a light. It covers the page it was called from. */
 
 .hearing {
@@ -74,7 +90,7 @@
   background: rgba(3, 6, 22, 0.55);
 }
 
-.hearing .strip:has(:focus-visible) {
+.hearing :is(.sky:focus-visible, .strip:has(:focus-visible)) {
   outline: 2px solid var(--ember);
   outline-offset: 2px;
 }
@@ -113,6 +129,11 @@
 
 .hearing .player time {
   min-width: 92px;
+}
+
+.hearing .player [aria-busy="true"] {
+  opacity: 0.5;
+  cursor: progress;
 }
 
 .hearing .segments {

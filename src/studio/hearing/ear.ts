@@ -1,5 +1,6 @@
 import { nothingYet, RATE, remember, turnsFor, windowOf, type Heard } from "../../hearing/heard";
 import type { Understood } from "../../hearing/listen";
+import { secondsOfMp3 } from "../../hearing/mp3";
 import type { Answer, Task } from "./worker";
 // Inside the page, not beside it: each new version of the site takes away the files of the one before, which someone may still have open.
 import EarWorker from "./worker?worker&inline";
@@ -20,29 +21,43 @@ export const LONGEST = 10 * 60;
 /** As many ears as the machine can lend without slowing the page down. */
 const EARS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 
-/** How long a sound file lasts, before it is read whole; nothing if the browser does not tell. */
-export function lengthOf(address: string): Promise<number | undefined> {
+/** How long a sound file lasts, before it is turned into sound; nothing if nobody can tell. */
+export async function lengthOf(file: File): Promise<number | undefined> {
+  const counted = /\.mp3$/i.test(file.name) || /mpeg|mp3/.test(file.type) ? secondsOfMp3(new Uint8Array(await file.arrayBuffer())) : undefined;
+  return counted ?? announced(file);
+}
+
+/** What the browser says of it. */
+function announced(file: File): Promise<number | undefined> {
   return new Promise((resolve) => {
     const player = new Audio();
-    const tell = () => resolve(Number.isFinite(player.duration) ? player.duration : undefined);
+    const tell = () => {
+      resolve(Number.isFinite(player.duration) ? player.duration : undefined);
+      URL.revokeObjectURL(player.src);
+    };
     player.preload = "metadata";
     player.onloadedmetadata = player.onerror = tell;
     setTimeout(tell, 2000);
-    player.src = address;
+    player.src = URL.createObjectURL(file);
   });
 }
 
 /** Reads a sound file at the rate of the ear. Nothing leaves the device. */
 export const soundOf = async (file: Blob): Promise<AudioBuffer> => new OfflineAudioContext(1, 1, RATE).decodeAudioData(await file.arrayBuffer());
 
-/** The channels of a sound together: that is how the ear listens. */
+const powerOf = (sound: Float32Array) => {
+  let sum = 0;
+  for (let at = 0; at < sound.length; at++) sum += sound[at] ** 2;
+  return sum;
+};
+
+/** The channels of a sound together: that is how the ear listens. When they cancel each other, the loudest one is enough. */
 export function together(buffer: AudioBuffer): Float32Array {
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel));
   const sound = new Float32Array(buffer.length);
-  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
-    const heard = buffer.getChannelData(channel);
-    for (let at = 0; at < sound.length; at++) sound[at] += heard[at] / buffer.numberOfChannels;
-  }
-  return sound;
+  for (const channel of channels) for (let at = 0; at < sound.length; at++) sound[at] += channel[at] / channels.length;
+  const loudest = channels.reduce((a, b) => (powerOf(b) > powerOf(a) ? b : a));
+  return powerOf(sound) < powerOf(loudest) / 100 ? loudest : sound;
 }
 
 /** Someone who listens. Once dismissed, `done` never settles. */

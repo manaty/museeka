@@ -191,6 +191,12 @@ export function pulseOf(heard: Heard, strikes: Strike[]): Pulse {
     }
     return (weight > 0 ? sum / weight : frame) / FRAMES_A_SECOND;
   });
-  const { beats, steady } = evenedOut(times);
+  // Nothing keeps the beat in the silence before the music and after it.
+  const struck = strikes.filter(({ sure }) => sure > 0.4).map(({ frame }) => frame);
+  const around = (chain[chain.length - 1] - chain[0]) / (chain.length - 1);
+  const from = struck.reduce((a, b) => Math.min(a, b), Infinity) - around;
+  const to = struck.reduce((a, b) => Math.max(a, b), 0) + around;
+  const played = times.filter((_, index) => chain[index] > from && chain[index] < to);
+  const { beats, steady } = evenedOut(played.length > 1 ? played : times);
   return { beats, steady, ...barsOf(heard, strikes, beats) };
 }
