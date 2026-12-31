@@ -7,8 +7,10 @@
   import { Player, type Programme } from "../../compose/sound/player";
   import { t } from "../../ui/i18n";
   import { STAR } from "../compose/drawing";
+  import { patience } from "../compose/listening";
   import Rosette from "../compose/Rosette.svelte";
   import { words as composer } from "../compose/words";
+  import { glide } from "../glide";
   import { foundGenres } from "../learn/progress";
   import Glints from "./Glints.svelte";
   import Light from "./Light.svelte";
@@ -35,8 +37,11 @@
     return programmes.get(index)!;
   }
 
+  let innerWidth = 0;
+  let innerHeight = 0;
   let width = 0;
   let height = 0;
+  let root: HTMLElement;
   let map: HTMLElement;
   let frame = 0;
   let notice = "";
@@ -55,6 +60,10 @@
   let missed: GenreId[] = [];
   /** The stop that plays, and how far it is, from 0 to 1. */
   let now: { index: number; turn: number } | null = null;
+  /** Whether the game has asked for its music, and whether the instruments are long to come. */
+  let wanted = false;
+  let late = false;
+  const isLate = patience();
 
   const player = new Player(() => programmeOf(indexOf(rounds![round].answer)));
   const indexOf = (id: GenreId) => voyage.findIndex((each) => each.id === id);
@@ -67,7 +76,8 @@
   $: streams = river.streams.map((stream) => ({ ...stream, near: near !== null && (stream.from === near || stream.to === near) }));
   $: spotOf = (index: number) => (voyage[index].id ? river.stops[voyage[index].id!] : river.start);
   $: glow = now && (descent || solved) ? firefly(spotOf(now.index), descent && now.index + 1 < voyage.length ? spotOf(now.index + 1) : null, river.radius, now.turn) : null;
-  $: void follow(here);
+  $: void follow(here, river, innerWidth, innerHeight);
+  $: void takeFocus(descent !== null, rounds, round);
 
   onMount(() => (frame = requestAnimationFrame(loop)));
   onDestroy(() => {
@@ -76,18 +86,27 @@
     player.stop();
   });
 
-  function loop() {
+  function loop(time: number) {
     frame = requestAnimationFrame(loop);
     const at = descent ? descent.position() : asked && player.playing ? { index: indexOf(asked.answer), step: player.position() ?? 0 } : null;
     now = at && { index: at.index, turn: at.step / programmeOf(at.index).performance.length };
     if (descent && now && !tuning) stop = now.index;
+    wanted = player.wanted;
+    // Down the river, the band of the next stop may also be late.
+    late = isLate(descent ? tuning || (now?.turn === 1 && stop + 1 < voyage.length) : wanted && !player.playing, time);
   }
 
-  /** The map turns to what is heard. */
-  async function follow(index: number | null) {
+  /** The map turns to what is heard, and again when the screen turns. */
+  async function follow(index: number | null, ..._screen: unknown[]) {
     if (index === null) return;
     await tick();
-    map?.querySelector(`[data-stop="${index}"]`)?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+    map?.querySelector(`[data-stop="${index}"]`)?.scrollIntoView({ block: "nearest", inline: "center", behavior: glide() });
+  }
+
+  /** The button that led here may have gone: whoever uses a keyboard goes on from the title. */
+  async function takeFocus(..._scene: unknown[]) {
+    await tick();
+    if (document.activeElement === document.body) root?.querySelector("h1")?.focus({ preventScroll: true });
   }
 
   function noSound(error: unknown) {
@@ -107,6 +126,7 @@
   }
 
   async function go(index: number) {
+    if (!voyage[index]) return;
     const parade = descent!;
     stop = index;
     tuning = true;
@@ -153,29 +173,33 @@
   }
 </script>
 
-<div class="kit genres" data-testid="genres">
+<svelte:window bind:innerWidth bind:innerHeight />
+
+<!-- Those who move the map must still see what plays, and how to stop it: what cannot be pressed now keeps its place, and the keyboard. -->
+<div class="kit genres" class:busy={descent || rounds} bind:this={root} data-testid="genres">
   <header>
+    {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
     {#if descent}
       {@const { id } = voyage[stop]}
       <div role="status">
-        <p class="aside">{id ? `${words.genres[id].when} · ${words.genres[id].where}` : words.map.tune.when}</p>
-        <h1>{id ? words.genres[id].name : words.map.tune.name}</h1>
+        <p class="aside">{#if late}{composer.tuning}{:else if id}{words.genres[id].when} · {words.genres[id].where}{:else}{words.map.tune.when}{/if}</p>
+        <h1 tabindex="-1">{id ? words.genres[id].name : words.map.tune.name}</h1>
         <p>{id ? words.map.know(words.genres[id].tell) : words.map.tune.about}</p>
       </div>
       <div class="choices">
-        <button class="round" on:click={() => go(stop - 1)} disabled={stop === 0} aria-label={words.map.back} title={words.map.back}>
+        <button class="round" on:click={() => go(stop - 1)} aria-disabled={stop === 0} aria-label={words.map.back} title={words.map.back}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5.5v13L8 12ZM6.5 5.5v13" /></svg>
         </button>
         <button class="main" on:click={leave} data-testid="stop">{words.map.stop}</button>
-        <button class="round" on:click={() => go(stop + 1)} disabled={stop === voyage.length - 1} aria-label={words.map.skip} title={words.map.skip} data-testid="skip">
+        <button class="round" on:click={() => go(stop + 1)} aria-disabled={stop === voyage.length - 1} aria-label={words.map.skip} title={words.map.skip} data-testid="skip">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.5v13l9-6.5ZM17.5 5.5v13" /></svg>
         </button>
       </div>
     {:else if rounds}
       <div>
         {#if asked}
-          <p class="aside">{words.game.turn(round + 1, rounds.length)}</p>
-          <h1>{words.game.open}</h1>
+          <p class="aside" aria-live="polite">{late ? composer.tuning : words.game.turn(round + 1, rounds.length)}</p>
+          <h1 tabindex="-1">{words.game.open}</h1>
           <p role="status">
             {#if solved}{words.game.right(words.genres[asked.answer].the, words.genres[asked.answer].tell)}
             {:else if tried.length > 0}{words.game.wrong(words.genres[tried[tried.length - 1]].the, words.genres[tried[tried.length - 1]].tell)}
@@ -183,7 +207,7 @@
           </p>
         {:else}
           <div role="status">
-            <h1>{words.game.score(rounds.length - missed.length, rounds.length)}</h1>
+            <h1 tabindex="-1">{words.game.score(rounds.length - missed.length, rounds.length)}</h1>
             {#if missed.length > 0}
               <p>{words.game.missed} {#each missed as id, index}{index > 0 ? ", " : ""}<a href={`#/learn/${id}`}>{words.genres[id].name}</a>{/each}</p>
             {/if}
@@ -193,14 +217,14 @@
       {#if asked}
         <div class="answers">
           {#each asked.choices as id (id)}
-            <button on:click={() => answer(id)} disabled={tried.includes(id) || solved} class:right={solved && id === asked.answer} style={`--water: ${waterOf(id)}`} data-testid={`answer-${id}`}>{words.genres[id].name}</button>
+            <button on:click={() => answer(id)} aria-disabled={tried.includes(id) || solved} class:right={solved && id === asked.answer} style={`--water: ${waterOf(id)}`} data-testid={`answer-${id}`}>{words.genres[id].name}</button>
           {/each}
         </div>
       {/if}
       <div class="choices">
         {#if asked}
-          <button class="round solid" on:click={toggle} aria-label={player.wanted ? t("pause") : t("play")}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={now ? "M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" : "M8 4.8v14.4L19.5 12Z"} /></svg>
+          <button class="round solid" class:tuning={late} on:click={toggle} aria-label={wanted ? t("pause") : t("play")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={wanted ? "M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" : "M8 4.8v14.4L19.5 12Z"} /></svg>
           </button>
           {#if solved}<button class="main" on:click={() => ask(round + 1)} data-testid="next">{round + 1 < rounds.length ? words.game.next : words.game.end}</button>{/if}
         {:else}
@@ -211,9 +235,8 @@
     {:else}
       <div>
         <p><a href="#/learn">← {words.map.lessons}</a></p>
-        <h1>{words.map.title}</h1>
+        <h1 tabindex="-1">{words.map.title}</h1>
         <p>{words.map.hint}</p>
-        {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
       </div>
       <div class="choices">
         <button class="main" on:click={() => descend(0)} data-testid="descend">{words.map.descend} <small>{words.map.minutes(minutes)}</small></button>

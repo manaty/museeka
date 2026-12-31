@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { parseMidiArrayBuffer } from "../../src/music/midi";
 import { played, soundOf, TUNE, wavOf } from "../unit/band";
+import { holdInstruments, onInstruments } from "./instruments";
 
 const LEAD = 0.3;
 const TWICE = played(2);
@@ -16,21 +17,6 @@ async function hearBand(page: Page) {
   await page.goto("/studio/#/music");
   await page.getByTestId("add-midi").setInputFiles(recording);
   await expect(page.getByTestId("hearing")).toHaveAttribute("data-phase", "heard", { timeout: 60_000 });
-}
-
-/** Decides what becomes of the sounds of the instruments when they are asked for. */
-const onInstruments = (page: Page, answer: (route: Route) => Promise<void>) =>
-  page.route(/\.mp3/, (route) => (route.request().resourceType() === "fetch" ? answer(route) : route.continue()));
-
-/** Holds these sounds back until the function it gives is called. */
-async function holdInstruments(page: Page): Promise<() => void> {
-  let arrive = () => {};
-  const arrived = new Promise<void>((resolve) => (arrive = resolve));
-  await onInstruments(page, async (route) => {
-    await arrived;
-    await route.continue();
-  });
-  return arrive;
 }
 
 /** Touches the sky where a note is drawn, while the song is at its start. */

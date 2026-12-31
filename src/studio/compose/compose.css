@@ -190,7 +190,7 @@
   padding: 0 8px;
 }
 
-.composer .tuning {
+:is(.composer, .genres) .tuning {
   animation: tuning 900ms ease-in-out infinite alternate;
 }
 
@@ -1481,6 +1481,7 @@
 /* ── Where a piece begins ────────────────────────────────────────────── */
 
 .beginnings {
+  position: relative; /* as a panel, it holds what it hides */
   display: grid;
   align-content: start;
   gap: 48px;

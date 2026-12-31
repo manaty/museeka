@@ -105,3 +105,15 @@ export function sameMoment(piece: Piece, step: number, section: number, [from, t
   const { length } = rehearse(piece, section);
   return mod(step - starts[passageAt(piece, step)], length);
 }
+
+/** Milliseconds before a page says that instruments are on their way: most are here before anyone notices. */
+const PATIENCE = 300;
+
+/** Asked at every image, tells whether what is waited for has been long to come. */
+export function patience(): (waiting: boolean, time: number) => boolean {
+  let ready = 0;
+  return (waiting, time) => {
+    if (!waiting) ready = time;
+    return time - ready > PATIENCE;
+  };
+}

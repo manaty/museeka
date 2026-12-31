@@ -48,6 +48,7 @@
 }
 
 .maker .panel {
+  position: relative; /* it holds its hidden radios: from elsewhere, the browser would move the whole page to reach them */
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -84,6 +85,14 @@
 
 .maker .panel > .actions:last-child {
   margin-top: auto;
+}
+
+/* A warning stays in sight, even from the bottom of the panel, where the button that called it may be. */
+.maker .panel .notice {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #3c2c3c;
 }
 
 /* The next step stays in sight however long the panel is. */

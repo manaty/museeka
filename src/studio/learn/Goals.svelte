@@ -2,6 +2,7 @@
   import { onDestroy } from "svelte";
   import type { Piece } from "../../compose/piece";
   import { STAR } from "../compose/drawing";
+  import { words } from "./words";
 
   /** What has to become true of a piece. Each star lights up as soon as it is. */
   export let goals: Record<string, (piece: Piece) => boolean>;
@@ -31,11 +32,11 @@
   }
 </script>
 
-<ul class="goals" data-testid="goals">
+<ul class="goals" aria-live="polite" data-testid="goals">
   {#each marks as { goal, ok } (goal)}
-    <li class:ok>
+    <li class:ok aria-atomic="true">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d={STAR} /></svg>
-      {texts[goal]}
+      <span>{texts[goal]}{#if ok}<span class="visually-hidden">, {words.met}</span>{/if}</span>
     </li>
   {/each}
 </ul>

@@ -7,6 +7,7 @@
   import { t } from "../../ui/i18n";
   import { polar, type Point } from "../compose/drawing";
   import Firefly from "../compose/Firefly.svelte";
+  import { patience } from "../compose/listening";
   import { keepPiece } from "../compose/pieces";
   import Rosette from "../compose/Rosette.svelte";
   import { words as composer } from "../compose/words";
@@ -33,11 +34,19 @@
   let piece = dress(outfit, "mix");
   let programme = { piece, performance: perform(piece) };
   let notice = "";
-  let playing = false;
+  /** Whether music was asked for, and whether its instruments are long to come. */
+  let wanted = false;
+  let late = false;
+  const isLate = patience();
   /** Where the music is, from 0 to 1. */
   let turn: number | null = null;
   let frame = 0;
+  let innerWidth = 0;
+  let innerHeight = 0;
+  /** The width of the table, the height of the page and that of its title. */
   let width = 0;
+  let high = 0;
+  let above = 0;
 
   const player = new Player(() => programme);
   const colorOf = (id: GenreId | null) => (id ? waterOf(id) : "#ffe9c4");
@@ -47,13 +56,19 @@
   $: lent = [...new Set(FACETS.flatMap((facet) => outfit[facet] ?? []))];
   $: name = idea ? words.mix.idea[idea] : lent.map(nameOf).join(" × ") || nameOf(null);
 
+  /**
+   * On a small screen, the music goes to the foot of the page, then the words of the table leave it. The window decides,
+   * not the table: the table follows from this choice, and would send it back and forth.
+   */
+  $: small = innerWidth < 1100 || innerHeight < 600;
+  $: wordless = innerWidth < 800;
   /** The same measures lay out the table and the water that runs through it. */
-  $: small = width < 760;
-  $: [side, gap, row, head, rosette] = small ? [104, 18, 44, 40, 0] : width < 1200 ? [118, 30, 37, 34, 180] : [124, 40, 37, 34, 200];
+  $: [side, gap, row, head, rosette] = small ? [104, 18, 44, 40, 0] : innerWidth < 1260 ? [118, 30, 37, 34, 180] : [124, 40, 37, 34, 200];
   $: cell = (width - side - rosette) / 4 - gap * (small ? 1 : 1.25);
   $: bank = (index: number) => side + gap + index * (cell + gap);
   $: level = (facet: FacetId) => head + (ROWS.indexOf(outfit[facet]) + 0.5) * row;
-  $: middle = head + (ROWS.length * row) / 2;
+  /** The music they make together is in the middle, or higher on a low screen: its button, under a long name, must be in sight. */
+  $: middle = Math.min(head + (ROWS.length * row) / 2, Math.max(rosette / 2, high - above - rosette / 2 - 200));
   /** From one chosen habit to the next, then to the music they make together. */
   $: canals = FACETS.flatMap((facet, index) => {
     const next = FACETS[index + 1];
@@ -69,10 +84,11 @@
     player.stop();
   });
 
-  function loop() {
+  function loop(time: number) {
     frame = requestAnimationFrame(loop);
     const step = player.position();
-    playing = player.playing;
+    wanted = player.wanted;
+    late = isLate(wanted && !player.playing, time);
     turn = step === null ? null : step / programme.performance.length;
   }
 
@@ -107,13 +123,15 @@
   }
 </script>
 
-<div class="kit genres mixer" class:small data-testid="mixer">
-  <header>
+<svelte:window bind:innerWidth bind:innerHeight />
+
+<div class="kit genres mixer" class:small class:wordless bind:clientHeight={high} data-testid="mixer">
+  {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
+  <header bind:clientHeight={above}>
     <div>
       <p><a href="#/learn/genres">← {words.page.map}</a></p>
       <h1>{words.mix.title}</h1>
       <p>{words.mix.hint}</p>
-      {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
     </div>
     <div class="ideas">
       <h2>{words.mix.ideas}</h2>
@@ -159,10 +177,11 @@
     <section class="result" style={small ? "" : `top: ${middle - rosette / 2}px`}>
       <i class="disc"><Rosette {piece} {turn}>{#if turn !== null}{@const { x, y } = polar(97, turn)}<Firefly {x} {y} size={6} />{/if}</Rosette></i>
       <h2 role="status" data-testid="mix-name">{name}</h2>
-      <button class="round solid" on:click={toggle} aria-label={playing ? t("pause") : t("play")} data-testid="play">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={playing ? "M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" : "M8 4.8v14.4L19.5 12Z"} /></svg>
+      <button class="round solid" class:tuning={late} on:click={toggle} aria-label={wanted ? t("pause") : t("play")} data-testid="play">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={wanted ? "M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" : "M8 4.8v14.4L19.5 12Z"} /></svg>
       </button>
-      <button class="link" on:click={carry} data-testid="carry">{words.mix.carry}</button>
+      <p class="aside" role="status">{late ? composer.tuning : ""}</p>
+      {#if !late}<button class="link" on:click={carry} data-testid="carry">{words.mix.carry}</button>{/if}
     </section>
   </div>
 </div>

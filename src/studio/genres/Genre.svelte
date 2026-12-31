@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { tick } from "svelte";
   import type { Gesture } from "../../compose/advice";
   import { exerciseOf } from "../../compose/exercises";
   import { childrenOf, dress, FACETS, GENRES, outfitOf, PARENTS, sameWord, type FacetId, type GenreId } from "../../compose/genres";
@@ -9,6 +9,7 @@
   import { keepPiece } from "../compose/pieces";
   import { words as composer } from "../compose/words";
   import Workshop from "../compose/Workshop.svelte";
+  import { glide } from "../glide";
   import Goals from "../learn/Goals.svelte";
   import { findGenre, foundGenres } from "../learn/progress";
   import { words as lessons } from "../learn/words";
@@ -28,6 +29,7 @@
   const next = GENRES[index + 1];
   const exercise = exerciseOf(id);
 
+  let innerWidth = 0;
   let workshop: Workshop;
   let rail: HTMLElement;
   let kept: HTMLElement;
@@ -48,7 +50,8 @@
 
   $: if (scene === "mine") mine = piece;
 
-  onMount(() => rail.querySelector("[aria-current]")!.scrollIntoView({ block: "nearest", inline: "center" }));
+  // The thread turns to this stop, and again when the screen turns.
+  $: if (rail && innerWidth) rail.querySelector("[aria-current]")!.scrollIntoView({ block: "nearest", inline: "center" });
 
   /** Those who rest on the wheel come back when it goes: no other drawing could call them. */
   function draw(next: Gesture) {
@@ -69,7 +72,7 @@
   /** On a low screen, the text of a habit starts below the edge. */
   async function read(each: FacetId) {
     await look(each, `look-${each}`);
-    trait.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    trait.scrollIntoView({ block: "nearest", behavior: glide() });
   }
 
   /** Takes a habit off, or puts it back on. The tune goes on from the same word. */
@@ -103,12 +106,14 @@
     void workshop.takeFocus();
   }
 
+  /** Its goals are met anew each time the learner comes back to their version. */
   async function learn() {
+    if (learned) return;
     learned = true;
     findGenre(id);
     found = foundGenres();
     await tick();
-    kept.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    kept.scrollIntoView({ block: "nearest", behavior: glide() });
   }
 
   /** What is on the stage becomes a piece like any other. */
@@ -118,6 +123,8 @@
     else notice = composer.notices.room;
   }
 </script>
+
+<svelte:window bind:innerWidth />
 
 <Workshop bind:this={workshop} bind:piece bind:gesture bind:resting bind:notice bind:playing bare alone={scene === "habits"} whole={scene === "habits" || exercise.gesture !== "journey"} locked={scene !== "mine"}>
   <svelte:fragment slot="top">

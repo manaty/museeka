@@ -9,6 +9,7 @@
   import { keepPiece } from "../compose/pieces";
   import { words as composer } from "../compose/words";
   import Workshop from "../compose/Workshop.svelte";
+  import { glide } from "../glide";
   import { navigate } from "../router";
   import Goals from "./Goals.svelte";
   import { colorOf, lightLesson, litLessons } from "./progress";
@@ -75,7 +76,7 @@
     hush = stop;
     done.catch(console.error); // the star says enough
     await tick();
-    kept.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    kept.scrollIntoView({ block: "nearest", behavior: glide() });
   }
 
   /** The learner's version becomes a piece like any other. */
