@@ -32,11 +32,11 @@ Pendant un morceau, la lumière passe de l'heure dorée à la nuit. Chaque pierr
 
 `src/generation/` transforme des partitions en pierres et en vols :
 
-1. `src/music/arrange.ts` et `stops.ts` ramènent un morceau à une suite de moments : une note, un accord, un trait rapide ou une percussion par pierre.
-2. `weaver.ts` pose les pierres et dessine le vol en même temps. Un passage qui revient survole les mêmes pierres. Un trajet n'est gardé que si la vraie courbe, à sa vraie vitesse (`FLIGHT_LIMITS` dans `flight.ts`), ne réveille aucune autre pierre.
+1. `src/music/arrange.ts` et `stops.ts` ramènent un morceau à une suite de moments : une note, un accord, un trait rapide ou une percussion par pierre. Quand l'île est petite pour le morceau, chaque pierre joue un peu plus.
+2. `weaver.ts` pose les pierres et dessine le vol en même temps. Un passage qui revient survole les mêmes pierres. Un trajet n'est gardé que si la vraie courbe, à sa vraie vitesse (`FLIGHT_LIMITS` dans `flight.ts`), ne réveille aucune autre pierre. Là où aucun vol n'atteint la pierre suivante à temps, une seule pierre joue deux moments de suite.
 3. `scoreSimulator.ts` refait chaque vol et `scoreCompare.ts` compare les notes entendues à la partition.
 
-Un morceau à plusieurs instruments se joue à plusieurs lucioles, une par instrument. Chacune ne fait chanter que ses propres pierres (`singsFor`) et passe devant les autres en silence. `guide.ts` trace d'abord le chemin du groupe, puis `flock.ts` tisse le vol de chacune à moins de 7 m de ce chemin : deux lucioles ne sont jamais à plus de 14 m l'une de l'autre (`LEASH`). Seule une pierre déplacée à la main peut en éloigner une davantage. Celle qui n'a rien à jouer tourne avec les autres, au-dessus des pierres. Le groupe contourne les montagnes ; là où aucun vol n'atteint la pierre suivante à temps, une seule pierre joue deux moments de suite. Les dix instruments ont dix objets et dix couleurs qu'on ne peut pas confondre (`USUAL_LOOKS` dans `stones.ts`).
+Un morceau à plusieurs instruments se joue à plusieurs lucioles, une par instrument. Chacune ne fait chanter que ses propres pierres (`singsFor`) et passe devant les autres en silence. `guide.ts` trace d'abord le chemin du groupe, puis `flock.ts` tisse le vol de chacune à moins de 7 m de ce chemin : deux lucioles ne sont jamais à plus de 14 m l'une de l'autre (`LEASH`). Seule une pierre déplacée à la main peut en éloigner une davantage. Celle qui n'a rien à jouer tourne avec les autres, au-dessus des pierres. Le groupe contourne les montagnes. Les dix instruments ont dix objets et dix couleurs qu'on ne peut pas confondre (`USUAL_LOOKS` dans `stones.ts`).
 
 `npm run build` refait l'île de la démo et s'arrête si un morceau n'est pas joué note pour note. Après un changement du générateur, lancer `npm run generate:scene` et committer les fichiers modifiés de `public/data/` : les tests comparent cette île aux fichiers MIDI.
 
