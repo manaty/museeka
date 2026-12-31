@@ -249,15 +249,10 @@
   width: 0;
   height: 0;
   scroll-margin: var(--disc) 0 var(--name);
-  transition: opacity 250ms ease;
 }
 
 .genres li.above {
   scroll-margin: var(--name) 0 var(--disc);
-}
-
-.genres li.dimmed {
-  opacity: 0.28;
 }
 
 .kit.genres li :is(a, button) {
@@ -275,6 +270,12 @@
   text-align: center;
   text-decoration: none;
   text-shadow: 0 0 6px #0b1034, 0 0 3px #0b1034, 0 0 2px #0b1034;
+  transition: opacity 250ms ease;
+}
+
+/* The stop itself is a point: when the map scrolls, WebKit would not paint it again. */
+.kit.genres li.dimmed :is(a, button) {
+  opacity: 0.28;
 }
 
 /* Only what is drawn can be pressed: beside a name, one touches the stop that lies there. */
