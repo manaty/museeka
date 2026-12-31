@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { MusicEvent, MusicScore } from "../../src/core/types";
 import { MIN_STOP_GAP, stopsOf } from "../../src/generation/stops";
 import { keepOpening, mergeTracks } from "../../src/music/arrange";
-import { groupMidiNotes, isDrumTrack, parseMidiArrayBuffer } from "../../src/music/midi";
+import { GM_PROGRAMS, groupMidiNotes, instrumentFromGm, isDrumTrack, parseMidiArrayBuffer } from "../../src/music/midi";
+import { midiFile, noteOf } from "../../src/music/midiFile";
 import { midiToNoteName, noteNameToMidi } from "../../src/music/notes";
 import { phraseNotes } from "../../src/music/phrase";
 
@@ -54,6 +55,16 @@ describe("reading a MIDI file", () => {
     const { events, duration } = parseMidiArrayBuffer(bigMidi(150, 1000), "Symphony");
     expect(events).toHaveLength(150_000);
     expect(duration).toBeCloseTo(250);
+  });
+
+  it("reads the accents in the name of a track, whether they take one byte or two", () => {
+    const named = (bytes: number[]) => parseMidiArrayBuffer(midiFile(480, [[], [{ tick: 0, data: [255, 3, bytes.length, ...bytes] }, ...noteOf(0, 60, 0.8, 0, 480)]]).buffer).tracks![0].name;
+    expect(named([77, 195, 169, 108, 111, 100, 105, 101])).toBe("Mélodie");
+    expect(named([77, 233, 108, 111, 100, 105, 101])).toBe("Mélodie");
+  });
+
+  it("finds each instrument again from the program written for it", () => {
+    for (const [instrument, program] of Object.entries(GM_PROGRAMS)) expect(instrumentFromGm(program, 0)).toBe(instrument);
   });
 });
 

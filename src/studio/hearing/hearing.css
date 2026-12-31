@@ -1,0 +1,236 @@
+/* A song being heard: a night sky where each note is a light. It covers the page it was called from. */
+
+.hearing {
+  position: fixed;
+  inset: 0;
+  display: none;
+  grid-template-rows: auto minmax(200px, 1fr);
+  gap: 18px;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(26px, env(safe-area-inset-top)) max(clamp(18px, 4vw, 56px), env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(clamp(18px, 4vw, 56px), env(safe-area-inset-left));
+  border: 0;
+  background: radial-gradient(120% 90% at 50% 0, #1b2552, #0b1230 62%, #070b20);
+}
+
+.hearing[open] {
+  display: grid;
+}
+
+.hearing [hidden] {
+  display: none;
+}
+
+.hearing > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.hearing h1:focus {
+  outline: none;
+}
+
+.hearing > header p {
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.hearing > .notice {
+  align-self: start;
+}
+
+.hearing .sky {
+  width: 100%;
+  height: 100%;
+  min-height: 200px;
+  border-radius: 14px;
+  background: rgba(3, 6, 22, 0.55);
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.hearing[data-phase="heard"] .sky:active {
+  cursor: grabbing;
+}
+
+.hearing:not([data-phase="heard"]) .sky {
+  cursor: progress;
+}
+
+/* ── The whole song on one line ──────────────────────────────────────── */
+
+.hearing .strip {
+  position: relative;
+  height: 54px;
+  border-radius: 10px;
+  background: rgba(3, 6, 22, 0.55);
+}
+
+.hearing .strip:has(:focus-visible) {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+}
+
+.hearing .strip canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hearing .strip span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border: 1.5px solid var(--ember);
+  border-radius: 8px;
+  background: rgba(255, 217, 138, 0.12);
+}
+
+.hearing .strip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+/* ── What to do with it ──────────────────────────────────────────────── */
+
+.hearing .player {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.hearing .player time {
+  min-width: 92px;
+}
+
+.hearing .segments {
+  grid-auto-columns: 1fr;
+}
+
+.hearing .segments label {
+  padding: 8px 18px;
+  white-space: nowrap;
+}
+
+.hearing .choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 260px);
+  gap: 18px clamp(24px, 5vw, 72px);
+  align-items: center;
+}
+
+.hearing ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(312px, 100%), 1fr));
+  gap: 10px 26px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hearing li {
+  display: grid;
+  grid-template-columns: auto minmax(74px, 1fr) minmax(0, 178px);
+  align-items: center;
+  gap: 10px;
+}
+
+.hearing li .round {
+  color: var(--voice);
+}
+
+.hearing li .line {
+  fill: none;
+}
+
+.hearing li select {
+  padding-right: 8px;
+}
+
+.hearing li span {
+  display: grid;
+  line-height: 1.25;
+}
+
+.hearing li strong {
+  font-weight: 600;
+}
+
+.hearing li.resting :is(span, .round) {
+  opacity: 0.55;
+}
+
+.hearing .detail {
+  display: grid;
+  gap: 4px;
+}
+
+.hearing .detail span {
+  display: flex;
+  justify-content: space-between;
+}
+
+.hearing footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.hearing footer button {
+  min-height: 52px;
+  padding: 0 28px;
+}
+
+.hearing footer p {
+  flex: 1 1 340px;
+}
+
+.hearing footer a {
+  color: var(--ember);
+}
+
+@media (max-width: 760px) {
+  .hearing {
+    grid-template-rows: auto minmax(220px, 38vh);
+    align-content: start;
+    gap: 14px;
+  }
+
+  .hearing h1 {
+    font-size: 24px;
+  }
+
+  .hearing .player .segments {
+    order: 1;
+    flex: 1 0 100%;
+  }
+
+  .hearing .player .segments label {
+    padding-inline: 4px;
+  }
+
+  .hearing .player p {
+    flex: 1;
+  }
+
+  .hearing .choices {
+    grid-template-columns: none;
+  }
+
+  .hearing footer button {
+    flex: 1 1 200px;
+  }
+}

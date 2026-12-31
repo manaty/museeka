@@ -9,6 +9,8 @@
   import { t } from "../../ui/i18n";
   import { instrumentName } from "../../ui/names";
   import { formatTime, trackInfo } from "../../ui/tracks";
+  import { isSound, SONG_FILES } from "../hearing/ear";
+  import Listening from "../hearing/Listening.svelte";
   import { createListener } from "../instruments/listen";
   import "../kit.css";
   import "../midi/midi.css";
@@ -26,6 +28,8 @@
   let selectedId: string | null = null;
   let notice = "";
   let corpusNotice = "";
+  /** Recordings waiting to be heard, the first one first. */
+  let toHear: File[] = [];
 
   /** The melody being listened to on its own, if not the whole song. */
   let alone: MelodyExtractionCandidate | null = null;
@@ -81,6 +85,11 @@
     input.value = "";
     notice = "";
     for (const file of files) {
+      if (isSound(file)) {
+        pause();
+        toHear = [...toHear, file];
+        continue;
+      }
       try {
         const score = await parseMidiFile(file);
         if (score.events.length === 0) {
@@ -88,13 +97,21 @@
           continue;
         }
         const id = makeMidiId();
-        const midi: StoredMidi = { id, fileName: file.name, importedAt: Date.now(), score, melodyCandidates: extractMelodyCandidates(score, id) };
-        library = [...library, midi];
-        choose(id);
-        saveMidi(midi);
-      } catch (caught) {
-        notice = caught instanceof MidiStorageQuotaError ? words.noRoom(file.name) : words.badFile(file.name);
+        addSong({ id, fileName: file.name, importedAt: Date.now(), score, melodyCandidates: extractMelodyCandidates(score, id) });
+      } catch {
+        notice = words.badFile(file.name);
       }
+    }
+  }
+
+  function addSong(midi: StoredMidi) {
+    library = [...library, midi];
+    choose(midi.id);
+    try {
+      saveMidi(midi);
+    } catch (caught) {
+      if (!(caught instanceof MidiStorageQuotaError)) throw caught;
+      notice = words.noRoom(midi.fileName);
     }
   }
 
@@ -191,7 +208,7 @@
     <aside>
       <label class="main">
         {words.add}
-        <input class="visually-hidden" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" multiple on:change={addFiles} data-testid="midi-file" />
+        <input class="visually-hidden" type="file" accept={SONG_FILES} multiple on:change={addFiles} data-testid="midi-file" />
       </label>
       <ul class="library" aria-label={words.library} data-testid="midi-library">
         {#each library as midi (midi.id)}
@@ -305,3 +322,14 @@
     {/if}
   </div>
 </section>
+
+{#each toHear.slice(0, 1) as file (file)}
+  <Listening
+    {file}
+    onKeep={(midi) => {
+      toHear = toHear.slice(1);
+      addSong(midi);
+    }}
+    onClose={() => (toHear = toHear.slice(1))}
+  />
+{/each}

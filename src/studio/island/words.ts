@@ -7,7 +7,7 @@ const fr = {
       ? `Chaque note aura sa pierre, et chaque instrument sa luciole : ${fireflies} voleront ensemble.`
       : "Chaque note aura sa pierre. Avec plusieurs morceaux, une même pierre peut servir à tous.",
   composed: "Composé dans le Studio",
-  addMidi: "Ajouter un fichier MIDI",
+  addMidi: "Ajouter un MP3 ou un fichier MIDI",
   dropHint: "ou dépose-le n'importe où ici",
   dropNow: "Lâche-le ici",
   length: "Durée",
@@ -52,7 +52,7 @@ const fr = {
   stage: "Ton île. Glisse pour tourner, pince ou fais défiler pour approcher.",
   noRoom: "Cette île est trop grande pour être gardée dans ce navigateur. Télécharge-la pour ne pas la perdre.",
   noRoomForSong: (name: string) => `Ce navigateur n'a plus la place de garder « ${name} ». Le morceau disparaîtra quand tu fermeras la page.`,
-  badFile: (name: string) => `« ${name} » n'est ni un fichier MIDI ni une île Museeka.`,
+  badFile: (name: string) => `« ${name} » n'est ni un morceau ni une île Museeka.`,
   noNotes: (name: string) => `« ${name} » ne contient aucune note.`,
   failed: "L'île n'a pas pu pousser avec ce choix. Essaie un autre morceau ou une durée plus courte."
 };
@@ -64,7 +64,7 @@ const en: typeof fr = {
       ? `Every note gets its own stone, and every instrument its own firefly: ${fireflies} will fly together.`
       : "Every note gets its own stone. With several songs, one stone can serve them all.",
   composed: "Composed in the Studio",
-  addMidi: "Add a MIDI file",
+  addMidi: "Add an MP3 or a MIDI file",
   dropHint: "or drop one anywhere here",
   dropNow: "Drop it here",
   length: "Length",
@@ -109,7 +109,7 @@ const en: typeof fr = {
   stage: "Your island. Drag to turn it, pinch or scroll to come closer.",
   noRoom: "This island is too big to be kept in this browser. Download it so you don't lose it.",
   noRoomForSong: (name) => `This browser has no room left to keep “${name}”. The song will be gone once you close the page.`,
-  badFile: (name) => `“${name}” is neither a MIDI file nor a Museeka island.`,
+  badFile: (name) => `“${name}” is neither a song nor a Museeka island.`,
   noNotes: (name) => `“${name}” has no notes in it.`,
   failed: "The island could not grow from this choice. Try another song or a shorter length."
 };

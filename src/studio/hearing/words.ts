@@ -1,0 +1,66 @@
+import type { Voice } from "../../hearing/voices";
+import { locale } from "../../ui/i18n";
+
+const fr = {
+  opening: "Ouverture du morceau",
+  hearing: (percent: number) => `Écoute en cours : ${percent} %`,
+  alone: "Tout se passe sur ton appareil : ta musique n'est envoyée nulle part.",
+  heard: (notes: number) => (notes === 1 ? "1 note entendue" : `${notes} notes entendues`),
+  steady: (tempo: number) => `à ${tempo} battements par minute`,
+  free: "avec un tempo libre",
+  touch: "Touche une note pour l'enlever, une lueur pour l'ajouter.",
+  sky: "Les notes entendues, les plus aiguës en haut. Glisse pour avancer ou reculer.",
+  place: "Moment du morceau",
+  listenTo: "Écouter",
+  modes: { original: "L'original", both: "Les deux", notes: "Les notes" },
+  detail: "Détail",
+  essential: "L'essentiel",
+  everything: "Tout",
+  voices: { melody: "Mélodie", chords: "Accords", bass: "Basse" } satisfies Record<Voice, string>,
+  count: (notes: number) => (notes === 1 ? "1 note" : `${notes} notes`),
+  playedBy: (voice: string) => `Instrument : ${voice}`,
+  sings: (voice: string) => `${voice} : dans le morceau`,
+  keep: "Garder ce morceau",
+  download: "Télécharger le MIDI",
+  close: "Fermer",
+  honest: "Un instrument seul s'entend le mieux. D'un morceau entier, il reste ce qui ressort, sans les percussions. Avant de le partager, vérifie que tu en as le droit.",
+  thanks: "Notes trouvées grâce à",
+  unreadable: (name: string) => `Ce navigateur ne sait pas lire « ${name} ». Essaie avec un fichier MP3, M4A ou WAV.`,
+  tooLong: (name: string, minutes: number) => `« ${name} » dure plus de ${minutes} minutes. Choisis un morceau plus court.`,
+  silent: (name: string) => `Aucune note n'a été entendue dans « ${name} ».`,
+  failed: (name: string) => `L'écoute de « ${name} » s'est arrêtée. Ferme les autres onglets, puis réessaie.`,
+  noSound: "Les instruments n'ont pas pu être chargés. Vérifie ta connexion, puis réessaie."
+};
+
+const en: typeof fr = {
+  opening: "Opening the song",
+  hearing: (percent) => `Listening: ${percent}%`,
+  alone: "Everything happens on your device: your music is not sent anywhere.",
+  heard: (notes) => (notes === 1 ? "1 note heard" : `${notes} notes heard`),
+  steady: (tempo) => `at ${tempo} beats a minute`,
+  free: "with a free tempo",
+  touch: "Touch a note to remove it, a glimmer to add it.",
+  sky: "The notes heard, the highest at the top. Drag to move through the song.",
+  place: "Place in the song",
+  listenTo: "Listen to",
+  modes: { original: "The original", both: "Both", notes: "The notes" },
+  detail: "Detail",
+  essential: "The essence",
+  everything: "Everything",
+  voices: { melody: "Melody", chords: "Chords", bass: "Bass" },
+  count: (notes) => (notes === 1 ? "1 note" : `${notes} notes`),
+  playedBy: (voice) => `Instrument: ${voice}`,
+  sings: (voice) => `${voice}: in the song`,
+  keep: "Keep this song",
+  download: "Download the MIDI",
+  close: "Close",
+  honest: "A single instrument is heard best. From a full song, what stands out is kept, without the drums. Before you share it, make sure you have the right to.",
+  thanks: "Notes found thanks to",
+  unreadable: (name) => `This browser cannot read “${name}”. Try an MP3, M4A or WAV file.`,
+  tooLong: (name, minutes) => `“${name}” is longer than ${minutes} minutes. Choose a shorter song.`,
+  silent: (name) => `No notes were heard in “${name}”.`,
+  failed: (name) => `Listening to “${name}” stopped. Close other tabs, then try again.`,
+  noSound: "The instruments could not be loaded. Check your connection, then try again."
+};
+
+export const words = locale === "fr" ? fr : en;

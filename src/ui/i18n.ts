@@ -36,7 +36,7 @@ const STRINGS = {
 
   // Per-editor titles + descriptions
   studio_midi_title:          { fr: "MIDI",                                                       en: "MIDI" },
-  studio_midi_desc:           { fr: "Ajouter tes morceaux, les écouter et voir leurs notes.",    en: "Add your songs, listen to them and see their notes." },
+  studio_midi_desc:           { fr: "Ajouter tes morceaux, en MP3 ou en MIDI, et voir leurs notes.", en: "Add your songs, as MP3 or MIDI, and see their notes." },
   studio_midi_planned:        { fr: "Import multi-fichiers · Piano roll interactif · Analyse événementielle · Édition note à note · Quantize / transpose · Export MIDI", en: "Multi-file import · Interactive piano roll · Event analysis · Note-by-note editing · Quantize / transpose · MIDI export" },
 
   studio_melody_title:        { fr: "Melody Lab",                                                 en: "Melody Lab" },

@@ -77,6 +77,12 @@ describe("versioned melody extraction", () => {
     const candidates = extractMelodyCandidates(score([accompaniment, lead]), "ranking");
     expect(candidates[0].trackName).toBe("Lead Melody");
   });
+
+  it("knows how the parts are called in French too", () => {
+    const notes = [note("n1", 64, 0), note("n2", 64, 240), note("n3", 67, 480), note("n4", 69, 720)];
+    const ranked = (names: string[]) => extractMelodyCandidates(score(names.map((name, channel) => track(name, channel, notes))), "french").map(({ trackName }) => trackName);
+    expect(ranked(["Accords", "Piano", "Mélodie"])).toEqual(["Mélodie", "Piano", "Accords"]);
+  });
 });
 
 describe("user corpus storage", () => {

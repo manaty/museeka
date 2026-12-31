@@ -5,18 +5,24 @@ import type { AudioGenerator, InstrumentId } from "../../core/types";
 export function createListener() {
   let engine: AudioEngine | null = null;
 
+  /** Fetches the sounds of some instruments, which can be done before a click. */
+  async function load(instruments: InstrumentId[]): Promise<AudioEngine> {
+    const ready = (engine ??= new AudioEngine({ instruments }));
+    await Promise.all(instruments.map((instrument) => ready.prepareInstrument(instrument)));
+    return ready;
+  }
+
   /** Call this from a click: browsers allow no sound before one. */
   async function prepare(instruments: InstrumentId[]) {
     void allowSound();
-    const ready = (engine ??= new AudioEngine({ instruments }));
-    await Promise.all(instruments.map((instrument) => ready.prepareInstrument(instrument)));
-    await ready.start();
+    await (await load(instruments)).start();
   }
 
   /** `lateBy`: seconds since it should have sounded, when a song is played frame by frame. */
   const sound = (audio: AudioGenerator, lateBy = 0) => engine?.triggerPreview({ id: "listening", audio }, lateBy);
 
   return {
+    load,
     prepare,
     sound,
     hush: (quiet: boolean) => engine?.hush(quiet),

@@ -1,0 +1,129 @@
+import { HOP, KEPT, KEYS, LOWEST, RATE } from "../../hearing/heard";
+
+/** Seconds in what is heard at one time. */
+export const TURN = (KEPT * HOP) / RATE;
+/** The highest note of a piano. */
+export const HIGHEST = LOWEST + KEYS - 1;
+
+/** The part of the music in sight: from a moment on, for some seconds, between two notes. */
+export type View = { from: number; seconds: number; low: number; high: number };
+export type Size = { width: number; height: number };
+
+/** A note in the sky. A faint one was heard, but is not in the song. */
+export type Star = { start: number; end: number; midi: number; color: string; strength: number; faint: boolean };
+
+/** Below this likelihood there is nothing to see. */
+const FAINTEST = 0.14;
+const [DUSK, GOLD] = [
+  [92, 116, 255],
+  [255, 217, 138]
+];
+
+/** What was heard at one time as a glow, from blue for a doubt to gold for a certainty: one point for each frame and each key. */
+export function glowOf(held: Float32Array): HTMLCanvasElement {
+  const glow = document.createElement("canvas");
+  glow.width = held.length / KEYS;
+  glow.height = KEYS;
+  const context = glow.getContext("2d")!;
+  const picture = context.createImageData(glow.width, KEYS);
+  held.forEach((likely, at) => {
+    const sure = Math.max(0, likely - FAINTEST) / (1 - FAINTEST);
+    const point = 4 * ((KEYS - 1 - (at % KEYS)) * glow.width + Math.floor(at / KEYS));
+    DUSK.forEach((dusk, channel) => (picture.data[point + channel] = dusk + (GOLD[channel] - dusk) * sure));
+    picture.data[point + 3] = 255 * sure ** 0.7;
+  });
+  context.putImageData(picture, 0, 0);
+  return glow;
+}
+
+/** Height of a note in the view, and how thick it is drawn. */
+function rowsOf({ low, high }: View, { height }: Size) {
+  const row = height / (high - low + 1);
+  return { row, middle: (midi: number) => (high - midi + 0.5) * row, thick: Math.min(16, Math.max(2, row * 0.72)) };
+}
+
+export function paintGlow(context: CanvasRenderingContext2D, size: Size, view: View, glows: Array<HTMLCanvasElement | undefined>, strength: number): void {
+  const { row, middle } = rowsOf(view, size);
+  /** On whole points of the screen, or a seam would show between two glows. */
+  const sharp = context.getTransform().a;
+  const edgeOf = (turn: number) => Math.round(((turn * TURN - view.from) / view.seconds) * size.width * sharp) / sharp;
+  context.globalAlpha = strength;
+  for (let turn = Math.max(0, Math.floor(view.from / TURN)); turn < glows.length && turn * TURN < view.from + view.seconds; turn++) {
+    const glow = glows[turn];
+    if (glow) context.drawImage(glow, edgeOf(turn), middle(HIGHEST) - row / 2, edgeOf(turn + 1) - edgeOf(turn), KEYS * row);
+  }
+  context.globalAlpha = 1;
+}
+
+/** Draws the notes in sight. Those sounding at `now` shine. */
+export function paintStars(context: CanvasRenderingContext2D, size: Size, view: View, stars: Star[], now: number, strength: number): void {
+  const { middle, thick } = rowsOf(view, size);
+  const across = size.width / view.seconds;
+  const capsule = (x: number, y: number, long: number, tall: number) => {
+    const round = tall / 2;
+    context.beginPath();
+    context.arc(x + round, y, round, Math.PI / 2, 1.5 * Math.PI);
+    context.arc(x + Math.max(tall, long) - round, y, round, -Math.PI / 2, Math.PI / 2);
+    context.closePath();
+  };
+  for (const { start, end, midi, color, strength: force, faint } of stars) {
+    if (end < view.from || start > view.from + view.seconds) continue;
+    const [x, y, long] = [(start - view.from) * across, middle(midi), (end - start) * across - 1];
+    if (faint) {
+      context.globalAlpha = 0.45 * strength;
+      context.strokeStyle = color;
+      context.lineWidth = 1;
+      capsule(x, y, long, thick * 0.8);
+      context.stroke();
+      continue;
+    }
+    const shining = start <= now && now < end;
+    if (shining) {
+      context.globalAlpha = 0.28 * strength;
+      context.fillStyle = color;
+      capsule(x - thick, y, long + 2 * thick, thick * 3);
+      context.fill();
+    }
+    const fade = context.createLinearGradient(x, 0, x + Math.max(thick, long), 0);
+    fade.addColorStop(0, shining ? "#fff" : color);
+    fade.addColorStop(1, `${color}66`);
+    context.globalAlpha = (shining ? 1 : 0.55 + 0.45 * force) * strength;
+    context.fillStyle = fade;
+    capsule(x, y, long, thick);
+    context.fill();
+  }
+  context.globalAlpha = 1;
+}
+
+/** A thin upright line at each of these moments. */
+export function paintMoments(context: CanvasRenderingContext2D, { width, height }: Size, view: View, moments: number[], color: string): void {
+  context.fillStyle = color;
+  for (const moment of moments) {
+    if (moment >= view.from && moment <= view.from + view.seconds) context.fillRect(Math.round(((moment - view.from) / view.seconds) * width), 0, 1, height);
+  }
+}
+
+/** The note closest to a point, if it is within reach of a finger. */
+export function starAt<Item extends { start: number; end: number; midi: number }>(stars: Item[], size: Size, view: View, x: number, y: number, reach = 16): Item | null {
+  const { middle } = rowsOf(view, size);
+  const across = size.width / view.seconds;
+  let [closest, least]: [Item | null, number] = [null, reach];
+  for (const star of stars) {
+    const [left, right] = [(star.start - view.from) * across, (star.end - view.from) * across];
+    const away = Math.hypot(Math.max(0, left - x, x - right), y - middle(star.midi));
+    if (away < least) [closest, least] = [star, away];
+  }
+  return closest;
+}
+
+/** Makes a canvas as sharp as the screen, and clears it. */
+export function prepared(canvas: HTMLCanvasElement): { context: CanvasRenderingContext2D; size: Size } {
+  const size = { width: canvas.clientWidth, height: canvas.clientHeight };
+  const sharp = Math.min(2, window.devicePixelRatio || 1);
+  const [wide, tall] = [Math.round(size.width * sharp), Math.round(size.height * sharp)];
+  if (canvas.width !== wide || canvas.height !== tall) Object.assign(canvas, { width: wide, height: tall });
+  const context = canvas.getContext("2d")!;
+  context.setTransform(sharp, 0, 0, sharp, 0, 0);
+  context.clearRect(0, 0, size.width, size.height);
+  return { context, size };
+}

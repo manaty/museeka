@@ -41,8 +41,8 @@ export const INVITATIONS: Array<Record<Locale, Words> & { id: string; page: Rout
   {
     id: "midi",
     page: "midi",
-    fr: { title: "Apporte ta musique", text: "Ajoute un fichier MIDI : tu vois ses notes, tu écoutes ses mélodies, puis tu en fais une île.", action: "Ajouter un morceau" },
-    en: { title: "Bring your own music", text: "Add a MIDI file to see its notes, listen to its melodies, then turn it into an island.", action: "Add a song" }
+    fr: { title: "Apporte ta musique", text: "Ajoute un MP3 ou un fichier MIDI : tu vois ses notes, tu écoutes ses mélodies, puis tu en fais une île.", action: "Ajouter un morceau" },
+    en: { title: "Bring your own music", text: "Add an MP3 or a MIDI file to see its notes, listen to its melodies, then turn it into an island.", action: "Add a song" }
   },
   {
     id: "learn",
