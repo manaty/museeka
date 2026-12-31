@@ -1,6 +1,8 @@
 import type { IslandScene, MusicScore } from "../core/types";
 import { parseIslandScene } from "../data/schema";
 import { extractMelodyCandidates, type MelodyExtractionCandidate } from "../melody/extraction/extractor";
+import { parseMidiArrayBuffer } from "../music/midi";
+import { composedSongs } from "./compose/songs";
 
 const STORAGE_KEY = "museeka.studio.scene.v1";
 const MIDI_KEY = "museeka.studio.midiCatalog.v1";
@@ -124,7 +126,6 @@ export async function fetchBuiltinMidis(): Promise<StoredMidi[]> {
   if (builtinCache) return builtinCache;
   if (builtinPromise) return builtinPromise;
   const base = (import.meta as ImportMeta & { env: { BASE_URL: string } }).env.BASE_URL;
-  const { parseMidiArrayBuffer } = await import("../music/midi");
   builtinPromise = Promise.all(
     BUILTIN_MIDIS.map(async (entry) => {
       const response = await fetch(`${base}data/midi/${entry.fileName}`);
@@ -150,8 +151,7 @@ export async function fetchBuiltinMidis(): Promise<StoredMidi[]> {
 
 /** Merge built-in MIDIs (first) with user-imported MIDIs from localStorage and pieces composed in the Studio. */
 export async function listAllMidis(): Promise<StoredMidi[]> {
-  const [builtins, { composedSongs }] = await Promise.all([fetchBuiltinMidis(), import("./compose/songs")]);
-  return [...builtins, ...composedSongs(), ...listMidis(), ...unsavedMidis];
+  return [...(await fetchBuiltinMidis()), ...composedSongs(), ...listMidis(), ...unsavedMidis];
 }
 
 /** Lookup a MIDI by id, searching both built-in cache and localStorage. */
