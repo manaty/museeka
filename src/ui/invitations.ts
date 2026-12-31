@@ -13,7 +13,7 @@ export type Invitation = Words & {
 };
 
 /** In the order visitors meet them. The films are made by `npm run film:studio`. */
-export const INVITATIONS: Array<Record<Locale, Words> & { id: string; page: Route; film?: string }> = [
+export const INVITATIONS: Array<Record<Locale, Words> & { id: string; page: Route; subject?: string; film?: string }> = [
   {
     id: "island",
     page: "music",
@@ -31,6 +31,13 @@ export const INVITATIONS: Array<Record<Locale, Words> & { id: string; page: Rout
     page: "compose",
     fr: { title: "Compose ta musique", text: "Baisse le soleil, trace une ligne, pose des galets : chaque geste s'entend, et le morceau est à toi.", action: "Composer" },
     en: { title: "Compose your own music", text: "Lower the sun, trace a line, lay down pebbles: you hear every gesture, and the piece is yours.", action: "Compose" }
+  },
+  {
+    id: "genres",
+    page: "learn",
+    subject: "genres",
+    fr: { title: "Un air, quinze genres", text: "Du plain-chant au chiptune, le même air change d'habits à chaque halte. Écoute ce qui fait un blues, un reggae, une valse.", action: "Descendre le fleuve" },
+    en: { title: "One tune, fifteen genres", text: "From plainchant to chiptune, the same tune changes clothes at every stop. Hear what makes a blues, a reggae, a waltz.", action: "Go down the river" }
   },
   {
     id: "land",
@@ -89,8 +96,8 @@ try {
 export function nextInvitation(): Invitation {
   // Someone who already has an island has accepted the first one.
   const round = INVITATIONS.filter(({ id }) => id !== "island" || !hasKeptIsland());
-  const { id, page, film = id, [locale]: words } = round[(round.findIndex(({ id }) => id === last) + 1) % round.length];
-  return { id, href: `${import.meta.env.BASE_URL}studio/#/${page}`, film: `${import.meta.env.BASE_URL}films/${film}`, ...words };
+  const { id, page, subject, film = id, [locale]: words } = round[(round.findIndex(({ id }) => id === last) + 1) % round.length];
+  return { id, href: `${import.meta.env.BASE_URL}studio/#/${page}${subject ? `/${subject}` : ""}`, film: `${import.meta.env.BASE_URL}films/${film}`, ...words };
 }
 
 /** Marks an invitation as seen, so that the next pause brings another one. */

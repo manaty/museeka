@@ -27,6 +27,8 @@ type Place = [number, number];
 /** A film set: the page, and a hand that can be seen at work on it. */
 class Shoot {
   readonly frames: Buffer[] = [];
+  /** How fast time goes by on the page. */
+  pace = 1;
   private hand = { x: 0, y: 0, seen: false, down: false };
 
   constructor(readonly page: Page) {}
@@ -39,7 +41,7 @@ class Shoot {
     const count = Math.round(seconds * FPS);
     for (let index = 1; index <= count; index += 1) {
       await each?.(index / count);
-      await this.page.clock.runFor(1000 / FPS);
+      await this.page.clock.runFor((1000 / FPS) * this.pace);
       this.frames.push(await this.page.screenshot({ type: "jpeg", quality: 95 }));
     }
   }
@@ -400,6 +402,49 @@ const FILMS: Record<string, Film> = {
       await click(page, "hear-phrase");
       await shoot.until(() => document.querySelector(".trail .firefly"));
       await shoot.roll(5.1); // as long as the phrase
+    }
+  },
+
+  // The firefly goes down the river, and each stop lights the waters that feed it and those it feeds.
+  genres: {
+    page: "learn/genres",
+    subject: ".genres .glints",
+    css: `.genres > header, .genres .others, .genres li strong, .genres li span { display: none !important }
+      .genres .scroller { ${FULL} background: linear-gradient(#1a2058, #0d133c) }`,
+    before: keepTime,
+    view: { width: 1160, height: 725 },
+    still: 4.4,
+    async shoot(shoot) {
+      const { page } = shoot;
+      const here = () => page.evaluate(() => Number(document.querySelector<HTMLElement>("li.here")!.dataset.stop));
+      /** How far the firefly is on its way around the stop, from 0 to 1. */
+      const turn = () =>
+        page.evaluate(() => {
+          const [light, disc] = [".light .body", "li.here .disc"].map((selector) => document.querySelector(selector)!.getBoundingClientRect());
+          const across = light.x + light.width / 2 - disc.x - disc.width / 2;
+          const up = disc.y + disc.height / 2 - light.y - light.height / 2;
+          return (Math.atan2(across, up) / (2 * Math.PI) + 1) % 1;
+        });
+      /** The glints go at the pace of the film too. */
+      const flow = () =>
+        page.evaluate((step) => {
+          for (const drift of document.getAnimations()) {
+            if (!(drift instanceof CSSAnimation)) continue;
+            drift.pause();
+            drift.currentTime = Number(drift.currentTime) + step;
+          }
+        }, 1000 / FPS);
+      await shoot.roll(0.7, flow);
+      await click(page, "descend");
+      for (let stop = 0; stop < 4; stop++) await click(page, "skip");
+      await shoot.until(() => document.querySelector(".light"));
+      shoot.pace = 2;
+      for (let stop = 4; stop < 15; stop++) {
+        while ((await turn()) < 0.9) await shoot.skip(0.1);
+        while ((await here()) === stop) await shoot.roll(1 / FPS, flow);
+        await shoot.roll(0.15, flow);
+      }
+      await shoot.roll(0.5, flow);
     }
   },
 
