@@ -5,6 +5,7 @@
   import { newPieceId, type Piece } from "../../compose/piece";
   import { playOnce } from "../../compose/sound/player";
   import { STAR } from "../compose/drawing";
+  import type { Instrument } from "../compose/listening";
   import { keepPiece } from "../compose/pieces";
   import { words as composer } from "../compose/words";
   import Workshop from "../compose/Workshop.svelte";
@@ -32,6 +33,8 @@
   let scene: Scene = 0;
   let mine = lesson.start;
   let piece = lesson.versions[0];
+  /** The instruments of the wheel that rest, so that the others are heard better. */
+  let resting: Instrument[] = [];
   /** Listening comes first, then the learner takes the piece in hand. */
   let begun = false;
   let learned = false;
@@ -50,8 +53,9 @@
   });
 
   function show(next: Scene) {
-    // Two versions are compared on the spot. A tune everyone knows is heard from its first note.
+    // Two versions are compared on the spot. A tune everyone knows is heard from its first note, with all its instruments.
     const restart = next === "famous" || scene === "famous";
+    if (next === "famous") resting = [];
     scene = next;
     piece = next === "mine" ? mine : next === "famous" ? lesson.famous : lesson.versions[next];
     return restart ? workshop.replay() : workshop.play();
@@ -95,7 +99,7 @@
   }
 </script>
 
-<Workshop bind:this={workshop} bind:piece bind:notice bind:playing gesture={lesson.gesture} bare locked={scene !== "mine"}>
+<Workshop bind:this={workshop} bind:piece bind:resting bind:notice bind:playing gesture={lesson.gesture} bare locked={scene !== "mine"}>
   <svelte:fragment slot="top">
     <header>
       <p class="aside">{words.lesson(index + 1)}</p>

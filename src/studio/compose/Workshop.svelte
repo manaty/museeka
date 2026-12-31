@@ -11,7 +11,7 @@
   import { t } from "../../ui/i18n";
   import Land from "../world/Land.svelte";
   import Skyline from "../world/Skyline.svelte";
-  import { isWhole, passageAt, programmeFor, programmeIn, sameMoment } from "./listening";
+  import { isWhole, passageAt, programmeFor, programmeIn, sameMoment, without, type Instrument } from "./listening";
   import Tool from "./Tool.svelte";
   import type { Approach, Hand } from "./tool";
   import { words } from "./words";
@@ -30,6 +30,8 @@
   export let bare = false;
   /** The music is there to be heard, not changed. */
   export let locked = false;
+  /** The instruments of the wheel that rest, so that the others are heard better. */
+  export let resting: Instrument[] = [];
   export let notice = "";
   export let playing = false;
 
@@ -89,7 +91,7 @@
   /** In a land, most gestures work on one passage, in its own light. */
   $: near = land && !isWhole(gesture);
   $: lit = near ? during(piece, passage) : piece;
-  $: programme = land ? programmeIn(piece, gesture, passage, intensity) : programmeFor(piece, gesture, section, intensity);
+  $: programme = without(land ? programmeIn(piece, gesture, passage, intensity) : programmeFor(piece, gesture, section, intensity), resting);
   $: if (programme) void player.refresh().catch(noSound);
 
   onMount(() => {
@@ -361,7 +363,7 @@
 <div class="kit maker composer" class:locked class:land class:closer={land && gesture} bind:this={root} on:pointerdown|capture={onPress} on:touchend|capture={onLift} on:click|capture={onClick} on:beforetoggle|capture={() => (turned = true)} data-gesture={gesture} data-testid="composer">
   {#if land}<Land bind:this={ground} {piece} {gesture} {passage} bind:chosen {cell} {now} bind:place {intensity} {edit} {taste} {seek} {approach} bind:held bind:keyed />{/if}
   {#if gesture}
-    <Tool {gesture} piece={lit} {section} {at} edit={editLit} {taste} {seek} {cell} onCell={writeCell} {intensity} onIntensity={setIntensity} {cue} onCue={playCue} {quiet} {bare} {locked} landed={land} bind:chosen>
+    <Tool {gesture} piece={lit} {section} {at} edit={editLit} {taste} {seek} {cell} onCell={writeCell} {intensity} onIntensity={setIntensity} {cue} onCue={playCue} {quiet} {bare} {locked} landed={land} bind:chosen bind:resting>
       <svelte:fragment slot="top">
         {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
         <slot name="top" {lit} {section} {passage} {cell} />

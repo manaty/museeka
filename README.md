@@ -71,7 +71,7 @@ Chaque geste a son dessin, et la luciole y montre ce qui sonne :
 
 On peut commencer par n'importe lequel : chaque lieu proposé au départ est déjà un morceau. Une note du thème est un degré de la gamme, pas une touche de piano. Elle suit donc la lumière et les accords quand ils changent, et reste juste.
 
-Une leçon fait comparer deux versions à l'oreille, puis donne l'outil lui-même. Elle est apprise quand le morceau le montre (`src/compose/lessons.ts`). Chacune allume une note, et les huit forment une phrase que l'on peut continuer dans le Composer.
+Une leçon fait comparer deux versions à l'oreille, puis donne l'outil lui-même. Elle est apprise quand le morceau le montre (`src/compose/lessons.ts`). Chacune allume une note, et les huit forment une phrase que l'on peut continuer dans le Composer. Dans la leçon de la roue, chaque instrument peut se taire pour que l'on entende mieux les autres.
 
 ### Les Mondes
 

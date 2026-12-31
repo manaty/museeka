@@ -251,6 +251,7 @@ const fr = {
       grain: "Les petites cymbales, qui comptent le temps. Au bord, plus fort.",
       wood: "Le bois, qui surprend entre les temps. Au bord, plus fort."
     } satisfies Record<RingId, string>,
+    sound: (instrument: string) => `Son, ${instrument}`,
     pebbles: (count: number) => (count === 0 ? "aucun galet" : count === 1 ? "1 galet" : `${count} galets`),
     step: (ring: string, step: number) => `${ring}, pas ${step}`,
     spread: "Répartir les galets",
@@ -677,6 +678,7 @@ const en: typeof fr = {
       grain: "The small cymbals, which count the time. At the edge, louder.",
       wood: "The wood, which surprises between the beats. At the edge, louder."
     },
+    sound: (instrument) => `Sound, ${instrument}`,
     pebbles: (count) => (count === 0 ? "no pebbles" : count === 1 ? "1 pebble" : `${count} pebbles`),
     step: (ring, step) => `${ring}, step ${step}`,
     spread: "Spread the pebbles",

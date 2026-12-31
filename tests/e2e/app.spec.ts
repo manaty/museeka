@@ -277,6 +277,42 @@ test("a lesson is taken by ear, then by hand, and keeps its star lit", async ({ 
   await expect(page.getByTestId("hear-phrase")).toBeVisible();
 });
 
+test("in the lesson of the wheel, each instrument can rest, and wakes with a new pebble", async ({ page }) => {
+  await page.goto("/studio/#/learn/wheel");
+  const plays = (player: string, does: boolean) => expect(page.getByTestId(`sound-${player}`)).toHaveAttribute("aria-pressed", String(does));
+  const press = async (ring: string, ...steps: number[]) => {
+    await page.getByTestId(`ring-${ring}`).click();
+    for (const step of steps) await page.getByTestId(`step-${step}`).press("Enter");
+  };
+  const resting = page.locator(".wheel .pebble.resting");
+  await expect(page.locator(".players li")).toHaveCount(8);
+
+  // Two versions are compared with the same instruments. Neither can be changed.
+  await page.getByTestId("sound-grain").click();
+  await expect(resting).toHaveCount(4);
+  await page.getByTestId("version-2").click();
+  await expect(resting).toHaveCount(8);
+  await press("grain", 2);
+  await plays("grain", false);
+  await page.getByText("Melody", { exact: true }).click();
+  await plays("melody", false);
+
+  // Who rests is no change to the piece, but whoever is given a pebble plays it.
+  await page.getByTestId("begin").click();
+  await expect(resting).toHaveCount(4);
+  await expect(page.getByTestId("undo")).toBeDisabled();
+  await press("grain", 3, 7);
+  await plays("grain", true);
+  await plays("melody", false);
+  await expect(resting).toHaveCount(0);
+
+  // The tune everyone knows comes with all its instruments.
+  await press("bright", 1, 9);
+  await press("low", 5, 13);
+  await page.getByTestId("famous").click();
+  for (const player of ["grain", "melody"]) await plays(player, true);
+});
+
 test("a piece is drawn gesture after gesture, found again later, and leaves as the music of a game", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/studio/#/compose");
