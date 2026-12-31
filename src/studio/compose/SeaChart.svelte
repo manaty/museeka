@@ -40,7 +40,7 @@
   $: spots = width ? spotsIn(mode, size, { ...room, top: room.top + (room.small ? 4 : 14) }, visited) : [];
   $: seats = new Map(spots.map((spot) => [spot.id, spot]));
   $: idOf = (chord: Chord) => nameOf(natural(mode, chord));
-  $: islandOf = (chord: Chord): Spot => seats.get(idOf(chord)) ?? { chord, id: idOf(chord), light: 0, tension: 0, far: true, x: room.left + size, y: room.top + size };
+  $: islandOf = (chord: Chord): Spot => seats.get(idOf(chord)) ?? { chord, id: idOf(chord), home: false, light: 0, tension: 0, far: true, x: room.left + size, y: room.top + size };
 
   $: ways = chords.map((chord, index) => {
     const [from, to] = [islandOf(chord), islandOf(chords[(index + 1) % chords.length])];
@@ -57,6 +57,8 @@
   $: currents = currentsFrom(mode, origin.chord, spots).map(({ spot, pull }) => ({ pull, id: spot.id, ...wayBetween(origin, spot, size * 1.25) }));
 
   $: label = (chord: Chord) => chordName(piece, chord, locale);
+  /** Only one island is home: its shadow is a little further. */
+  const wayTo = ({ home, far, tension }: Spot) => (home ? texts.pulls[0] : far ? texts.far : pullOf(Math.max(0.12, tension)));
 
   /** Waves rise with the tension: a calm sea near home, a storm far from it. */
   $: rows = Array.from({ length: 11 }, (_, index) => {
@@ -134,13 +136,13 @@
       {@const color = rootOf(piece, spot.chord)}
       <g
         class="island"
-        class:far={spot.far}
+        class:far={spot.far && !spot.home}
         class:sounding={sounding >= 0 && islandOf(chords[sounding]).id === spot.id}
         class:chosen={islandOf(chords[stop]).id === spot.id}
         style={`transform: translate(${spot.x}px, ${spot.y}px)`}
         role="button"
         tabindex="0"
-        aria-label={texts.island(label(spot.chord), spot.far ? texts.far : pullOf(spot.tension))}
+        aria-label={texts.island(label(spot.chord), wayTo(spot))}
         data-testid={`island-${spot.id}`}
         on:click={() => land(spot)}
         on:keydown={onKey(() => land(spot))}
@@ -149,7 +151,7 @@
         <path class="shore near" d={coastOf(spot.id, size * 1.26)} />
         <path class="ground" d={coastOf(spot.id, size)} fill={tint(color, 0.72, 0.13)} />
         <path d={coastOf(spot.id, size * 0.78)} fill={tint(color, 0.84, 0.12)} transform={`translate(0 ${-size * 0.08})`} />
-        {#if spot.id === "0"}<path class="house" d="M-7 0V-7L0-13 7-7V0Z" transform={`translate(0 ${-size * 0.92}) scale(${size / 30})`} />{/if}
+        {#if spot.home}<path class="house" d="M-7 0V-7L0-13 7-7V0Z" transform={`translate(0 ${-size * 0.92}) scale(${size / 30})`} />{/if}
         <text text-anchor="middle" y="5" class:tight={label(spot.chord).length > 4}>{label(spot.chord)}</text>
         {#each visits[index] as visit, turn}
           {@const seat = polar(size * 1.32, 0.14 + turn * 0.13)}

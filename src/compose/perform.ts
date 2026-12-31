@@ -2,7 +2,7 @@ import { answersOf, melodyOf, type SungNote } from "./melody";
 import { DRUM_RINGS, layersOf, type Block, type Part, type Piece, type Ring, type Section } from "./piece";
 import { barOf, beatOf, stepSeconds, swung, weightOf } from "./rhythm";
 import { chordTones, climb, inChord, mod, scaleUnder, type Chord } from "./theory";
-import { homeOf, PARTS, shiftOf, type PartId, type VoiceId } from "./voices";
+import { homeOf, longestOf, PARTS, shiftOf, type PartId, type VoiceId } from "./voices";
 
 /** One note as it is played. `at` and `length` are in steps, `velocity` goes up to 1. */
 export type Sound = {
@@ -240,7 +240,7 @@ function playDrums(piece: Piece, section: Section): Sound[] {
 }
 
 /** Seconds between two fingers of a chord, for the voices that roll them. */
-const ROLL: Partial<Record<VoiceId, number>> = { guitar: 0.016, piano: 0.006, saloon: 0.006, epiano: 0.004, harpsichord: 0.022, electric: 0.009, drive: 0.007 };
+const ROLL: Partial<Record<VoiceId, number>> = { guitar: 0.016, piano: 0.006, saloon: 0.006, epiano: 0.004, harpsichord: 0.022, electric: 0.009, drive: 0.007, muted: 0.005 };
 /** Seconds a player may stray from the beat. Machines never do. */
 const STRAY: Record<PartId, number> = { pad: 0, bass: 0.005, cascade: 0.006, melody: 0.01, counter: 0.012, drums: 0.004 };
 const MACHINES = new Set<VoiceId>(["chip", "chipbass", "retro", "club"]);
@@ -254,14 +254,16 @@ function whim(part: PartId, at: number, midi: number): number {
 /** Pitches people hear and files can hold. A line drawn beyond them is played an octave or more away. */
 const heardAs = (midi: number) => (midi < 12 ? fold(midi, 12) : midi > 120 ? fold(midi, 109) : midi);
 
-/** Gives a part the hands of its player: register, rolled chords, tiny delays and accents. */
-function interpret(sounds: Sound[], { voice }: Part): Sound[] {
+/** Gives a part the hands of its player: register, short notes, rolled chords, tiny delays and accents. */
+function interpret({ meter, tempo }: Piece, sounds: Sound[], { voice }: Part): Sound[] {
   const machine = MACHINES.has(voice);
+  const longest = longestOf(voice) / stepSeconds(meter, tempo);
   return sounds.map((sound) => {
-    const { part, at, midi, velocity, nudge } = sound;
+    const { part, at, length, midi, velocity, nudge } = sound;
     const mood = machine ? 0 : whim(part, at, midi);
     return {
       ...sound,
+      length: Math.min(length, longest),
       midi: heardAs(midi + shiftOf(part, voice)),
       velocity: Math.min(1, velocity * (1 + mood * 0.05)),
       nudge: nudge * (ROLL[voice] ?? 0) + (mood + (machine ? 0 : 1)) * STRAY[part]
@@ -279,7 +281,7 @@ function playSection(piece: Piece, section: Section): Map<PartId, Sound[]> {
     counter: () => COUNTERS[piece.counter](piece, section, melody),
     drums: () => playDrums(piece, section)
   };
-  return new Map(layersOf(piece).map((part) => [part.id, interpret(played[part.id](), part)]));
+  return new Map(layersOf(piece).map((part) => [part.id, interpret(piece, played[part.id](), part)]));
 }
 
 /** A roll of drums over the last beat, to announce what comes. It leaves alone the drums already struck: no hand strikes twice at once. */

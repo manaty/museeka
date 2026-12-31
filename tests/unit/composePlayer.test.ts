@@ -17,15 +17,18 @@ const band = vi.hoisted(() => ({
   struck: [] as Struck[],
   /** For each band called, how many notes were already on their way. */
   called: [] as number[],
+  /** Where each band plays into. */
+  outs: [] as Array<{ wired: boolean }>,
   arrive: (): Promise<void> => Promise.resolve()
 }));
 
 vi.mock("../../src/compose/sound/band", () => ({
   Band: class {
     context: { currentTime: number };
-    constructor(context: { currentTime: number }) {
+    constructor(context: { currentTime: number }, out: { wired: boolean }) {
       this.context = context;
       band.called.push(band.struck.length);
+      band.outs.push(out);
     }
     prepare = () => band.arrive();
     ready = () => band.arrive();
@@ -36,7 +39,10 @@ vi.mock("../../src/compose/sound/band", () => ({
 vi.mock("../../src/studio/storage", () => ({ download: vi.fn() }));
 
 const param = () => ({ value: 0, setValueAtTime: () => {}, setTargetAtTime: () => {}, cancelScheduledValues: () => {} });
-const node = () => ({ connect: () => {}, disconnect: () => {}, gain: param(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() });
+const node = () => {
+  const wires = { wired: false, connect: () => void (wires.wired = true), disconnect: () => void (wires.wired = false) };
+  return Object.assign(wires, { gain: param(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() });
+};
 
 /** A context whose clock follows the timers of the test. */
 class LiveContext {
@@ -112,6 +118,7 @@ const wait = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000);
 beforeEach(() => {
   band.struck = [];
   band.called = [];
+  band.outs = [];
   band.arrive = () => Promise.resolve();
   LiveContext.open.clear();
   FastContext.before = Infinity;
@@ -384,6 +391,74 @@ describe("A parade", () => {
     await expect(parade.play(0)).rejects.toThrow("offline");
     await wait(1);
     expect([parade.wanted, LiveContext.open.size]).toEqual([false, 0]);
+  });
+
+  it("lets the piece being heard go to its end before it says that the next one cannot come", async () => {
+    await parade.play(0);
+    band.arrive = () => Promise.reject(new Error("offline"));
+    const over = 0.08 + 8 * paces[0] + 4 * paces[1];
+    await wait(over - 0.1);
+    expect(heard()).toEqual([...count(0, 8), ...count(100, 104)]);
+    expect([parade.wanted, ends]).toEqual([true, []]);
+    await wait(2);
+    expect([parade.wanted, ends]).toEqual([false, [new Error("offline")]]);
+  });
+
+  it("does not mind that a piece it was told to skip cannot come, and calls its band again when someone goes back to it", async () => {
+    let fail = () => {};
+    const late = () => new Promise<void>((_, reject) => (fail = () => reject(new Error("offline"))));
+    // Only the second band, called while the first plays, will not come.
+    band.arrive = () => ((band.arrive = late), Promise.resolve());
+    await parade.play(0);
+    const skipped = parade.play(1);
+    band.arrive = () => Promise.resolve();
+    await parade.play(2);
+    fail();
+    await skipped;
+    await wait(0.3);
+    expect(parade.position()).toMatchObject({ index: 2 });
+    band.struck = [];
+    await parade.play(1);
+    await wait(4 * paces[1] + 12 * paces[2] + 3);
+    expect(heard()).toEqual([...count(100, 104), ...count(200, 212)]);
+    expect(ends).toEqual([undefined]);
+  });
+
+  it("starts a piece once, even when it is asked for twice while its band is on its way", async () => {
+    let arrive = () => {};
+    band.arrive = () => new Promise((resolve) => (arrive = resolve));
+    const asked = [parade.play(2), parade.play(2)];
+    arrive();
+    await Promise.all(asked);
+    expect(band.called).toEqual([0]);
+    await wait(12 * paces[2]);
+    expect(heard()).toEqual(count(200, 212));
+  });
+
+  it("goes where it was asked to, even when the piece before ends in the meantime", async () => {
+    await parade.play(0);
+    let arrive = () => {};
+    band.arrive = () => new Promise((resolve) => (arrive = resolve));
+    const asked = parade.play(2);
+    await wait(8 * paces[0] + 4 * paces[1] + 3);
+    expect(heard()).toEqual(count(0, 8));
+    arrive();
+    await asked;
+    await wait(0.2);
+    expect(parade.position()).toMatchObject({ index: 2 });
+    expect(heard().filter((midi) => midi >= 100 && midi < 200)).toEqual([]);
+  });
+
+  it("sends home the bands nobody waits for: each of them keeps the computer busy", async () => {
+    const long = new Parade(Array.from({ length: 8 }, () => ({ piece: village, performance: row(64) })));
+    for (const index of [7, 6, 5, 4, 3, 2, 1, 0]) {
+      await long.play(index);
+      await wait(0.2);
+    }
+    await wait(1.6);
+    // The one that plays, and the next.
+    expect(band.outs.filter(({ wired }) => wired).length).toBe(2);
+    long.stop();
   });
 
   it("keeps quiet when it is stopped while the first band tunes up", async () => {

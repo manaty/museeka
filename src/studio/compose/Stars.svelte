@@ -64,6 +64,8 @@
   $: x = (figure: Figure, step: number) => mix(figure.left + inner.x, figure.left + frame.width - inner.x, step / size);
   $: y = (figure: Figure, step: number) => mix(figure.top + frame.height - inner.bottom, figure.top + inner.top, (step - low) / Math.max(1, high - low));
   $: trace = (figure: Figure, notes: ThemeNote[]) => smooth(notes.map(({ at, step }) => ({ x: x(figure, at), y: y(figure, step) })));
+  /** At seven pixels a letter, a description that would run into the next figure is left out. */
+  $: caption = (index: number, about: string) => (`${index}. ${about}`.length * 7 < frame.width - inner.x ? `${index}. ${about}` : index);
   $: star = (length: number) => (room.small ? 0.62 : 1) * (6 + 5 * Math.sqrt(length / beatOf(meter)));
 
   $: turn = at === null ? -1 : Math.floor(at / size);
@@ -205,7 +207,7 @@
               <path class="mark" d="M-7 0V-7L0-13 7-7V0Z" transform={`translate(${x(figure, last.at) + (room.small ? 14 : 26)} ${y(figure, last.step) + 3})`} />
             {/if}
           {/if}
-          <text class="edge" x={figure.left + inner.x} y={figure.top + frame.height - (room.small ? 9 : 16)}>{index + 1}{#if !room.small || columns < 4}. {describe(figure.cell)}{/if}</text>
+          <text class="edge" x={figure.left + inner.x} y={figure.top + frame.height - (room.small ? 9 : 16)}>{caption(index + 1, describe(figure.cell))}</text>
         </g>
       {/each}
       {#if turn >= 0 && figures[turn]?.notes.length}

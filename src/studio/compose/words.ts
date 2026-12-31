@@ -5,6 +5,7 @@ import type { JourneyId } from "../../compose/journeys";
 import type { CounterRole, RingId, WorldId } from "../../compose/piece";
 import type { Meter } from "../../compose/rhythm";
 import type { SceneId } from "../../compose/scenes";
+import type { RecordingId } from "../../compose/sound/samples";
 import type { ChordColor, Mode } from "../../compose/theory";
 import type { PartId, VoiceId } from "../../compose/voices";
 import { locale } from "../../ui/i18n";
@@ -302,7 +303,9 @@ const fr = {
       reeds: "Harmonica",
       electric: "Guitare électrique",
       drive: "Guitare saturée",
+      muted: "Guitare étouffée",
       upright: "Contrebasse",
+      funkbass: "Basse funk",
       sax: "Saxophone",
       trumpet: "Trompette",
       brass: "Cuivres",
@@ -448,6 +451,22 @@ Web     Copie ce dossier dans ton jeu, puis :
 Godot   Un AudioStreamSynchronized (Godot 4.3), une couche par flux, puis set_sync_stream_volume.
 Unity   Une AudioSource par couche avec Loop coché, lancées ensemble par PlayScheduled, puis volume.
 `,
+    /** What was recorded, whatever the Studio makes of it. */
+    recordings: {
+      piano: "piano",
+      harp: "harpe",
+      guitar: "guitare à cordes en nylon",
+      bells: "xylophone",
+      flute: "flûte",
+      violin: "violon",
+      cello: "violoncelle",
+      horn: "cor d'harmonie",
+      bass: "guitare basse",
+      electric: "guitare électrique",
+      sax: "saxophone",
+      trumpet: "trompette",
+      reeds: "harmonium"
+    } satisfies Record<RecordingId, string>,
     credits: (name: string, instruments: string[]) =>
       `Musique : « ${name} », composée avec le Studio Museeka, https://museeka.com\n${
         instruments.length > 0
@@ -751,7 +770,9 @@ const en: typeof fr = {
       reeds: "Harmonica",
       electric: "Electric guitar",
       drive: "Distorted guitar",
+      muted: "Muted guitar",
       upright: "Double bass",
+      funkbass: "Funk bass",
       sax: "Saxophone",
       trumpet: "Trumpet",
       brass: "Brass",
@@ -896,6 +917,21 @@ Web     Copy this folder into your game, then:
 Godot   One AudioStreamSynchronized (Godot 4.3), one layer per stream, then set_sync_stream_volume.
 Unity   One AudioSource per layer with Loop checked, started together with PlayScheduled, then volume.
 `,
+    recordings: {
+      piano: "piano",
+      harp: "harp",
+      guitar: "nylon-string guitar",
+      bells: "xylophone",
+      flute: "flute",
+      violin: "violin",
+      cello: "cello",
+      horn: "French horn",
+      bass: "bass guitar",
+      electric: "electric guitar",
+      sax: "saxophone",
+      trumpet: "trumpet",
+      reeds: "harmonium"
+    },
     credits: (name, instruments) =>
       `Music: “${name}”, composed with the Museeka Studio, https://museeka.com\n${
         instruments.length > 0

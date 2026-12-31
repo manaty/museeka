@@ -276,6 +276,7 @@
 
   function write(index: number) {
     section = index;
+    chosen = 0;
     cell = null;
     hand = undefined;
   }

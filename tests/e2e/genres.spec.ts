@@ -90,16 +90,20 @@ test("the listening game tells what gives each genre away, then names the ones t
 test("a genre takes off what it wears, is put back together by hand, and keeps its star", async ({ page }) => {
   await page.goto("/studio/#/learn/reggae");
   for (const facet of ["beat", "chords", "phrase", "band"]) {
-    await page.getByTestId(`wear-${facet}`).click();
-    await expect(page.getByTestId(`wear-${facet}`)).toHaveAttribute("aria-checked", "false");
+    const button = page.getByTestId(`wear-${facet}`);
+    const { middle } = await box(button);
+    await button.click();
+    await expect(button).toHaveAttribute("aria-checked", "false");
+    expect(Math.abs((await box(button)).middle - middle), facet).toBeLessThan(20); // still under the finger, to be pressed again
   }
   await expect(page.getByTestId("habits")).toContainText("Only the tune is left");
   await expect(page.getByTestId("play")).toHaveAccessibleName(/pause/i); // what changes is heard at once
   await page.getByTestId("begin").click();
   await expect(page.locator(".goals li.ok")).toHaveCount(0);
   await lay(page, "low", 9);
+  await lay(page, "chords", 5, 13);
+  await expect(page.locator(".goals li.ok")).toHaveCount(2); // the snare is still where a rock band leaves it
   await lay(page, "bright", 9);
-  await lay(page, "chords", 3, 7, 11, 15);
   await expect(page.locator(".goals li.ok")).toHaveCount(3);
   await expect(page.getByTestId("learned")).toBeVisible();
   await page.getByTestId("next").click();
@@ -108,6 +112,52 @@ test("a genre takes off what it wears, is put back together by hand, and keeps i
   await expect(page.locator(".genres .found")).toHaveCount(1);
   await page.reload();
   await expect(page.getByTestId("to-reggae").locator(".found")).toBeVisible();
+});
+
+test("whatever the drawing, an exercise is won by doing what its page says", async ({ page }) => {
+  const met = page.locator(".goals li.ok");
+  const press = async (grip: string, key: string, times = 1) => {
+    for (let time = 0; time < times; time++) await page.getByTestId(grip).press(key);
+  };
+  const open = async (genre: string, lit: number) => {
+    await page.goto(`/studio/#/learn/${genre}`);
+    await page.getByTestId("begin").click();
+    await expect(met).toHaveCount(lit);
+  };
+
+  // A line that walks up, then down again.
+  await open("chant", 1);
+  await press("note-2", "ArrowUp");
+  await press("note-3", "ArrowDown", 2);
+  await press("note-4", "ArrowDown");
+  await press("note-5", "ArrowDown");
+  await expect(page.getByTestId("learned")).toBeVisible();
+
+  // Four figures, each a step lower.
+  await open("baroque", 0);
+  for (const lower of [1, 2, 3]) {
+    await press(`star-${5 + lower}`, "Enter");
+    await press("turn-down", "Enter", lower);
+  }
+  await expect(page.getByTestId("learned")).toBeVisible();
+
+  // Three lines. Only one island is home, and each part begins at its first stop.
+  await open("blues", 1);
+  await expect(page.locator(".island .house")).toHaveCount(1);
+  await expect(page.getByTestId("island-0-0-true").locator(".house")).toBeAttached();
+  await expect(page.getByTestId("island-0-0-true")).toHaveAccessibleName("G, home");
+  await expect(page.getByTestId("island-0")).not.toHaveAccessibleName(/, home$/);
+  for (const [part, island] of [[1, "island-3"], [2, "island-4-7-true"]]) {
+    await page.locator(`label:has(input[name="section"][value="${part}"])`).click();
+    await page.getByTestId(island as string).click();
+    await expect(met).toHaveCount((part as number) + 1);
+  }
+  await expect(page.getByTestId("learned")).toBeVisible();
+
+  // The drums alone in the middle, then everyone again.
+  await open("hiphop", 0);
+  for (const passage of [2, 3]) await press(`passage-${passage}`, "ArrowDown", 3);
+  await expect(page.getByTestId("learned")).toBeVisible();
 });
 
 test("on the mixing table, each name stands beside its own row, and a mix leaves for the Composer", async ({ page }) => {
@@ -150,6 +200,18 @@ test("on a phone, the river turns to the stop that plays, and no page of it is w
       }, { message: `stop ${stop}` })
       .toBe(true);
   }
+  // Another drawing brings another panel: it opens where the last one was, with the same switch under the finger.
+  await page.goto("/studio/#/learn/ewe");
+  const band = page.getByTestId("wear-band");
+  await band.scrollIntoViewIfNeeded();
+  const { middle } = await box(band);
+  await band.click();
+  await expect(page.getByTestId("composer")).toHaveAttribute("data-gesture", "tide");
+  expect(Math.abs((await box(band)).middle - middle)).toBeLessThan(20);
+  await page.keyboard.press("Enter");
+  await expect(band).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("look-chords").click(); // the text of a habit comes in sight when its name is pressed
+  await expect(page.getByText("No chain of chords. The music moves forward through rhythm and voices.")).toBeInViewport();
   for (const open of ["genres", "mix", "chant", "swing", "hiphop"]) {
     await page.goto(`/studio/#/learn/${open}`);
     await expect(title(page)).toBeVisible();

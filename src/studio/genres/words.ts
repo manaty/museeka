@@ -52,7 +52,7 @@ const fr = {
     open: "Quel genre entends-tu ?",
     turn: (index: number, count: number) => `Écoute ${index} sur ${count}`,
     ask: "Quatre haltes s'allument sur la carte. Laquelle joue ?",
-    right: (genre: string, tell: string) => `Oui, c'est ${genre} : ${tell}.`,
+    right: (genre: string, tell: string) => `Oui, on reconnaît ${genre} à ceci : ${tell}.`,
     wrong: (genre: string, tell: string) => `Non. On reconnaît ${genre} à ceci : ${tell}.`,
     next: "Suivant",
     end: "Voir mon score",
@@ -154,7 +154,7 @@ const fr = {
       about:
         "Une mélodie très ornée devant, une basse qui marche derrière, et entre les deux un clavecin qui invente ses accords au vol. Les voix se suivent, se répondent et s'imitent. C'est le temps de l'opéra, du concerto et de Bach.",
       traits: {
-        beat: ["Une basse qui marche", "Le violoncelle pose une note sur chaque temps et ne s'arrête jamais."],
+        beat: ["Une basse qui marche", "La basse pose une note sur chaque temps et ne s'arrête jamais."],
         chords: ["Une chaîne d'accords", "Un accord nouveau à chaque mesure, et chacun tire le suivant."],
         phrase: ["Des guirlandes et un écho", "Les notes longues se remplissent de petites. Une flûte reprend ensuite la ligne, plus loin."],
         band: ["Cordes et clavecin", "Le clavecin pince ses cordes toujours avec la même force : il ne joue ni plus doux, ni plus fort."]
@@ -196,10 +196,10 @@ const fr = {
       where: "Vienne",
       tell: "trois temps, une basse puis deux accords légers",
       about:
-        "Un couple s'enlace et tourne. Venue d'une danse de campagne, le Ländler, la valse choque, puis conquiert l'Europe pendant le congrès de Vienne, en 1814 et 1815. En 1867, Johann Strauss fils écrit « Le Beau Danube bleu ».",
+        "Un couple s'enlace et tourne. Venue d'une danse de campagne, le Ländler, la valse choque, puis conquiert l'Europe pendant le congrès de Vienne, en 1814 et 1815. En 1867, Vienne entend pour la première fois « Le Beau Danube bleu », de Johann Strauss fils.",
       traits: {
         beat: ["Un, deux, trois", "La basse pousse sur le premier temps, les accords rebondissent sur les deux autres."],
-        chords: ["Une balançoire", "On va de la maison au cinquième degré, puis on revient, comme un pas de danse."],
+        chords: ["Une balançoire", "On va de la maison à l'accord qui donne envie d'y rentrer, puis on revient, comme un pas de danse."],
         phrase: ["Un long élan", "Une note longue s'élance, deux courtes la relancent. Un second violon la suit, un peu plus bas."],
         band: ["L'orchestre de bal", "Les violons chantent, les cors font les deux temps légers."]
       },
@@ -246,18 +246,18 @@ const fr = {
         "Dans le sud des États-Unis, des Afro-Américains, enfants et petits-enfants d'esclaves, chantent la peine, le travail et l'humour. Le blues vient des chants de travail, des appels dans les champs et des spirituals. Sa forme la plus connue tient en douze mesures : on dit une ligne, on la redit, puis on conclut.",
       traits: {
         beat: ["Un pas qui traîne", "Chaque temps se partage en une longue et une courte. La caisse claire répond au grave."],
-        chords: ["Trois accords, douze mesures", "La maison, le quatrième degré, le cinquième : un chemin que tous les musiciens savent par cœur."],
+        chords: ["Trois accords, trois lignes", "Douze mesures en tout : on part de la maison, on monte à la quatrième marche de la gamme, puis à la cinquième, et on rentre. Tous les musiciens savent ce chemin par cœur."],
         phrase: ["Des notes bleues", "Certaines notes descendent un peu, entre majeur et mineur. Et quand la voix se tait, la guitare répond."],
-        band: ["Harmonica et guitare", "Ce que l'on peut porter sur la route, une contrebasse et une batterie."]
+        band: ["Harmonica et guitare", "Deux instruments que l'on emporte partout. Derrière, une contrebasse et une batterie."]
       },
       from: {
-        ewe: "L'appel et la réponse, et ces notes plus basses que celles du piano, ont des racines africaines.",
+        ewe: "L'appel et la réponse, et ces notes un peu abaissées, entre deux touches du piano, ont des racines africaines.",
         classical: "Les trois accords viennent de l'harmonie européenne."
       },
       task: "Rien ne bouge : on reste à la maison pendant douze mesures. En bas, choisis la partie B et commence-la sur l'île Do. Puis la partie C, sur l'île Ré.",
       goals: {
-        four: "La partie B commence sur Do, le quatrième degré",
-        five: "La partie C commence sur Ré, le cinquième",
+        four: "La partie B commence sur Do, la quatrième marche",
+        five: "La partie C commence sur Ré, la cinquième",
         home: "Au milieu, chacune repasse par la maison, Sol"
       },
       keep: "Dire, redire, conclure. Avec douze mesures et trois accords, des inconnus peuvent jouer ensemble toute la nuit.",
@@ -322,8 +322,8 @@ const fr = {
         "À Rio, João Gilberto fait tenir tout un orchestre de samba dans une guitare, et chante comme on parle, tout bas. Son disque « Chega de Saudade » lance la bossa nova en 1958. La samba, elle, descend de la samba de roda, une fête née à Bahia chez les Africains réduits en esclavage, puis portée à Rio.",
       traits: {
         beat: ["Cinq coups inégaux", "Le bois frappe cinq fois en seize pas : trois, trois, quatre, trois, trois. Dessous, le grave bat comme un cœur."],
-        chords: ["Des accords dans la brume", "Chaque accord porte une note ou deux de plus, et la maison n'est jamais tout à fait nette."],
-        phrase: ["Murmurer", "La mélodie arrive un peu avant ou un peu après le temps, sans jamais appuyer."],
+        chords: ["Des accords dans la brume", "Chaque accord porte une note de plus, et la maison n'est jamais tout à fait nette."],
+        phrase: ["Murmurer", "La mélodie se glisse à côté des temps, sans jamais appuyer."],
         band: ["Guitare et flûte", "Peu de monde, tout près de l'oreille."]
       },
       from: {
@@ -342,17 +342,17 @@ const fr = {
       the: "le funk",
       when: "Vers 1965",
       where: "États-Unis",
-      tell: "tout le monde tombe sur le un, puis laisse des trous",
+      tell: "la basse, la batterie et la guitare tombent ensemble sur le un, puis laissent des trous",
       about:
         "James Brown demande à tous ses musiciens de jouer comme des tambours, et de se retrouver sur le premier temps, « the One ». En 1965 avec « Papa's Got a Brand New Bag », puis en 1967 avec « Cold Sweat », les accords s'arrêtent presque. Il reste un motif, où chacun pose sa pièce.",
       traits: {
-        beat: ["Le un", "Tout le monde se retrouve sur le premier temps, puis s'éparpille entre les seize pas."],
+        beat: ["Le un", "La basse, la batterie et la guitare se retrouvent sur le premier temps, puis s'éparpillent entre les seize pas."],
         chords: ["Un accord, longtemps", "Quatre mesures sans bouger. Ce n'est plus l'harmonie qui avance, c'est le rythme."],
-        phrase: ["Des bribes", "Deux notes, un trou, deux notes. Les cuivres répondent."],
+        phrase: ["Des bribes", "Quatre notes brèves, puis un trou. Les cuivres répondent."],
         band: ["La basse devant", "Elle parle plus fort que la guitare, qui gratte à peine. Saxophone et cuivres ponctuent."]
       },
       from: {
-        blues: "Les notes bleues, et l'accord de septième, qui ne cherche plus à rentrer.",
+        blues: "Les notes bleues, et ces accords à quatre notes qui, ici, ne cherchent plus à rentrer à la maison.",
         swing: "Les cuivres qui répondent. Pour « Cold Sweat », le saxophoniste Pee Wee Ellis avait Miles Davis en tête."
       },
       task: "Le grave, la basse et le grain tombent sur les quatre temps, comme des robots. Frappe fort le grave sur le premier pas, fais taire la basse pendant tout le deuxième temps, et remplis le grain : douze pas ou plus.",
@@ -371,24 +371,24 @@ const fr = {
       the: "le reggae",
       when: "1968",
       where: "Kingston",
-      tell: "rien sur le premier temps, et la guitare entre les temps",
+      tell: "un premier temps vide, un seul grand coup sur le troisième, et la guitare entre les deux",
       about:
-        "En Jamaïque, on écoute à la radio le rhythm and blues de La Nouvelle-Orléans, et on déplace son poids entre les temps : c'est le ska, puis le rocksteady, puis le reggae. En 1968, une chanson lui donne son nom, « Do the Reggay ». L'Unesco l'a inscrit au patrimoine de l'humanité en 2018.",
+        "En Jamaïque, on écoute à la radio le rhythm and blues de La Nouvelle-Orléans, et on déplace son poids hors des temps forts : c'est le ska, puis le rocksteady, puis le reggae. En 1968, une chanson lui donne son nom, « Do the Reggay ». L'Unesco l'a inscrit au patrimoine de l'humanité en 2018.",
       traits: {
-        beat: ["Un trou sur le un", "Le premier temps reste vide. Grave et clair tombent ensemble sur le troisième : c'est le « one drop »."],
-        chords: ["Deux accords", "Ils se balancent, et cela suffit à toute une chanson."],
-        phrase: ["Après le temps, puis en écho", "La mélodie attend que le temps soit passé. L'écho la répète."],
-        band: ["Basse énorme, guitare sèche", "La guitare ne fait qu'un « tchac », la basse remplit la pièce. Le chant imite le mélodica, un clavier dans lequel on souffle."]
+        beat: ["Un trou sur le un", "Le premier temps reste vide : ni grave, ni clair, ni basse, ni guitare. Grave et clair tombent ensemble sur le troisième : c'est le « one drop »."],
+        chords: ["Deux accords à la fois", "Ils se balancent de l'un à l'autre. Au milieu, deux autres prennent leur place."],
+        phrase: ["Après le temps, puis en écho", "La mélodie laisse toujours passer le premier temps, et un écho la répète."],
+        band: ["Basse énorme, guitare étouffée", "La guitare ne fait qu'un « tchac », la basse remplit la pièce. La mélodie imite le mélodica, un clavier dans lequel on souffle."]
       },
       from: {
         blues: "Le rhythm and blues américain, fils du blues, capté à la radio.",
         ewe: "Les tambours des rastas, qui gardent des traditions venues d'Afrique."
       },
-      task: "Cette batterie est celle d'un groupe de rock. Vide le premier temps, ne garde qu'un seul grave, sur le troisième temps, et pose les accords au milieu des temps.",
+      task: "Cette batterie est celle d'un groupe de rock. Vide le premier temps. Fais tomber le grave et le clair ensemble sur le troisième, et nulle part ailleurs. Puis garde les accords sur les temps deux et quatre seulement.",
       goals: {
-        empty: "Ni grave, ni clair, ni accord sur le premier pas",
-        drop: "Un seul grave, sur le troisième temps",
-        skank: "Les accords ne jouent qu'au milieu des temps"
+        empty: "Rien sur le premier temps : ni grave, ni clair, ni accord",
+        drop: "Grave et clair ensemble sur le troisième temps, et là seulement",
+        skank: "Les accords ne jouent que les temps deux et quatre"
       },
       keep: "Retirer le coup que tout le monde attend donne plus de poids à celui qui vient après.",
       works: ["Toots and the Maytals, « Do the Reggay » (1968)", "Augustus Pablo, « Java » (1972)", "Bob Marley and the Wailers, « One Drop » (1979)"],
@@ -430,7 +430,7 @@ const fr = {
         "Le disco passe de mode, les danseurs restent. À Chicago, dans des clubs au public surtout noir et gay, des DJ comme Frankie Knuckles prolongent les disques avec des boîtes à rythmes. On raconte que la house doit son nom à l'un de ces clubs, le Warehouse. Les premiers disques sortent vers 1984.",
       traits: {
         beat: ["Quatre au sol", "Le grave tombe sur chaque temps, la cymbale s'ouvre entre les deux."],
-        chords: ["Quatre accords qui tournent", "Des accords mineurs à quatre notes, toujours dans le même ordre. Ils ne finissent jamais, et c'est fait pour."],
+        chords: ["Quatre accords qui tournent", "Des accords à quatre notes, qui reviennent sans se poser. Ils ne finissent jamais, et c'est fait pour."],
         phrase: ["Un motif obstiné", "Peu de notes, répétées et décalées : la mélodie devient un rouage de plus."],
         band: ["Machines, orgue et piano", "La boîte à rythmes ne se fatigue jamais. Par-dessus, un orgue, un piano et une basse très grave."]
       },
@@ -453,7 +453,7 @@ const fr = {
       traits: {
         beat: ["Un accord en miettes", "Une seule voix égrène l'accord, si vite que l'oreille le recolle."],
         chords: ["Des accords francs", "Trois notes, pas plus, et un accord emprunté au rock pour l'héroïsme."],
-        phrase: ["Des bonds et un écho", "La mélodie saute d'une octave à l'autre. Une seconde voix la répète, un peu après et plus doucement."],
+        phrase: ["Des bonds", "À force de sauter d'une octave à l'autre, une seule voix en paraît deux."],
         band: ["Carrés, triangle et souffle", "La basse est un triangle, la batterie un souffle. Aucun instrument n'a été enregistré."]
       },
       from: {
@@ -594,7 +594,7 @@ const en: typeof fr = {
       about:
         "A richly decorated melody in front, a bass that walks behind, and between them a harpsichord that invents its chords on the fly. The voices follow, answer and imitate each other. This is the time of the opera, of the concerto and of Bach.",
       traits: {
-        beat: ["A walking bass", "The cello lays a note on every beat and never stops."],
+        beat: ["A walking bass", "The bass lays a note on every beat and never stops."],
         chords: ["A chain of chords", "A new chord in every bar, and each one pulls the next."],
         phrase: ["Garlands and an echo", "Long notes fill up with small ones. A flute then takes up the line, further away."],
         band: ["Strings and harpsichord", "The harpsichord always plucks its strings with the same strength: it plays neither softer nor louder."]
@@ -636,10 +636,10 @@ const en: typeof fr = {
       where: "Vienna",
       tell: "three beats, a bass note then two light chords",
       about:
-        "A couple embraces and turns. Born from a country dance, the Ländler, the waltz shocks people, then conquers Europe during the Congress of Vienna, in 1814 and 1815. In 1867, Johann Strauss II writes “The Blue Danube”.",
+        "A couple embraces and turns. Born from a country dance, the Ländler, the waltz shocks people, then conquers Europe during the Congress of Vienna, in 1814 and 1815. In 1867, Vienna hears “The Blue Danube”, by Johann Strauss II, for the first time.",
       traits: {
         beat: ["One, two, three", "The bass pushes on the first beat, the chords bounce on the other two."],
-        chords: ["A seesaw", "From home to the fifth degree and back again, like a dance step."],
+        chords: ["A seesaw", "From home to the chord that longs to go back there, then home again, like a dance step."],
         phrase: ["A long sweep", "A long note takes off, two short ones send it on. A second violin follows a little lower."],
         band: ["The ballroom orchestra", "The violins sing, the horns play the two light beats."]
       },
@@ -686,17 +686,17 @@ const en: typeof fr = {
         "In the South of the United States, African Americans, the children and grandchildren of enslaved people, sing of sorrow, work and humour. The blues comes from work songs, field hollers and spirituals. Its best known form takes twelve bars: you say a line, you say it again, then you conclude.",
       traits: {
         beat: ["A dragging step", "Each beat is shared between a long note and a short one. The snare answers the low drum."],
-        chords: ["Three chords, twelve bars", "Home, the fourth degree, the fifth: a path every musician knows by heart."],
+        chords: ["Three chords, three lines", "Twelve bars in all: leave home, climb to the fourth step of the scale, then to the fifth, and come back. Every musician knows this path by heart."],
         phrase: ["Blue notes", "Some notes sink a little, between major and minor. And when the voice is silent, the guitar answers."],
-        band: ["Harmonica and guitar", "What you can carry on the road, a double bass and a drum kit."]
+        band: ["Harmonica and guitar", "Two instruments you can take anywhere. Behind them, a double bass and a drum kit."]
       },
       from: {
-        ewe: "Call and response, and those notes lower than the piano's own, have African roots.",
+        ewe: "Call and response, and those slightly lowered notes, between two keys of the piano, have African roots.",
         classical: "The three chords come from European harmony."
       },
       task: "Nothing moves: we stay home for twelve bars. At the bottom, choose part B and start it on the island C. Then part C, on the island D.",
       goals: {
-        four: "Part B starts on C, the fourth degree",
+        four: "Part B starts on C, the fourth step",
         five: "Part C starts on D, the fifth",
         home: "Halfway, both come back through home, G"
       },
@@ -762,8 +762,8 @@ const en: typeof fr = {
         "In Rio, João Gilberto fits a whole samba band into one guitar, and sings as people speak, very softly. His record “Chega de Saudade” launches bossa nova in 1958. Samba itself comes down from samba de roda, a celebration born in Bahia among enslaved Africans, then carried to Rio.",
       traits: {
         beat: ["Five uneven strokes", "The wood strikes five times in sixteen steps: three, three, four, three, three. Below, the low drum beats like a heart."],
-        chords: ["Chords in the mist", "Each chord carries one or two more notes, and home is never quite in focus."],
-        phrase: ["Murmuring", "The melody arrives a little before or a little after the beat, without ever leaning on it."],
+        chords: ["Chords in the mist", "Each chord carries one more note, and home is never quite in focus."],
+        phrase: ["Murmuring", "The melody slips in beside the beats, without ever leaning on them."],
         band: ["Guitar and flute", "Few people, very close to your ear."]
       },
       from: {
@@ -782,17 +782,17 @@ const en: typeof fr = {
       the: "funk",
       when: "Around 1965",
       where: "United States",
-      tell: "everyone lands on the one, then leaves holes",
+      tell: "the bass, the drums and the guitar land together on the one, then leave holes",
       about:
         "James Brown asks all his musicians to play like drums, and to meet on the first beat, “the One”. In 1965 with “Papa's Got a Brand New Bag”, then in 1967 with “Cold Sweat”, the chords almost stop. What is left is a pattern where everyone lays their own piece.",
       traits: {
-        beat: ["The one", "Everyone meets on the first beat, then scatters between the sixteen steps."],
+        beat: ["The one", "The bass, the drums and the guitar meet on the first beat, then scatter between the sixteen steps."],
         chords: ["One chord, for a long time", "Four bars without moving. Harmony no longer leads: rhythm does."],
-        phrase: ["Scraps", "Two notes, a hole, two notes. The brass answers."],
+        phrase: ["Scraps", "Four short notes, then a hole. The brass answers."],
         band: ["The bass up front", "It speaks louder than the guitar, which barely scratches. Saxophone and brass punctuate."]
       },
       from: {
-        blues: "Blue notes, and the seventh chord, which no longer tries to go home.",
+        blues: "Blue notes, and those chords of four notes which, here, no longer try to go home.",
         swing: "The brass that answers. For “Cold Sweat”, saxophonist Pee Wee Ellis had Miles Davis in mind."
       },
       task: "The low drum, the bass and the grain fall on the four beats, like robots. Strike the low drum hard on the first step, silence the bass for the whole second beat, and fill the grain: twelve steps or more.",
@@ -811,24 +811,24 @@ const en: typeof fr = {
       the: "reggae",
       when: "1968",
       where: "Kingston",
-      tell: "nothing on the first beat, and the guitar between the beats",
+      tell: "an empty first beat, a single big stroke on the third, and the guitar in between",
       about:
-        "In Jamaica, people listen to the rhythm and blues of New Orleans on the radio, and move its weight between the beats: this is ska, then rocksteady, then reggae. In 1968 a song gives it its name, “Do the Reggay”. UNESCO added it to the heritage of humanity in 2018.",
+        "In Jamaica, people listen to the rhythm and blues of New Orleans on the radio, and move its weight off the strong beats: this is ska, then rocksteady, then reggae. In 1968 a song gives it its name, “Do the Reggay”. UNESCO added it to the heritage of humanity in 2018.",
       traits: {
-        beat: ["A hole on the one", "The first beat stays empty. Low and bright drums fall together on the third: this is the “one drop”."],
-        chords: ["Two chords", "They sway, and that is enough for a whole song."],
-        phrase: ["After the beat, then an echo", "The melody waits for the beat to pass. The echo repeats it."],
-        band: ["Huge bass, dry guitar", "The guitar only goes “chack”, the bass fills the room. The melody imitates a melodica, a keyboard you blow into."]
+        beat: ["A hole on the one", "The first beat stays empty: no low drum, no bright drum, no bass, no guitar. Low and bright drums fall together on the third: this is the “one drop”."],
+        chords: ["Two chords at a time", "They sway from one to the other. In the middle, two others take their place."],
+        phrase: ["After the beat, then an echo", "The melody always lets the first beat go by, and an echo repeats it."],
+        band: ["Huge bass, muted guitar", "The guitar only goes “chack”, the bass fills the room. The melody imitates a melodica, a keyboard you blow into."]
       },
       from: {
         blues: "American rhythm and blues, the child of the blues, picked up on the radio.",
         ewe: "The drums of the Rastas, which keep traditions brought from Africa."
       },
-      task: "These drums belong to a rock band. Empty the first beat, keep a single low drum, on the third beat, and lay the chords halfway through the beats.",
+      task: "These drums belong to a rock band. Empty the first beat. Make the low and the bright drums fall together on the third, and nowhere else. Then keep the chords on beats two and four only.",
       goals: {
-        empty: "No low drum, no bright drum and no chord on the first step",
-        drop: "A single low drum, on the third beat",
-        skank: "The chords only play halfway through the beats"
+        empty: "Nothing on the first beat: no low drum, no bright drum, no chord",
+        drop: "Low and bright drums together on the third beat, and only there",
+        skank: "The chords only play beats two and four"
       },
       keep: "Taking away the stroke everyone expects gives more weight to the next one.",
       works: ["Toots and the Maytals, “Do the Reggay” (1968)", "Augustus Pablo, “Java” (1972)", "Bob Marley and the Wailers, “One Drop” (1979)"],
@@ -867,10 +867,10 @@ const en: typeof fr = {
       where: "Chicago",
       tell: "a thud on every beat, and a cymbal that opens in between",
       about:
-        "Disco goes out of fashion, the dancers stay. In Chicago, in clubs whose public is mostly Black and gay, DJs such as Frankie Knuckles stretch records with drum machines. House is said to be named after one of these clubs, the Warehouse. The first records come out around 1984.",
+        "Disco goes out of fashion, the dancers stay. In Chicago, in clubs whose crowd is mostly Black and gay, DJs such as Frankie Knuckles stretch records with drum machines. House is said to be named after one of these clubs, the Warehouse. The first records come out around 1984.",
       traits: {
         beat: ["Four on the floor", "The low drum falls on every beat, the cymbal opens in between."],
-        chords: ["Four chords that turn", "Minor chords of four notes, always in the same order. They never end, and that is the point."],
+        chords: ["Four chords that turn", "Chords of four notes that keep coming back without settling. They never end, and that is the point."],
         phrase: ["A stubborn pattern", "Few notes, repeated and shifted: the melody becomes one more cog."],
         band: ["Machines, organ and piano", "The drum machine never tires. Above it, an organ, a piano and a very deep bass."]
       },
@@ -889,11 +889,11 @@ const en: typeof fr = {
       where: "Japan",
       tell: "very simple waves, and chords told note by note at full speed",
       about:
-        "Nintendo's console only plays five sounds at a time: two square waves, a triangle, a hiss and very small samples. So it has to make believe in an orchestra. In 1985 Koji Kondo does so with Super Mario Bros., the first game music in the National Recording Registry of the United States.",
+        "Nintendo's console only plays five sounds at a time: two square waves, a triangle, a hiss and very small samples. So it has to make you believe in an orchestra. In 1985 Koji Kondo does so with Super Mario Bros., the first game music in the National Recording Registry of the United States.",
       traits: {
         beat: ["A chord in crumbs", "A single voice runs through the chord, so fast that the ear glues it back together."],
         chords: ["Plain chords", "Three notes, no more, and one chord borrowed from rock for the heroes."],
-        phrase: ["Leaps and an echo", "The melody jumps from one octave to another. A second voice repeats it, a little later and more softly."],
+        phrase: ["Leaps", "By jumping from one octave to another, a single voice seems to be two."],
         band: ["Squares, triangle and hiss", "The bass is a triangle, the drums are a hiss. No instrument was recorded."]
       },
       from: {

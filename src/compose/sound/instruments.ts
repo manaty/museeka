@@ -422,7 +422,9 @@ const VOICES: Record<VoiceId, { recording?: RecordingId; make: Maker }> = {
   saloon: { recording: "piano", make: ensemble(WORN, { attack: 0.001, release: 0.4, dark: 1500, bright: 10000 }) },
   electric: { recording: "electric", make: recorded({ attack: 0.001, release: 0.1, dark: 1500, bright: 9000, bends: true }) },
   drive: { recording: "electric", make: overdriven(recorded({ attack: 0.001, release: 0.12, dark: 3000, bright: 9000, bends: true })) },
+  muted: { recording: "electric", make: recorded({ attack: 0.001, release: 0.05, dark: 1800, bright: 9000 }) },
   upright: { recording: "bass", make: recorded({ attack: 0.004, release: 0.1, dark: 260, bright: 1500, sink: { to: 0.2, in: 0.45 } }) },
+  funkbass: { recording: "bass", make: recorded({ attack: 0.002, release: 0.06, dark: 900, bright: 5000 }) },
   sax: { recording: "sax", make: recorded({ attack: 0.02, release: 0.12, skip: 0.02, dark: 1100, bright: 9000, bends: true }) },
   trumpet: { recording: "trumpet", make: recorded({ attack: 0.012, release: 0.1, skip: 0.01, dark: 1200, bright: 10000, bends: true }) },
   reeds: { recording: "reeds", make: recorded({ attack: 0.02, release: 0.09, skip: 0.05, dark: 1400, bright: 9000, bends: true }) },
@@ -440,8 +442,8 @@ const VOICES: Record<VoiceId, { recording?: RecordingId; make: Maker }> = {
   ...(Object.fromEntries(KITS.map((id) => [id, { make: drums(id) }])) as Record<KitId, { make: Maker }>)
 };
 
-/** Whether a voice is a recording of someone playing, whom the credits must name. */
-export const isRecorded = (voice: VoiceId) => VOICES[voice].recording !== undefined;
+/** The recording a voice is made from, if any: the credits must name it, whatever it has been turned into. */
+export const recordingOf = (voice: VoiceId): RecordingId | undefined => VOICES[voice].recording;
 
 /** Prepares an instrument that plays into `out`, once its recordings have arrived. */
 export async function createInstrument(context: BaseAudioContext, voice: VoiceId, out: AudioNode): Promise<Play> {

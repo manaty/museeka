@@ -1,8 +1,9 @@
 import type { Gesture } from "./advice";
-import { dress, openingOf, outfitOf, type GenreId } from "./genres";
+import { dress, openingOf, outfitOf, readChords, type GenreId } from "./genres";
 import { readRing, readTheme, tide } from "./notation";
 import { editSection, fit, layersOf, type Piece, type Ring, type RingId } from "./piece";
 import { barOf, beatOf } from "./rhythm";
+import { natural, sameChord, type Chord, type Mode } from "./theory";
 import type { ThemeNote } from "./theme";
 
 /** What to do with one's own hands at each stop of the river. */
@@ -44,6 +45,9 @@ const alberti = ({ wheel: { cascade } }: Piece, from: number) => {
   const [low, high, middle, again] = [0, 2, 4, 6].map((step) => cascade[from + step]);
   return low !== null && high !== null && middle !== null && low < middle && middle < high && high === again;
 };
+
+/** Whether a chord is the one a figure stands for, whatever colour it wears. */
+const isOn = (mode: Mode, figure: string, chord: Chord) => sameChord(natural(mode, chord), readChords(mode, figure)[0]);
 
 /** The second line of the tune goes down one step at a time: one figure, said four times, always a step lower. */
 const stairs = (...shifts: number[]) => (piece: Piece): Piece => {
@@ -114,7 +118,7 @@ const DRAFTS: Record<GenreId, Draft> = {
     gesture: "wheel",
     start: wheel({ cascade: "3.3.3.3.3.3.3.3." }),
     goals: {
-      figure: (piece) => alberti(piece, 0),
+      figure: (piece) => alberti(piece, 0) || alberti(piece, 8),
       again: (piece) => alberti(piece, 0) && alberti(piece, 8)
     }
   },
@@ -142,9 +146,9 @@ const DRAFTS: Record<GenreId, Draft> = {
     gesture: "journey",
     start: (piece) => [1, 2].reduce((changed, section) => editSection(changed, section, ({ chords }) => ({ chords: chords.map(() => piece.sections[0].chords[0]) })), piece),
     goals: {
-      four: ({ sections }) => sections[1].chords[0].degree === 3,
-      five: ({ sections }) => sections[2].chords[0].degree === 4,
-      home: ({ sections }) => sections.slice(1).every(({ chords }) => chords[2].degree === 0)
+      four: ({ mode, sections: [, { chords }] }) => isOn(mode, "IV", chords[0]),
+      five: ({ mode, sections: [, , { chords }] }) => isOn(mode, "V", chords[0]),
+      home: ({ mode, sections }) => sections.slice(1).every(({ chords }) => isOn(mode, "I", chords[2]))
     }
   },
 
@@ -152,7 +156,7 @@ const DRAFTS: Record<GenreId, Draft> = {
     gesture: "wheel",
     start: (piece) => wheel({ bass: "0.......0......." })({ ...piece, swing: undefined }),
     goals: {
-      lean: ({ swing }) => swing?.size === 2 && swing.late >= 0.5,
+      lean: ({ swing }) => swing?.size === 2 && swing.late >= 0.3,
       walk: ({ wheel }) => falls(wheel.bass, 0, 4, 8, 12)
     }
   },
@@ -187,11 +191,11 @@ const DRAFTS: Record<GenreId, Draft> = {
 
   reggae: {
     gesture: "wheel",
-    start: wheel({ low: "X...X...X...X...", bright: "....X.......X...", chords: "X...X...X...X..." }),
+    start: wheel({ low: "X.......X.......", bright: "....X.......X...", chords: "X...X...X...X..." }),
     goals: {
-      empty: ({ wheel }) => wheel.low[0] === null && wheel.bright[0] === null && wheel.chords[0] === null,
-      drop: ({ wheel }) => falls(wheel.low, 8),
-      skank: ({ wheel }) => laid(wheel.chords).length >= 2 && laid(wheel.chords).every((step) => step % 4 === 2)
+      empty: ({ wheel: { low, bright, chords } }) => [low, bright, chords].every((ring) => laid(ring).every((step) => step >= 4)),
+      drop: ({ wheel }) => falls(wheel.low, 8) && falls(wheel.bright, 8),
+      skank: ({ wheel }) => falls(wheel.chords, 4, 12)
     }
   },
 

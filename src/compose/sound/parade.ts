@@ -48,12 +48,13 @@ export class Parade {
     // A band that is already playing has notes on their way: another one takes over.
     if (this.turns.some((turn) => turn.index === index)) this.hush();
     const seat = this.seat(index);
-    await seat.ready.catch((error: unknown) => {
-      if (context === this.context) this.stop();
-      throw error;
-    });
-    // Someone may have asked for another piece in the meantime, or for silence.
-    if (context !== this.context || this.asked !== index) return;
+    await seat.ready.catch(() => {});
+    // Someone may have asked for another piece in the meantime, for silence, or twice for the same one.
+    if (context !== this.context || this.asked !== index || this.turns.some(({ band }) => band === seat.band)) return;
+    if (seat.error) {
+      this.stop();
+      throw seat.error;
+    }
     this.hush();
     this.begin(index, context.currentTime + 0.08);
     this.tick();
@@ -77,10 +78,10 @@ export class Parade {
     return { index: turn.index, step: Math.max(0, Math.min(length, (heard - turn.start) / turn.pace)) };
   }
 
-  /** Calls the band of a piece. It only seats those who play. */
+  /** Calls the band of a piece, once more if it could not come. It only seats those who play. */
   private seat(index: number): Seat {
     const known = this.seats.get(index);
-    if (known) return known;
+    if (known && !known.error) return known;
     const { piece, performance, focus } = this.programmes[index];
     const out = this.context!.createGain();
     out.connect(this.volume!);
@@ -109,6 +110,13 @@ export class Parade {
       this.seats.delete(index);
     }
     this.turns = [];
+    // Those who were called for a piece that nobody waits for any more go home: even in silence, a band keeps the computer busy.
+    for (const index of this.seats.keys()) if (index !== this.asked && index !== this.asked + 1) this.dismiss(index);
+  }
+
+  private dismiss(index: number): void {
+    this.seats.get(index)!.out.disconnect();
+    this.seats.delete(index);
   }
 
   private tick(): void {
@@ -119,9 +127,10 @@ export class Parade {
       for (const sound of sounds) if (sound.at >= turn.cursor && sound.at < until) turn.band.play(sound, turn.start + sound.at * turn.pace, turn.pace);
       turn.cursor = Math.max(turn.cursor, until);
       // Calling a band keeps the page busy for a while: these notes had to leave first.
-      const next = turn.index + 1 < this.programmes.length ? this.seat(turn.index + 1) : null;
-      if (turn.cursor < length) break;
-      if (next?.error || (!next && currentTime > turn.end + RING / 1000)) {
+      const next = turn.index + 1 < this.programmes.length ? (this.seats.get(turn.index + 1) ?? this.seat(turn.index + 1)) : null;
+      // Whoever has been asked for in the meantime comes in when they are ready.
+      if (turn.cursor < length || this.asked !== turn.index) break;
+      if ((!next || next.error) && currentTime > turn.end + RING / 1000) {
         this.stop();
         return this.onEnd(next?.error);
       }
@@ -130,10 +139,6 @@ export class Parade {
       this.begin(turn.index + 1, Math.max(turn.end, currentTime + 0.08));
     }
     // Those whose last notes have rung out go home.
-    while (this.turns.length > 1 && this.turns[0].end + RING / 1000 < currentTime) {
-      const { index, out } = this.turns.shift()!;
-      out.disconnect();
-      this.seats.delete(index);
-    }
+    while (this.turns.length > 1 && this.turns[0].end + RING / 1000 < currentTime) this.dismiss(this.turns.shift()!.index);
   }
 }

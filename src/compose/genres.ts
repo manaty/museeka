@@ -77,7 +77,7 @@ const TRAITS: Record<GenreId, Traits> = {
   ewe: {
     beat: {
       meter: "6/8", bars: 2, tempo: 64,
-      rings: { wood: "X.x.xx.x.x.x", low: "X.....X.....", bright: "x...x...x...", grain: "x..x..x..x.." }
+      rings: { wood: "X.X.XX.X.X.X", low: "X.....X.....", bright: "X...X...X...", grain: "x..x..x..x.." }
     },
     chords: { mode: "major", form: [["I I I I I I I I", LINES], ["I I I I I I I I", MIDDLE]], without: ["pad", "bass", "cascade"] },
     phrase: {
@@ -122,7 +122,7 @@ const TRAITS: Record<GenreId, Traits> = {
   waltz: {
     beat: {
       meter: "3/4", bars: 2, tempo: 162,
-      rings: { bass: "0...........", chords: "....x...x...", low: "X...........", grain: "....x...x..." }
+      rings: { bass: "0...........", chords: "....x...x...", low: "X...........", grain: "....X...X..." }
     },
     chords: { mode: "major", form: [["I I ii V7 V7 I V7 I", LINES], ["V7 V7 I V7 V7 V7 I V7", MIDDLE]] },
     phrase: {
@@ -152,7 +152,7 @@ const TRAITS: Record<GenreId, Traits> = {
   blues: {
     beat: {
       meter: "4/4", bars: 2, tempo: 98, swing: { size: 2, late: 1 },
-      rings: { bass: "0.0.1.1.2.2.1.1.", chords: "X.....x.........", low: "X.......X.......", bright: "....X.......X...", grain: "x.x.x.x.x.x.x.x." }
+      rings: { bass: "0.0.1.1.2.2.1.1.", chords: "X.....x.........", low: "X.......X.......", bright: "....X.......X...", grain: "X.x.X.x.X.x.X.x." }
     },
     chords: { mode: "dorian", form: [["I7 I7 I7 I7", [0, 1]], ["IV7 IV7 I7 I7", [0, 1]], ["V7 IV7 I7 V7", [2, 3]]] },
     phrase: {
@@ -168,9 +168,9 @@ const TRAITS: Record<GenreId, Traits> = {
   swing: {
     beat: {
       meter: "4/4", bars: 2, tempo: 158, swing: { size: 2, late: 0.9 },
-      rings: { bass: "0...1...2...3...", chords: "X.....x.........", low: "x.......x.......", grain: "x...X.x.x...X.x.", wood: "....x.......x..." }
+      rings: { bass: "0...1...2...3...", chords: "X.....x.........", low: "x.......x.......", grain: "x...X.x.x...X.x.", wood: "....X.......X..." }
     },
-    chords: { mode: "major", form: [["I7 vi7 ii7 V7 ii7 iii7 V7 I7", LINES], ["iii7 ii7 I7 V7 iii7 ii7 I7 V7", MIDDLE]] },
+    chords: { mode: "major", form: [["I7 vi7 ii7 V7 ii7 iii7 V7 I7", LINES], ["ii7 V7 I7 V7 ii7 V7 I7 V7", MIDDLE]] },
     phrase: {
       meter: "4/4", bars: 2, counter: "answer",
       figures: [
@@ -194,7 +194,7 @@ const TRAITS: Record<GenreId, Traits> = {
         "4:1 4:1 4:1 2:1 14:0 4:-", "4:4 4:4 4:4 2:4 6:3 4:3 4:3 4:3", "4:2 4:2 4:2 2:2 14:1 4:-"
       ]
     },
-    band: { melody: ["electric", 0.7], pad: ["drive", 1.2], bass: ["bass", 0.85], cascade: "electric", counter: "electric", drums: ["kit", 0.95] }
+    band: { melody: ["drive", 0.7], pad: ["drive", 1.2], bass: ["bass", 0.85], cascade: "electric", counter: "electric", drums: ["kit", 0.95] }
   },
 
   bossa: {
@@ -205,15 +205,15 @@ const TRAITS: Record<GenreId, Traits> = {
     chords: { mode: "major", form: [["I9 vi7 ii7 I9", LINES], ["V7 II7 ii7 V7", MIDDLE]] },
     phrase: {
       meter: "4/4", bars: 1,
-      figures: ["3:0 3:0 4:4 3:4 3:-", "3:5 3:5 7:4 3:-", "3:3 3:3 4:2 3:2 3:-", "3:1 3:1 7:0 3:-", "3:4 3:4 4:3 3:3 3:-", "3:2 3:2 7:1 3:-"]
+      figures: ["3:- 3:0 4:0 3:4 3:4", "3:- 3:5 4:5 6:4", "3:- 3:3 4:3 3:2 3:2", "3:- 3:1 4:1 6:0", "3:- 3:4 4:4 3:3 3:3", "3:- 3:2 4:2 6:1"]
     },
-    band: { melody: "flute", pad: ["guitar", 1.3], bass: ["upright", 0.9], cascade: "guitar", counter: "sax", drums: ["soft", 2] }
+    band: { melody: "flute", pad: ["guitar", 1.2], bass: ["upright", 0.9], cascade: "guitar", counter: "sax", drums: ["soft", 2] }
   },
 
   funk: {
     beat: {
       meter: "4/4", bars: 1, tempo: 104, swing: { size: 1, late: 0.2 },
-      rings: { bass: "0..0......2.0.3.", chords: "..x...x..x....x.", low: "X.x.......x..x..", bright: "....X..x.x..X..x", grain: "XxxxXxxxXxxxXxxx" }
+      rings: { bass: "0.0.......2.0.3.", chords: "X.....x..x....x.", low: "X.x.......x..x..", bright: "....X..x.x..X..x", grain: "XxxxXxxxXxxxXxxx" }
     },
     chords: { mode: "mixolydian", form: [["I7 I7 I7 I7", LINES], ["IV9 IV9 IV9 IV9", MIDDLE]] },
     phrase: {
@@ -223,26 +223,26 @@ const TRAITS: Record<GenreId, Traits> = {
         "2:1 1:- 1:1 2:0 1:- 1:0 8:-", "2:4 1:- 1:4 2:3 1:- 1:3 8:-", "2:2 1:- 1:2 2:1 1:- 1:1 8:-"
       ]
     },
-    band: { melody: "sax", pad: ["electric", 1.3], bass: ["bass", 1.45], cascade: "epiano", counter: ["brass", 1.3], drums: ["kit", 1.75] }
+    band: { melody: "sax", pad: ["muted", 1.4], bass: ["funkbass", 1.45], cascade: "epiano", counter: ["brass", 1.3], drums: ["kit", 1.6] }
   },
 
   reggae: {
     beat: {
-      meter: "4/4", bars: 1, tempo: 72,
-      rings: { bass: "0..0..1.....2.1.", chords: "..X...X...X...X.", low: "........X.......", bright: "........X.......", grain: "x.x.x.x.x.x.x.x." }
+      meter: "4/4", bars: 2, tempo: 144,
+      rings: { bass: "......0.0...1.2.", chords: "....X.......X...", low: "........X.......", bright: "........X.......", grain: "x.x.X.x.x.x.X.x." }
     },
     chords: { mode: "major", form: [["I IV I IV", LINES], ["ii V ii V", MIDDLE]] },
     phrase: {
-      meter: "4/4", bars: 1, counter: "echo",
-      figures: ["2:- 2:0 2:0 2:- 2:4 2:4 4:-", "2:- 2:5 2:5 6:4 4:-", "2:- 2:3 2:3 2:- 2:2 2:2 4:-", "2:- 2:1 2:1 6:0 4:-", "2:- 2:4 2:4 2:- 2:3 2:3 4:-", "2:- 2:2 2:2 6:1 4:-"]
+      meter: "4/4", bars: 2, counter: "echo",
+      figures: ["4:- 6:0 6:0 4:- 6:4 6:4", "4:- 6:5 6:5 4:- 8:4 4:-", "4:- 6:3 6:3 4:- 6:2 6:2", "4:- 6:1 6:1 4:- 8:0 4:-", "4:- 6:4 6:4 4:- 6:3 6:3", "4:- 6:2 6:2 4:- 8:1 4:-"]
     },
-    band: { melody: ["reeds", 0.9], pad: ["electric", 1.3], bass: ["sub", 1.55], cascade: "organ", counter: ["reeds", 1.35], drums: ["kit", 1.1] }
+    band: { melody: ["reeds", 0.9], pad: ["muted", 1.6], bass: ["sub", 1.5], cascade: "organ", counter: ["reeds", 1.35], drums: ["kit", 1.1] }
   },
 
   hiphop: {
     beat: {
       meter: "4/4", bars: 1, tempo: 88, swing: { size: 1, late: 0.6 },
-      rings: { bass: "0......0..1.....", chords: "X.......x.....x.", low: "X......x..X.....", bright: "....X.......X...", grain: "x.x.x.x.x.x.x.xx" }
+      rings: { bass: "0......0..1.....", chords: "X.......x.....x.", low: "X......x..X.....", bright: "....X.......X...", grain: "X.x.X.x.X.x.X.xx" }
     },
     chords: { mode: "minor", form: [["i7 bVI7 i7 bVI7", LINES], ["i7 bVI7 i7 bVI7", MIDDLE]] },
     phrase: {
@@ -258,7 +258,7 @@ const TRAITS: Record<GenreId, Traits> = {
   house: {
     beat: {
       meter: "4/4", bars: 2, tempo: 122,
-      rings: { bass: "..0...0...0...0.", chords: "X..X..X...X..X..", low: "X...X...X...X...", bright: "....X.......X...", grain: "xxxxxxxxxxxxxxxx", wood: "..X...X...X...X." }
+      rings: { bass: "..0...0...0...0.", chords: "X..X..X...X..X..", low: "X...X...X...X...", bright: "....X.......X...", grain: "XxxxXxxxXxxxXxxx", wood: "..X...X...X...X." }
     },
     chords: { mode: "minor", form: [["iv7 bIII7 bVII7 i7 iv7 bIII7 bVII7 i7", LINES], ["i7 bVII7 bVI7 v7 i7 bVII7 bVI7 v7", MIDDLE]] },
     phrase: {
@@ -274,17 +274,17 @@ const TRAITS: Record<GenreId, Traits> = {
   chiptune: {
     beat: {
       meter: "4/4", bars: 2, tempo: 150, without: ["pad"],
-      rings: { bass: "0.2.0.2.0.2.0.2.", cascade: "2345234523452345", low: "X.....X.X.......", bright: "....X.......X...", grain: "x.xxx.xxx.xxx.xx" }
+      rings: { bass: "0.2.0.2.0.2.0.2.", cascade: "2345234523452345", low: "X.....X.X.......", bright: "....X.......X...", grain: "X.xxX.xxX.xxX.xx" }
     },
     chords: { mode: "major", form: [["I V IV I bVII I V I", LINES], ["I bVII I V I bVII I V", MIDDLE]] },
     phrase: {
-      meter: "4/4", bars: 2, counter: "echo",
+      meter: "4/4", bars: 2,
       figures: [
         "6:0 2:7 4:0 4:7 6:4 2:11 4:4 4:11", "6:5 2:12 4:5 4:12 8:4 2:2 2:3 4:4", "6:3 2:10 4:3 4:10 6:2 2:9 4:2 4:9",
         "6:1 2:8 4:1 4:8 8:0 4:0 4:-", "6:4 2:11 4:4 4:11 6:3 2:10 4:3 4:10", "6:2 2:9 4:2 4:9 8:1 4:1 4:-"
       ]
     },
-    band: { melody: ["chip", 0.7], pad: ["chip", 0.6], bass: ["chipbass", 0.85], cascade: ["chip", 0.75], counter: ["chip", 0.6], drums: ["retro", 0.85] }
+    band: { melody: ["chip", 0.75], pad: ["chip", 0.6], bass: ["chipbass", 1.05], cascade: ["chip", 0.85], counter: ["chip", 0.6], drums: ["retro", 1] }
   }
 };
 

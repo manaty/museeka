@@ -31,6 +31,7 @@
   let workshop: Workshop;
   let rail: HTMLElement;
   let kept: HTMLElement;
+  let trait: HTMLElement;
   let playing = false;
   let notice = "";
   /** First the genre is taken apart, then the learner puts it back together. */
@@ -55,9 +56,20 @@
     gesture = next;
   }
 
-  function look(each: FacetId) {
+  /** Shows a habit. Its drawing brings a new panel, which opens where the last one was, with the same button in hand. */
+  async function look(each: FacetId, button: string) {
+    const { scrollTop } = trait.closest(".panel")!;
     facet = each;
     draw(DRAWINGS[each]);
+    await tick();
+    trait.closest(".panel")!.scrollTop = scrollTop;
+    document.getElementById(button)!.focus({ preventScroll: true });
+  }
+
+  /** On a low screen, the text of a habit starts below the edge. */
+  async function read(each: FacetId) {
+    await look(each, `look-${each}`);
+    trait.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   /** Takes a habit off, or puts it back on. The tune goes on from the same word. */
@@ -66,7 +78,7 @@
     const dressed = dress(outfitOf(id, worn), piece.id, texts.name);
     workshop.carry(sameWord(piece, dressed));
     piece = dressed;
-    look(each);
+    void look(each, `wear-${each}`);
     if (!playing) void workshop.play();
   }
 
@@ -87,7 +99,7 @@
   function goBack() {
     scene = "habits";
     piece = dress(outfitOf(id, worn), piece.id, texts.name);
-    look(facet);
+    draw(DRAWINGS[facet]);
     void workshop.takeFocus();
   }
 
@@ -120,18 +132,18 @@
         <h2>{words.page.habits}</h2>
         <ul class="players habits">
           {#each FACETS as each}
-            {@const [title, text] = texts.traits[each]}
             {@const on = worn.includes(each)}
             <li class:active={each === facet} class:resting={!on}>
-              <button aria-pressed={each === facet} on:click={() => look(each)} data-testid={`look-${each}`}>
+              <button aria-pressed={each === facet} on:click={() => read(each)} id={`look-${each}`} data-testid={`look-${each}`}>
                 <small>{words.page.facets[each]}</small>
-                <strong>{title}</strong>
+                <strong>{texts.traits[each][0]}</strong>
               </button>
-              <button class="switch" role="switch" aria-checked={on} aria-label={words.page.wear(words.page.facets[each])} on:click={() => wear(each)} data-testid={`wear-${each}`}><i></i></button>
-              {#if each === facet}<p>{text}</p>{/if}
+              <button class="switch" role="switch" aria-checked={on} aria-label={words.page.wear(words.page.facets[each])} on:click={() => wear(each)} id={`wear-${each}`} data-testid={`wear-${each}`}><i></i></button>
             </li>
           {/each}
         </ul>
+        <!-- Below the list and not in it: a switch must still be under the finger that wants to press it again. -->
+        <p class="trait" bind:this={trait}>{texts.traits[facet][1]}</p>
         <p class="aside" role="status">{worn.length > 0 ? words.page.ask(texts.the) : words.page.bare}</p>
       </section>
     {:else if scene === "mine" || !learned}

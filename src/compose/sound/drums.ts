@@ -117,10 +117,10 @@ const BOOKS: Record<KitId, Record<number, Drum>> = {
   },
   // Two drums of wood and skin, a gourd in its net of seeds, and an iron bell.
   bell: {
-    [DRUMS.low]: drum(0.9, 0.8, (tools) => mix([skin(118, 88, 0.03, 0.2), 1], [ring([[173, 0.35, 0.1], [231, 0.2, 0.06]]), 1], [hiss(tools, 120, 1800, 0.012), 0.6])),
-    [DRUMS.bright]: drum(0.4, 0.42, (tools) => mix([skin(392, 341, 0.012, 0.07), 1], [ring([[561, 0.4, 0.045], [803, 0.25, 0.03]]), 1], [hiss(tools, 1200, 7500, 0.01), 0.8])),
+    [DRUMS.low]: drum(0.9, 0.7, (tools) => mix([skin(118, 88, 0.03, 0.2), 1], [ring([[173, 0.35, 0.1], [231, 0.2, 0.06]]), 1], [hiss(tools, 120, 1800, 0.012), 0.6])),
+    [DRUMS.bright]: drum(0.4, 0.56, (tools) => mix([skin(392, 341, 0.012, 0.09), 1], [ring([[561, 0.5, 0.06], [803, 0.4, 0.045], [1240, 0.2, 0.03]]), 1], [hiss(tools, 1200, 7500, 0.014), 1])),
     [DRUMS.grain]: drum(0.25, 0.2, (tools) => mix([hiss(tools, 2600, 9500, 0.022, 0.006), 1], [later(0.035, hiss(tools, 2600, 9500, 0.03, 0.01)), 0.55])),
-    [DRUMS.wood]: drum(0.8, 0.3, (tools) => mix([ring([[842, 0.7, 0.17], [1693, 0.4, 0.11], [2381, 0.34, 0.08], [3460, 0.2, 0.05], [5120, 0.12, 0.03]]), 1], [hiss(tools, 2500, 9000, 0.004), 0.5])),
+    [DRUMS.wood]: drum(0.8, 0.34, (tools) => mix([ring([[842, 0.7, 0.17], [1693, 0.4, 0.11], [2381, 0.34, 0.08], [3460, 0.2, 0.05], [5120, 0.12, 0.03]]), 1], [hiss(tools, 2500, 9000, 0.004), 0.5])),
     [CYMBAL]: drum(1.2, 0.24, (tools) => hiss(tools, 2600, 9500, 0.3, 0.05))
   },
   // A stick on a great cymbal, brushes, and a foot on two small ones.

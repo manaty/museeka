@@ -48,6 +48,13 @@ export function islandsOf(mode: Mode, visited: Chord[] = []): Island[] {
   }));
 }
 
+/** The chord the music comes back to: the first of its scale, or its brighter twin when the music prefers it, as the blues does. */
+export function homeAmong(mode: Mode, visited: Chord[]): Chord {
+  const homes = visited.map((chord) => natural(mode, chord)).filter(({ degree }) => degree === 0);
+  const strangers = homes.filter(({ borrowed }) => borrowed);
+  return strangers.length > homes.length / 2 ? strangers[0] : { degree: 0 };
+}
+
 /** Pull of each move of the bass, by steps of the scale: a falling fifth carries the furthest. */
 const MOVES = [0.3, 0.6, 0.25, 1, 0.45, 0.6, 0.4];
 

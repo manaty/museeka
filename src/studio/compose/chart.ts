@@ -1,11 +1,11 @@
 import { createSeededRandom } from "../../generation/random";
-import { currentTo, islandsOf, type Island } from "../../compose/journeys";
+import { currentTo, homeAmong, islandsOf, type Island } from "../../compose/journeys";
 import type { Chord, Mode } from "../../compose/theory";
 import { between, mix, polar, smooth, type Point } from "./drawing";
 
 export const nameOf = ({ degree, borrowed }: Chord) => (borrowed ? `${degree}-${borrowed.root}-${borrowed.major}` : `${degree}`);
 
-export type Spot = Island & Point & { id: string };
+export type Spot = Island & Point & { id: string; home: boolean };
 
 /**
  * Lays the islands of a mode on the sea: the brighter to the right, the tenser to the top. Those that
@@ -13,12 +13,14 @@ export type Spot = Island & Point & { id: string };
  */
 export function spotsIn(mode: Mode, size: number, { left, right, top, bottom }: { left: number; right: number; top: number; bottom: number }, visited: Chord[] = []): Spot[] {
   const islands = islandsOf(mode, visited);
+  const home = nameOf(homeAmong(mode, visited));
   const lights = islands.map(({ light }) => light);
   const [dark, bright] = [Math.min(...lights), Math.max(...lights)];
   const highest = Math.max(...islands.map(({ tension }) => tension));
   const spots = islands.map((island) => ({
     ...island,
     id: nameOf(island.chord),
+    home: nameOf(island.chord) === home,
     x: mix(left + size, right - size, (island.light - dark) / (bright - dark)),
     y: mix(bottom - size, top + size, island.tension / highest)
   }));
@@ -30,7 +32,7 @@ export function spotsIn(mode: Mode, size: number, { left, right, top, bottom }: 
         const distance = Math.hypot(dx, dy);
         if (distance >= 1) continue;
         const push = (1 - distance) / distance / 2;
-        const share = a.id === "0" ? 0 : 1;
+        const share = a.home ? 0 : b.home ? 2 : 1;
         a.x -= dx * push * gap.x * share;
         a.y -= dy * push * gap.y * share;
         b.x += dx * push * gap.x * (2 - share);

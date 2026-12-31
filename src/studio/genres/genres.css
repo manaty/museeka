@@ -426,12 +426,6 @@
   transform: translateX(17px);
 }
 
-.composer .habits p {
-  grid-column: 1 / -1;
-  padding: 0 16px 14px;
-  font-size: 15px;
-}
-
 .composer .panel a {
   color: var(--ink);
   font-weight: 600;
