@@ -100,6 +100,7 @@
   $: if (inviting && invitation) rememberInvitation(invitation);
   $: idle = phase === "playing" && mode === "path" && playing && panel === "none" && idleFor > IDLE_SECONDS;
   $: hasIsland = phase !== "welcome" && hasKeptIsland();
+  $: if (error) showSplash = false; // what is under it is the way out
 
   function neighbour(list: Path3D[], id: string, offset: number): Path3D | null {
     if (list.length === 0) return null;
@@ -247,6 +248,11 @@
     runtime?.setPlaying(!playing);
   }
 
+  function pause() {
+    clearTimeout(playTimer);
+    runtime?.setPlaying(false);
+  }
+
   function seek(event: Event) {
     runtime?.seek(Number((event.currentTarget as HTMLInputElement).value));
   }
@@ -380,7 +386,8 @@
   <title>{`${t("island_title")}, ${t("brand")}`}</title>
 </svelte:head>
 
-<svelte:window on:keydown={onKeydown} on:pointermove={wake} on:pointerdown={onPointerdown} />
+<!-- A browser may keep the page one leaves, and show it again as it was: its music waits. -->
+<svelte:window on:keydown={onKeydown} on:pointermove={wake} on:pointerdown={onPointerdown} on:pagehide={pause} />
 
 <main class="demo" class:idle data-phase={phase}>
   <div class="canvas-host" bind:this={host} data-testid="demo-canvas-host"></div>

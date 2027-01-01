@@ -372,7 +372,7 @@
   }
 </script>
 
-<svelte:window on:keydown={onKeydown} />
+<svelte:window on:keydown={onKeydown} on:pagehide={quiet} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 <div class="kit maker composer" class:locked class:land class:closer={land && gesture} bind:this={root} on:pointerdown|capture={onPress} on:touchend|capture={onLift} on:click|capture={onClick} on:beforetoggle|capture={() => (turned = true)} data-gesture={gesture} data-testid="composer">

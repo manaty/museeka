@@ -50,7 +50,7 @@ const fr = {
   voices: (fireflies: number) => `${fireflies} lucioles volent ensemble, chacune vers ses pierres.`,
   stage: "Ton île. Glisse pour tourner, pince ou fais défiler pour approcher.",
   noRoom: "Cette île est trop grande pour être gardée dans ce navigateur. Télécharge-la pour ne pas la perdre.",
-  noRoomForSong: (name: string) => `Ce navigateur n'a plus la place de garder « ${name} ». Le morceau disparaîtra quand tu fermeras la page.`,
+  noRoomForSong: (name: string) => `Ce navigateur n'a plus la place de garder « ${name} ». Le morceau disparaîtra quand tu reviendras à l'accueil ou fermeras la page.`,
   badFile: (name: string) => `« ${name} » n'est ni un morceau ni une île Museeka.`,
   noNotes: (name: string) => `« ${name} » ne contient aucune note.`,
   failed: "L'île n'a pas pu pousser avec ce choix. Essaie un autre morceau ou une durée plus courte."
@@ -106,7 +106,7 @@ const en: typeof fr = {
   voices: (fireflies) => `${fireflies} fireflies fly together, each to its own stones.`,
   stage: "Your island. Drag to turn it, pinch or scroll to come closer.",
   noRoom: "This island is too big to be kept in this browser. Download it so you don't lose it.",
-  noRoomForSong: (name) => `This browser has no room left to keep “${name}”. The song will be gone once you close the page.`,
+  noRoomForSong: (name) => `This browser has no room left to keep “${name}”. The song will be gone once you go back to the home page or close this one.`,
   badFile: (name) => `“${name}” is neither a song nor a Museeka island.`,
   noNotes: (name) => `“${name}” has no notes in it.`,
   failed: "The island could not grow from this choice. Try another song or a shorter length."

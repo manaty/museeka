@@ -123,7 +123,7 @@
   }
 </script>
 
-<svelte:window bind:innerWidth bind:innerHeight />
+<svelte:window bind:innerWidth bind:innerHeight on:pagehide={() => player.stop()} />
 
 <div class="kit genres mixer" class:small class:wordless bind:clientHeight={high} data-testid="mixer">
   {#if notice}<p class="notice" role="alert">{notice}</p>{/if}

@@ -13,7 +13,7 @@
   import { isSound } from "../hearing/ear";
   import DropZone from "../hearing/DropZone.svelte";
   import Recordings from "../hearing/Recordings.svelte";
-  import type { Tape } from "../hearing/tape";
+  import { Tape } from "../hearing/tape";
   import { notesOf, placeOf, type Problem, type SongCheck } from "../island/check";
   import { changeStone, lookAlike, moveStone, removeStone, standAt, voiced } from "../island/edits";
   import { keepCreation, loadCreation, readIsland, writeIsland } from "../island/files";
@@ -109,8 +109,7 @@
 
   onDestroy(() => {
     cancelAnimationFrame(frame);
-    clearTimeout(playTimer);
-    if (keepTimer) keepNow();
+    rest();
     growth?.cancel();
     checking?.cancel();
     runtime?.dispose();
@@ -226,6 +225,12 @@
     clearTimeout(playTimer);
     runtime?.setPlaying(false);
     following = false;
+  }
+
+  /** Leaves everything in order: nobody may come back, and whoever does finds the page as it was. */
+  function rest() {
+    stop();
+    if (keepTimer) keepNow();
   }
 
   function togglePlay() {
@@ -380,6 +385,7 @@
 
   function toListen(song: File | Tape) {
     stop();
+    if (song instanceof Tape && toHear.length > 0) return song.end(); // nobody would see it listen, behind another song
     toHear = [...toHear, song];
   }
 
@@ -468,7 +474,7 @@
   const names = (notes: string[]) => [...new Set(notes.flatMap((note) => noteLabel(note)?.name ?? []))].join(" ") || words.drum;
 </script>
 
-<svelte:window on:keydown={onKeydown} />
+<svelte:window on:keydown={onKeydown} on:pagehide={rest} />
 
 <div class="kit maker" data-phase={phase} data-testid="island-maker">
   <div

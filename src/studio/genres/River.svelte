@@ -173,7 +173,7 @@
   }
 </script>
 
-<svelte:window bind:innerWidth bind:innerHeight />
+<svelte:window bind:innerWidth bind:innerHeight on:pagehide={() => (descent ? leave() : player.stop())} />
 
 <!-- Those who move the map must still see what plays, and how to stop it: what cannot be pressed now keeps its place, and the keyboard. -->
 <div class="kit genres" class:busy={descent || rounds} bind:this={root} data-testid="genres">

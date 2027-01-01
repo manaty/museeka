@@ -83,7 +83,7 @@
   }
 </script>
 
-<svelte:window bind:innerWidth />
+<svelte:window bind:innerWidth on:pagehide={() => player.stop()} />
 
 <div class="kit trail" data-testid="lessons">
   <header>

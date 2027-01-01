@@ -35,7 +35,7 @@ const fr = {
   columns: ["Début", "Genre", "Durée", "Notes", "Force", "Instrument"],
   badFile: (name: string) => `« ${name} » n'est ni un son, ni une vidéo, ni un fichier MIDI.`,
   noNotes: (name: string) => `« ${name} » ne contient aucune note.`,
-  noRoom: (name: string) => `Ce navigateur n'a plus la place de garder « ${name} ». Il disparaîtra quand tu fermeras la page.`,
+  noRoom: (name: string) => `Ce navigateur n'a plus la place de garder « ${name} ». Il disparaîtra quand tu reviendras à l'accueil ou fermeras la page.`,
   noSound: "Les sons n'ont pas pu être chargés. Vérifie ta connexion, puis réessaie.",
   noLibrary: "Les morceaux n'ont pas pu être chargés. Vérifie ta connexion, puis recharge la page."
 };
@@ -74,7 +74,7 @@ const en: typeof fr = {
   columns: ["Start", "Kind", "Length", "Notes", "Velocity", "Instrument"],
   badFile: (name) => `“${name}” is not a sound, a video or a MIDI file.`,
   noNotes: (name) => `“${name}” has no notes in it.`,
-  noRoom: (name) => `This browser has no room left to keep “${name}”. It will be gone once you close the page.`,
+  noRoom: (name) => `This browser has no room left to keep “${name}”. It will be gone once you go back to the home page or close this one.`,
   noSound: "The sounds could not be loaded. Check your connection, then try again.",
   noLibrary: "The songs could not be loaded. Check your connection, then reload the page."
 };
