@@ -57,6 +57,29 @@ function runsOf(data: DataView, table: Box): Array<{ from: number; to: number }>
   });
 }
 
+/** Pieces nearer than this are read together with what is between them, and so much at a time at most: there may be thousands of them. In bytes. */
+const NEAR = 2 ** 18;
+const AT_ONCE = 2 ** 23;
+
+/** Pieces of a file, one after the other. */
+async function joined(file: Blob, pieces: Array<{ from: number; to: number }>): Promise<Uint8Array<ArrayBuffer>> {
+  const whole = new Uint8Array(pieces.reduce((sum, { from, to }) => sum + to - from, 0));
+  let filled = 0;
+  for (let next = 0; next < pieces.length; ) {
+    const { from: start } = pieces[next];
+    let last = next;
+    const isNear = ({ from, to }: (typeof pieces)[number]) => from >= pieces[last].to && from - pieces[last].to < NEAR && to - start < AT_ONCE;
+    while (last + 1 < pieces.length && isNear(pieces[last + 1])) last++;
+    const read = new Uint8Array(await file.slice(start, pieces[last].to).arrayBuffer());
+    for (; next <= last; next++) {
+      const { from, to } = pieces[next];
+      whole.set(read.subarray(from - start, to - start), filled);
+      filled += to - from;
+    }
+  }
+  return whole;
+}
+
 /** A new box around bytes, or around numbers of four bytes. */
 function box(type: string, ...inside: Array<Uint8Array | number[]>): Uint8Array<ArrayBuffer> {
   const parts = inside.map((part) => (Array.isArray(part) ? Uint8Array.from(part.flatMap((number) => [number >>> 24, number >>> 16, number >>> 8, number])) : part));
@@ -84,11 +107,14 @@ function writingOf(data: DataView, table: Box): Uint8Array | null {
   return box("stsd", [0, 1], box("mp4a", [0, 1, 0, 0, channels, 0, rate], bytesOf(data, described.from - 8, described.to)));
 }
 
+/** A sound that can be taken out of a file, and how long it lasts, if anybody can tell before it is read. */
+export type Track = { seconds?: number; sound: () => Promise<Blob> };
+
 /**
- * The sound of a film as a file of its own, without reading the pictures: they weigh a hundred times more, and some
- * browsers cannot look past them. Nothing if the file is not an MP4 or a QuickTime film, or if its sound is not AAC.
+ * The sound of a film as a file of its own, without the pictures: they weigh a hundred times more, and some browsers
+ * cannot look past them. Nothing if the file is not an MP4 or a QuickTime film, or if its sound is not AAC.
  */
-export async function soundTrackOf(file: Blob): Promise<{ seconds: number; sound: Blob } | null> {
+export async function soundTrackOf(file: Blob): Promise<Track | null> {
   const data = await listOf(file);
   if (!data) return null;
   const all = { from: 0, to: data.byteLength };
@@ -114,10 +140,8 @@ export async function soundTrackOf(file: Blob): Promise<{ seconds: number; sound
       const media = box("mdia", copy(track, "mdia", "mdhd"), box("hdlr", [0, 0], lettersOf("soun"), [0, 0, 0, 0]), inside);
       return box("moov", copy(all, "mvhd"), box("trak", copy(track, "tkhd"), copy(track, "edts"), media));
     };
-    const length = runs.reduce((sum, { from, to }) => sum + to - from, 0);
-    const head = new Uint8Array([...box("mdat")]);
-    new DataView(head.buffer).setUint32(0, 8 + length);
-    return { seconds, sound: new Blob([kind, list(kind.length + list(0).length + head.length), head, ...runs.map(({ from, to }) => file.slice(from, to))]) };
+    const sound = async () => new Blob([kind, list(kind.length + list(0).length + 8), box("mdat", await joined(file, runs))]);
+    return { seconds, sound };
   }
   return null;
 }

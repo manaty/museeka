@@ -121,6 +121,28 @@ test("the notes can be reached and corrected with the keyboard alone", async ({ 
   await expect(door).toBeFocused();
 });
 
+test("after a cut, the song begins anew for the keys and for what is told", async ({ page }) => {
+  await hearBand(page);
+  const edge = page.getByTestId("hearing-from");
+  await edge.focus();
+  for (let second = 0; second < 3; second++) await page.keyboard.press("PageUp");
+  await expect(edge).toHaveAttribute("aria-valuenow", "3");
+  await page.keyboard.press(" ");
+  await expect.poll(() => place(page), { timeout: 20_000 }).toBeGreaterThan(3.2);
+  await page.keyboard.press(" ");
+
+  await page.getByTestId("hearing-seek").focus();
+  for (const key of ["Home", "Home", "ArrowRight"]) await page.keyboard.press(key);
+  expect(await place(page)).toBeCloseTo(3.05, 2);
+  for (const key of ["End", "ArrowRight", "ArrowLeft"]) await page.keyboard.press(key);
+  expect(await place(page)).toBeLessThan(Number(await page.getByTestId("hearing-to").getAttribute("aria-valuenow")));
+
+  await page.keyboard.press("Home");
+  await page.getByTestId("hearing-sky").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("hearing-note")).toContainText("0:00");
+});
+
 test("after a while away, the notes that were missed are not played all at once", async ({ page }) => {
   await page.addInitScript(() => {
     const start = AudioBufferSourceNode.prototype.start;
@@ -168,6 +190,11 @@ test("the original can be heard without the instruments, and the page says when 
   await modes.locator("label").first().click();
   await modes.locator("label").last().click();
   await expect(hearing.getByRole("alert")).toHaveCount(0);
+
+  // A browser may keep the page one leaves, and show it again as it was.
+  await expect(play).toHaveAccessibleName("Pause");
+  await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+  await expect(play).toHaveAccessibleName("Play");
 });
 
 test("a click on play is answered while the instruments are on their way", async ({ page }) => {
@@ -224,6 +251,13 @@ test("the song of a film is heard too", async ({ page }) => {
   await expect(page.getByTestId("hearing")).toHaveAttribute("data-phase", "heard", { timeout: 60_000 });
   await expect(page.getByTestId("hearing-name")).toHaveValue("band");
   await expect(melody(page)).toContainText(`${TUNE.melody.length} notes`);
+});
+
+test("a film that would not fit in the memory says so", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(File.prototype, "size", { get: () => 6e8 }));
+  await page.goto("/studio/#/midi");
+  await page.getByTestId("midi-file").setInputFiles({ name: "holiday.webm", mimeType: "video/webm", buffer: Buffer.from("pictures") });
+  await expect(page.getByTestId("hearing").getByRole("alert")).toHaveText(/holiday\.webm.*500 MB/);
 });
 
 test("a phone held flat has room for the whole song on one line, once it is heard", async ({ page }) => {

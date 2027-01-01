@@ -13,7 +13,10 @@ it("finds the video in every kind of YouTube address, and leaves out the list it
     "https://www.youtube.com/shorts/a-B_c1234_5",
     "https://www.youtube.com/live/a-B_c1234_5?feature=share",
     "https://www.youtube-nocookie.com/embed/a-B_c1234_5?rel=0",
-    "My song https://youtu.be/a-B_c1234_5"
+    "My song https://youtu.be/a-B_c1234_5",
+    "My song (https://youtu.be/a-B_c1234_5), to learn",
+    "« https://youtu.be/a-B_c1234_5 ».",
+    "<https://www.youtube.com/watch?v=a-B_c1234_5>"
   ]) {
     expect(readLink(pasted), pasted).toBe(VIDEO);
   }

@@ -9,6 +9,8 @@
   import type { Tape } from "./tape";
   import { words } from "./words";
 
+  /** A tape is about to begin: what the page plays would be on it. */
+  export let onAsk = () => {};
   /** A tape has just begun: whoever listens to it takes it from there. */
   export let onTape: (tape: Tape) => void;
 
@@ -27,13 +29,12 @@
   let watch: ReturnType<typeof setInterval> | undefined;
   let dialog: HTMLDialogElement;
   let next: HTMLElement;
+  /** The browser is asking which page to share. */
   let busy = false;
-  let gone = false;
+  /** Counts the questions: an answer that comes after another one, or after the visitor left, comes too late. */
+  let asked = 0;
 
-  onDestroy(() => {
-    gone = true;
-    close();
-  });
+  onDestroy(close);
 
   async function start() {
     address = readLink(link);
@@ -62,6 +63,8 @@
   }
 
   function close() {
+    asked++;
+    busy = false;
     clearInterval(watch);
     small?.close();
     small = null;
@@ -70,42 +73,44 @@
     problem = "";
   }
 
-  /** Asks for a sound and records it, or says why there is none. */
-  async function listen(ask: () => Promise<{ stream: MediaStream; isSmall: boolean }>, refused: string) {
-    const wanted = address;
+  /** Asks for a sound and records it, or says why there is none: some reasons have a name. */
+  async function listen(ask: () => Promise<{ stream: MediaStream; isSmall: boolean }>, reasons: Record<string, string>) {
+    const mine = ++asked;
+    busy = ask === sharePage;
+    onAsk();
     problem = "";
-    busy = true;
     try {
-      const source = await ask().catch(() => null);
-      if (!source) return (problem = refused);
-      const silent = source.stream.getAudioTracks().length === 0;
-      if (silent || gone || address !== wanted) {
-        for (const track of source.stream.getTracks()) track.stop();
-        return (problem = silent ? said.withoutSound : "");
+      const { stream, isSmall } = await ask();
+      if (stream.getAudioTracks().length === 0) {
+        for (const track of stream.getTracks()) track.stop();
+        if (mine === asked) problem = said.withoutSound;
+        return;
       }
-      const tape = await record(source.stream);
-      if (gone || address !== wanted) return tape.end();
+      const tape = await record(stream);
+      if (mine !== asked) return tape.end();
       // When another page was chosen, the video may already be there: it is left as it is.
-      if (source.isSmall) tape.hidden = play();
+      if (isSmall) tape.hidden = play();
       close();
       onTape(tape);
     } catch (caught) {
-      console.error(caught);
-      problem = said.notStarted;
+      const reason = reasons[(caught as Error).name];
+      if (!reason) console.error(caught);
+      if (mine === asked) problem = reason ?? said.notStarted;
     } finally {
-      busy = false;
+      if (mine === asked) busy = false;
     }
   }
 
-  const share = () => listen(sharePage, said.notShared);
-  const hear = () => listen(async () => ({ stream: await openMicrophone(), isSmall: true }), said.microphoneClosed);
+  const share = () => busy || listen(sharePage, { NotAllowedError: said.notShared });
+  /** It can be asked for again: some browsers let their question go without an answer. */
+  const hear = () => listen(async () => ({ stream: await openMicrophone(), isSmall: true }), { NotAllowedError: said.microphoneClosed, NotFoundError: said.noMicrophone });
 </script>
 
 {#if canShare || canRecord}
   <form class="from-video" on:submit|preventDefault={start} novalidate>
     <input type="url" bind:value={link} placeholder={said.link} aria-label={said.linkOf} aria-invalid={problem === said.wrongLink} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" data-testid="video-link" />
     <button data-testid="video-listen">{said.listen}</button>
-    {#if canRecord}<button type="button" class="link" on:click={hear} disabled={busy} data-testid="video-microphone">{said.orMicrophone}</button>{/if}
+    {#if canRecord}<button type="button" class="link" on:click={hear} data-testid="video-microphone">{said.orMicrophone}</button>{/if}
     {#if problem && !address}<p class="notice" role="alert">{problem}</p>{/if}
   </form>
 {/if}
@@ -146,11 +151,11 @@
       {#if withWindow && !small}
         <button class="main" bind:this={next} on:click={openWindow} data-testid="video-open">{said.open}</button>
       {:else if canShare}
-        <button class="main" bind:this={next} on:click={share} disabled={busy} data-testid="video-share">{said.share}</button>
+        <button class="main" bind:this={next} on:click={share} aria-disabled={busy} data-testid="video-share">{said.share}</button>
       {:else}
-        <button class="main" bind:this={next} on:click={hear} disabled={busy} data-testid="video-hear">{said.microphone}</button>
+        <button class="main" bind:this={next} on:click={hear} data-testid="video-hear">{said.microphone}</button>
       {/if}
-      {#if canShare && problem && canRecord}<button class="link" on:click={hear} disabled={busy} data-testid="video-hear">{said.orMicrophone}</button>{/if}
+      {#if canShare && problem && canRecord}<button class="link" on:click={hear} data-testid="video-hear">{said.orMicrophone}</button>{/if}
       <p class="aside">{canShare ? said.inList : said.better} {said.rights}</p>
     </div>
   </dialog>

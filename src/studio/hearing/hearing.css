@@ -52,10 +52,11 @@
 /* A song being heard: a night sky where each note is a light. It covers the page it was called from. */
 
 .hearing {
+  --sky: minmax(200px, 1fr);
   position: fixed;
   inset: 0;
   display: none;
-  grid-template-rows: auto minmax(200px, 1fr);
+  grid-template-rows: auto var(--sky);
   gap: 18px;
   width: 100%;
   max-width: none;
@@ -126,8 +127,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.hearing > .notice {
-  align-self: start;
+.hearing:has(> .notice) {
+  grid-template-rows: auto auto var(--sky);
 }
 
 .hearing .sky {
@@ -314,11 +315,20 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 16px;
+  animation: arrive 1s;
 }
 
 .hearing footer button {
   min-height: 52px;
   padding: 0 28px;
+}
+
+/* It comes where another button was: whoever was still pressing that one did not mean this one. */
+@keyframes arrive {
+  from,
+  to {
+    pointer-events: none;
+  }
 }
 
 .hearing footer p {
@@ -488,7 +498,7 @@
 
 @media (max-width: 760px) {
   .hearing {
-    grid-template-rows: auto minmax(220px, 38vh);
+    --sky: minmax(220px, 38vh);
     align-content: start;
     gap: 14px;
   }
@@ -518,7 +528,7 @@
 /* A phone held flat: what has to be pressed stays in sight. */
 @media (max-height: 520px) {
   .hearing:not([data-phase="heard"]) {
-    grid-template-rows: auto minmax(110px, 1fr);
+    --sky: minmax(110px, 1fr);
     gap: 10px;
     padding-block: 12px;
   }

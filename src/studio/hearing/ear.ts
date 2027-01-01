@@ -1,5 +1,5 @@
 import { between, frameOf, memoryOf, nothingYet, RATE, remember, turnsFor, upTo, windowOf, type Heard } from "../../hearing/heard";
-import { soundTrackOf } from "../../hearing/movie";
+import { soundTrackOf, type Track } from "../../hearing/movie";
 import { secondsOfMp3 } from "../../hearing/mp3";
 import { afterFrames, type Understood } from "../../hearing/understood";
 import type { Tape } from "./tape";
@@ -23,18 +23,18 @@ export function isSound({ name, type }: Pick<File, "name" | "type">): boolean {
 
 /** Longer sounds would not fit in the memory of a tablet. In seconds. */
 export const LONGEST = 10 * 60;
-/** Heavier files would not either. In bytes. */
-const HEAVIEST = 2 ** 29;
+/** Heavier files would not either. In millions of bytes. */
+export const HEAVIEST = 500;
 /** As many ears as the machine can lend without slowing the page down. */
 const EARS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 
-/** What there is to hear in a file, without the pictures of a film, and how long it lasts; no length if nobody can tell. */
-export async function trackOf(file: File): Promise<{ seconds?: number; sound: Blob }> {
+/** What there is to hear in a file, without the pictures of a film. Nothing if it is too heavy. */
+export async function trackOf(file: File): Promise<Track | null> {
   const track = isFilm(file) ? await soundTrackOf(file).catch(() => null) : null;
   if (track) return track;
-  if (file.size > HEAVIEST) throw new Error("Too heavy to be read.");
+  if (file.size > HEAVIEST * 1e6) return null;
   const counted = /\.mp3$/i.test(file.name) || /mpeg|mp3/.test(file.type) ? secondsOfMp3(new Uint8Array(await file.arrayBuffer())) : undefined;
-  return { seconds: counted ?? (await announced(file)), sound: file };
+  return { seconds: counted ?? (await announced(file)), sound: async () => file };
 }
 
 /** What the browser says of it. */

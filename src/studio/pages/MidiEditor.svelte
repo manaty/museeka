@@ -12,7 +12,7 @@
   import { isSound, SONG_FILES } from "../hearing/ear";
   import DropZone from "../hearing/DropZone.svelte";
   import Recordings from "../hearing/Recordings.svelte";
-  import type { Tape } from "../hearing/tape";
+  import { Tape } from "../hearing/tape";
   import VideoLink from "../hearing/VideoLink.svelte";
   import { createListener } from "../instruments/listen";
   import "../kit.css";
@@ -111,6 +111,7 @@
 
   function toListen(song: File | Tape) {
     pause();
+    if (song instanceof Tape && toHear.length > 0) return song.end(); // nobody would see it listen, behind another song
     toHear = [...toHear, song];
   }
 
@@ -208,6 +209,8 @@
   const percent = (share: number) => Math.round(share * 100);
 </script>
 
+<svelte:window on:pagehide={pause} />
+
 <section class="kit midi">
   <header>
     <h1>{t("studio_midi_title")}</h1>
@@ -221,7 +224,7 @@
         {words.add}
         <input class="visually-hidden" type="file" accept={SONG_FILES} multiple on:change={pickFiles} data-testid="midi-file" />
       </label>
-      <VideoLink onTape={toListen} />
+      <VideoLink onAsk={pause} onTape={toListen} />
       <ul class="library" aria-label={words.library} data-testid="midi-library">
         {#each library as midi (midi.id)}
           {@const { title, composer } = titleOf(midi)}

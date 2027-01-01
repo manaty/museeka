@@ -5,13 +5,15 @@ const fr = {
   opening: "Ouverture du morceau",
   waiting: "En attente du son",
   hearing: "Écoute en cours",
+  ending: "Écoute de la fin",
   percent: (percent: number) => ` : ${percent} %`,
   lasting: (time: string) => ` : ${time}`,
   name: "Nom du morceau",
   nameIt: "Donne-lui un nom",
   untitled: "Sans titre",
-  untilSilence: "Laisse jouer : l'écoute s'arrête quand la musique se tait. Une publicité au début ? Tu pourras la couper.",
+  untilSilence: "Laisse jouer : l'écoute s'arrête quand la musique se tait. Une publicité au début\u00a0? Tu pourras la couper.",
   end: "C'est fini",
+  stillPlays: "Si la vidéo joue encore, ferme sa fenêtre.",
   nothingComes: "Aucun son n'arrive. Lance la musique et monte son volume. Si une autre page est partagée, ferme et recommence.",
   full: (minutes: number) => `Seules les ${minutes} premières minutes ont été écoutées.`,
   leaving: "Cet enregistrement sera perdu. Ferme encore une fois pour confirmer.",
@@ -41,7 +43,8 @@ const fr = {
   dropNow: "Lâche-le ici",
   honest: "Un instrument seul s'entend le mieux. D'un morceau entier, il reste ce qui ressort, sans les percussions. Avant de le partager, vérifie que tu en as le droit.",
   thanks: "Notes trouvées grâce à",
-  unreadable: (name: string) => `Ce navigateur ne sait pas lire « ${name} ». Essaie avec un fichier MP3, M4A ou WAV.`,
+  unreadable: (name: string) => `Aucun son n'a pu être lu dans « ${name} ». Essaie avec un fichier MP3, M4A ou WAV.`,
+  tooHeavy: (name: string, millions: number) => `« ${name} » pèse plus de ${millions} Mo. Choisis un fichier plus léger.`,
   tooLong: (name: string, minutes: number) => `« ${name} » dure plus de ${minutes} minutes. Choisis un morceau plus court.`,
   silent: (name?: string) => (name ? `Aucune note n'a été entendue dans « ${name} ».` : "Aucune note n'a été entendue."),
   unsure: "Rien ne ressort dans ce morceau : voici tout ce qui pourrait être une note.",
@@ -70,6 +73,7 @@ const fr = {
     notShared: "Rien n'a été partagé. Réessaie quand tu veux.",
     withoutSound: "La page a été partagée sans son audio. Réessaie, et laisse l'audio allumé.",
     microphoneClosed: "Le micro est fermé. Autorise-le pour cette page dans ton navigateur, puis réessaie.",
+    noMicrophone: "Aucun micro n'a été trouvé. Branche-en un, puis réessaie.",
     notStarted: "L'écoute n'a pas pu commencer. Recharge la page, puis réessaie."
   }
 };
@@ -78,6 +82,7 @@ const en: typeof fr = {
   opening: "Opening the song",
   waiting: "Waiting for the sound",
   hearing: "Listening",
+  ending: "Listening to the end",
   percent: (percent) => `: ${percent}%`,
   lasting: (time) => `: ${time}`,
   name: "Name of the song",
@@ -85,6 +90,7 @@ const en: typeof fr = {
   untitled: "Untitled",
   untilSilence: "Let it play: listening stops when the music falls silent. An advertisement first? You can cut it afterwards.",
   end: "That's all",
+  stillPlays: "If the video is still playing, close its window.",
   nothingComes: "No sound is coming. Start the music and turn it up. If another page is being shared, close this and start again.",
   full: (minutes) => `Only the first ${minutes} minutes were heard.`,
   leaving: "This recording will be lost. Close it once more to confirm.",
@@ -114,7 +120,8 @@ const en: typeof fr = {
   dropNow: "Drop it here",
   honest: "A single instrument is heard best. From a full song, what stands out is kept, without the drums. Before you share it, make sure you have the right to.",
   thanks: "Notes found thanks to",
-  unreadable: (name) => `This browser cannot read “${name}”. Try an MP3, M4A or WAV file.`,
+  unreadable: (name) => `No sound could be read in “${name}”. Try an MP3, M4A or WAV file.`,
+  tooHeavy: (name, millions) => `“${name}” is over ${millions} MB. Choose a lighter file.`,
   tooLong: (name, minutes) => `“${name}” is longer than ${minutes} minutes. Choose a shorter song.`,
   silent: (name) => (name ? `No notes were heard in “${name}”.` : "No notes were heard."),
   unsure: "Nothing stands out in this song: here is everything that could be a note.",
@@ -143,6 +150,7 @@ const en: typeof fr = {
     notShared: "Nothing was shared. Try again whenever you like.",
     withoutSound: "The page was shared without its audio. Try again, and leave the audio on.",
     microphoneClosed: "The microphone is off. Allow it for this page in your browser, then try again.",
+    noMicrophone: "No microphone was found. Plug one in, then try again.",
     notStarted: "Listening could not start. Reload the page, then try again."
   }
 };

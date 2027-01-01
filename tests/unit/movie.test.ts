@@ -55,7 +55,7 @@ describe("The sound of a film", () => {
     for (const how of [{}, { listFirst: true }, { quickTime: true }, { quickTime: true, late: true, far: true }, { listFirst: true, far: true }] satisfies Film[]) {
       const track = await soundTrackOf(film(how));
       expect(track?.seconds, JSON.stringify(how)).toBe(4.5);
-      const bytes = Buffer.from(await track!.sound.arrayBuffer());
+      const bytes = Buffer.from(await (await track!.sound()).arrayBuffer());
       const [, , ...sizes] = numbersIn(bytes, "stsz");
       let [, at] = numbersIn(bytes, "stco");
       expect(numbersIn(bytes, "stsc")).toEqual([1, 1, FRAMES.length, 1]);
@@ -65,6 +65,16 @@ describe("The sound of a film", () => {
       expect(bytes.subarray(4, 12).toString()).toBe("ftypM4A ");
       expect(bytes.length).toBeLessThan(PICTURE.length);
     }
+  });
+
+  it("is read a few times only, however many pieces it is in, and not before it is asked for", async () => {
+    const whole = film();
+    let times = 0;
+    const counted = Object.assign(new Blob([whole]), { slice: (...part: [number, number]) => (times++, whole.slice(...part)) });
+    const track = await soundTrackOf(counted);
+    const before = times;
+    expect((await track!.sound()).size).toBeGreaterThan(FRAMES.flat().length);
+    expect(times - before).toBe(1);
   });
 
   it("is nothing when there is none that can be taken out", async () => {

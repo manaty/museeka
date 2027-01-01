@@ -62,7 +62,7 @@
   font-size: 15px;
 }
 
-.kit button:hover:enabled {
+.kit button:hover:not(:disabled, [aria-disabled="true"]) {
   background: rgba(255, 246, 230, 0.1);
 }
 
@@ -84,7 +84,7 @@
   text-decoration: none;
 }
 
-.kit .main:hover:not(:disabled) {
+.kit .main:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: #ffe7b0;
   background: #ffe7b0;
 }
@@ -179,8 +179,9 @@
   font-weight: 600;
 }
 
-.kit button:disabled {
+.kit button:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.4;
+  cursor: default;
 }
 
 .kit select {

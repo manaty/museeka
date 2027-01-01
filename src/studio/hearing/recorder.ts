@@ -6,23 +6,34 @@ import { Tape } from "./tape";
 /** Under this, or so much softer than the loudest moment, nothing is being played: a microphone always hears the room. */
 const SILENT = 0.001;
 const FAINT = 0.01;
-/** A tape ends by itself when nothing has been played for this long, and keeps a little of that silence. In seconds. */
-const PATIENCE = 5;
+/**
+ * The silence after which a tape ends by itself. It is short after a whole song, and longer after something that may come
+ * before one, like an advertisement. A door that closes is not even that. In seconds, as all that follows.
+ */
+const patienceAfter = (played: number) => (played < 3 ? Infinity : played < 60 ? 30 : 5);
+/** What is kept of that silence. */
 const REST = 0.5;
 
 /** What to do with each block that comes in: a tape begins with the first sound, and ends after a long silence or when it is full. */
 export function roll(tape: Tape): (block: Float32Array) => void {
-  let silence = 0;
-  let loudest = 0;
+  let [loudest, played, silence] = [0, 0, 0];
+  let before: Float32Array | null = null;
   return (block) => {
     const loud = block.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+    if (FAINT * loud > loudest) played = 0; // all there was before was only the room
     loudest = Math.max(loudest, loud);
     const silent = loud < Math.max(SILENT, FAINT * loudest);
-    if (silent && tape.length === 0) return;
+    if (silent && tape.length === 0) {
+      before = block;
+      return;
+    }
+    if (before) tape.add(before); // the ear only finds a note that begins after something
+    before = null;
     tape.add(block);
-    silence = silent ? silence + block.length : 0;
-    if (silence >= PATIENCE * RATE) tape.end(silence - REST * RATE);
-    else if (tape.seconds >= LONGEST) tape.end();
+    if (!silent) played += block.length / RATE;
+    silence = silent ? silence + block.length / RATE : 0;
+    if (silence >= patienceAfter(played)) tape.end(Math.round((silence - REST) * RATE));
+    else if (tape.seconds >= LONGEST) tape.end(tape.length - LONGEST * RATE);
   };
 }
 
@@ -47,9 +58,12 @@ const HEAD = `registerProcessor("head", class extends AudioWorkletProcessor {
 /** Records what a page or a microphone plays, in the memory of this page and nowhere else. It is let go as soon as the tape ends. */
 export async function record(stream: MediaStream): Promise<Tape> {
   const context = new AudioContext();
+  // A tablet that nobody touches falls asleep, and hears nothing more.
+  const awake = navigator.wakeLock?.request("screen").catch(() => null);
   const close = () => {
     for (const track of stream.getTracks()) track.stop();
     void context.close();
+    void awake?.then((lock) => lock?.release());
   };
   try {
     const address = URL.createObjectURL(new Blob([HEAD], { type: "text/javascript" }));

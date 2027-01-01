@@ -33,6 +33,7 @@ describe("A sound brought to the rate of the ear", () => {
 
 describe("A tape", () => {
   const second = (loud: number) => new Float32Array(RATE).fill(loud);
+  const all = (seconds: number, loud: number) => Array<number>(seconds).fill(loud);
   const recorded = (...seconds: number[]) => {
     const tape = new Tape();
     const take = roll(tape);
@@ -40,27 +41,39 @@ describe("A tape", () => {
     return tape;
   };
 
-  it("begins with the first sound, and goes on through a pause", () => {
+  it("begins with what comes right before the first sound, and goes on through a pause", () => {
     const tape = recorded(0, 0, 0.0005, 0.2, 0, 0, 0, 0.3);
-    expect(tape.seconds).toBe(5);
+    expect(tape.seconds).toBe(6);
     expect(tape.ended).toBe(false);
-    expect([tape.sound[0], tape.sound[RATE], tape.sound[5 * RATE - 1]].map((value) => value.toFixed(1))).toEqual(["0.2", "0.0", "0.3"]);
+    expect([0, 1, 2, 5].map((at) => tape.sound[at * RATE].toFixed(4))).toEqual(["0.0005", "0.2000", "0.0000", "0.3000"]);
   });
 
   it("ends by itself after a long silence, and leaves most of it out", () => {
-    const tape = recorded(0.2, 0.2, 0, 0, 0, 0, 0, 0.9);
+    const tape = recorded(...all(60, 0.2), ...all(5, 0), 0.9);
     expect(tape.ended).toBe(true);
-    expect(tape.seconds).toBe(2.5);
+    expect(tape.seconds).toBe(60.5);
+  });
+
+  it("waits longer after an advertisement, and as long as it takes after a door that closes", () => {
+    const short = recorded(...all(20, 0.2), ...all(29, 0), 0.3);
+    expect(short.ended).toBe(false);
+    expect(recorded(...all(20, 0.2), ...all(30, 0), 0.3).seconds).toBe(20.5);
+    expect(recorded(0.5, ...all(200, 0), 0.3).ended).toBe(false);
   });
 
   it("ends in a room too, where a microphone never hears nothing", () => {
-    const tape = recorded(0.003, 0.5, 0.02, 0.5, 0.004, 0.003, 0.002, 0.003, 0.004, 0.5);
+    const song = Array.from({ length: 64 }, (_, at) => (at % 2 ? 0.02 : 0.5));
+    const room = [0.004, 0.003, 0.002, 0.003, 0.004];
+    // Before the song, there was only the room and a door.
+    const tape = recorded(...all(40, 0.003), 0.5, ...all(40, 0.003), ...song, ...room, 0.5);
     expect(tape.ended).toBe(true);
-    expect(tape.seconds).toBe(4.5);
+    expect(tape.seconds).toBe(40 + 1 + 40 + song.length + 0.5);
   });
 
-  it("ends when it is as long as a tape can be", () => {
-    const tape = recorded(...Array<number>(LONGEST + 5).fill(0.1));
+  it("ends when it is as long as a tape can be, whatever comes in at one time", () => {
+    const tape = new Tape();
+    const take = roll(tape);
+    for (let at = 0; at < LONGEST + 5; at++) take(new Float32Array(RATE + 7).fill(0.1));
     expect(tape.ended).toBe(true);
     expect(tape.seconds).toBe(LONGEST);
   });

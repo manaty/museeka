@@ -54,12 +54,13 @@ const newestOf = (page: Page) =>
     return sky.getBoundingClientRect().left + (last / sky.width) * sky.clientWidth;
   });
 
-/** Another answer of the browser when a page has to be shared: a page all white, that plays one long note. */
+/** Another answer of the browser when a page has to be shared, after a moment: a page all white, that plays one long note. */
 const answering = (page: Page, answer: "refused" | "silent" | "another" | "never") =>
   page.addInitScript((answer) => {
     if (answer === "never") return void Reflect.deleteProperty(MediaDevices.prototype, "getDisplayMedia");
     const shared = Object.assign(window, { answer, shared: new MediaStream() });
     MediaDevices.prototype.getDisplayMedia = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
       if (shared.answer === "refused") throw new DOMException("", "NotAllowedError");
       const canvas = document.createElement("canvas");
       const pen = canvas.getContext("2d")!;
@@ -78,6 +79,26 @@ const answering = (page: Page, answer: "refused" | "silent" | "another" | "never
       return shared.shared;
     };
   }, answer);
+
+/** What the browser gave to listen to, and whether it is still open. */
+const tracksOf = (page: Page) => page.evaluate(() => (window as unknown as { shared: MediaStream }).shared.getTracks().map(({ readyState }) => readyState));
+
+/** A microphone that waits for a sign before it opens: the visitor is slow to answer. */
+const slowMicrophone = (page: Page) =>
+  page.addInitScript(() => {
+    const ask = MediaDevices.prototype.getUserMedia;
+    const answers: Array<() => Promise<void>> = [];
+    const shared = Object.assign(window, { answers, shared: new MediaStream() });
+    MediaDevices.prototype.getUserMedia = function (...said) {
+      return new Promise((resolve) =>
+        answers.push(async () => {
+          shared.shared = await ask.apply(this, said);
+          resolve(shared.shared);
+        })
+      );
+    };
+  });
+const answer = (page: Page, question: number) => page.evaluate((question) => (window as unknown as { answers: Array<() => Promise<void>> }).answers[question](), question);
 
 test("a video is heard from its link while it plays, and its song is cut out, named and kept", async ({ page, context, clip }) => {
   await page.goto("/studio/#/midi");
@@ -102,11 +123,18 @@ test("a video is heard from its link while it plays, and its song is cut out, na
   await expect(page.getByTestId("hearing-status")).toContainText("0:12", { timeout: 10_000 });
   expect(Math.abs((await newestOf(page)) - left)).toBeLessThan(40);
 
-  // It ends with the music, a few seconds later.
-  await expect(hearing).toHaveAttribute("data-phase", "heard", { timeout: 40_000 });
-  await expect(hearing.getByRole("alert")).toHaveCount(0);
+  // The visitor says when it is over, and presses more than once: what comes in that place does not take it for itself.
+  await expect(page.getByTestId("hearing-status")).toContainText("0:20", { timeout: 15_000 });
+  const { x, y, width, height } = (await page.getByTestId("hearing-end").boundingBox())!;
+  for (let press = 0; press < 6; press++) {
+    await page.mouse.click(x + width / 2, y + height / 2);
+    await page.waitForTimeout(200);
+  }
+  await expect(hearing).toHaveAttribute("data-phase", "heard");
+  await expect(hearing.getByRole("alert")).toHaveText(/close its window/);
+  expect(await page.evaluate(() => document.activeElement?.closest("dialog")?.dataset.testid)).toBe("hearing"); // the keys still reach it
   const seconds = Number(await page.getByTestId("hearing-seek").getAttribute("max"));
-  expect(Math.abs(seconds - SONG_AT - 16 - 0.5)).toBeLessThan(1);
+  expect(Math.abs(seconds - 20.5)).toBeLessThan(1);
   const SUNG = 2 * TUNE.melody.length;
   expect(await sung(page)).toBeGreaterThan(SUNG + 2);
 
@@ -134,9 +162,9 @@ test("a share that is refused or has no sound says so, and the microphone can do
   await page.getByTestId("video-share").click();
   await expect(alert).toContainText("Nothing was shared");
   await page.evaluate(() => Object.assign(window, { answer: "silent" }));
-  await page.getByTestId("video-share").click();
+  await page.keyboard.press("Enter");
   await expect(alert).toContainText("without its audio");
-  expect(await page.evaluate(() => (window as unknown as { shared: MediaStream }).shared.getTracks().map(({ readyState }) => readyState))).toEqual(["ended"]);
+  expect(await tracksOf(page)).toEqual(["ended"]);
   expect(clip.visits).toBe(0);
 
   await page.getByTestId("video-hear").click();
@@ -154,13 +182,31 @@ test("another page that is shared is listened to where it is, until the visitor 
   expect(small.isClosed()).toBe(true);
   expect(clip.visits).toBe(0);
 
-  // What was recorded is nowhere else: one is asked twice before it is lost.
+  // What was recorded is nowhere else: one is asked twice before it is lost. Long after, it is asked again, though
+  // the browser only lets a page stay open the first time. To look at the page in between would count as a gesture.
   await page.keyboard.press("Escape");
+  await page.waitForTimeout(7000);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(500);
+  await expect(hearing).toBeVisible();
   await expect(hearing.getByRole("alert")).toContainText("once more");
   await page.keyboard.press("Escape");
   await expect(hearing).toHaveCount(0);
   await expect(page.getByTestId("video-listen")).toBeFocused();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { shared: MediaStream }).shared.getTracks().map(({ readyState }) => readyState))).toEqual(["ended", "ended"]);
+  await expect.poll(() => tracksOf(page)).toEqual(["ended", "ended"]);
+});
+
+test("whoever ends the recording with the keyboard goes on with it", async ({ page, context, clip }) => {
+  await answering(page, "another");
+  await page.goto("/studio/#/midi");
+  await paste(page, context, clip.address);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("hearing-status")).toContainText("0:02");
+  await page.getByTestId("hearing-end").press("Enter");
+  await expect(page.getByTestId("hearing")).toHaveAttribute("data-phase", "heard");
+  await expect(page.locator("#hearing-title")).toBeFocused();
+  await page.keyboard.press(" ");
+  await expect(page.getByTestId("hearing-play")).toHaveAccessibleName("Pause");
 });
 
 test("whoever leaves while the recording begins is not listened to", async ({ page, context, clip }) => {
@@ -176,11 +222,71 @@ test("whoever leaves while the recording begins is not listened to", async ({ pa
   await paste(page, context, clip.address);
   await page.getByTestId("video-share").click();
   await page.waitForFunction(() => "begin" in window);
+  await expect(page.getByTestId("video-share")).toHaveCSS("background-color", "rgb(255, 217, 138)"); // pale, and still a button one can read
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("video")).toHaveCount(0);
   await page.evaluate(() => (window as unknown as { begin: () => void }).begin());
-  await expect.poll(() => page.evaluate(() => (window as unknown as { shared: MediaStream }).shared.getTracks().map(({ readyState }) => readyState))).toEqual(["ended", "ended"]);
+  await expect.poll(() => tracksOf(page)).toEqual(["ended", "ended"]);
   await expect(page.getByTestId("hearing")).toHaveCount(0);
+});
+
+test.describe("with a microphone that opens late", () => {
+  test.use({ permissions: ["microphone"] });
+
+  test("the page falls silent before it opens, and it closes at once behind a song that is being heard", async ({ page }) => {
+    await slowMicrophone(page);
+    await page.goto("/studio/#/midi");
+    const play = page.getByTestId("midi-play");
+    await play.click();
+    await expect(play).toHaveAccessibleName("Pause");
+    await page.getByTestId("video-microphone").click();
+    await expect(play).toHaveAccessibleName("Play");
+
+    await page.getByTestId("midi-file").setInputFiles({ name: "broken.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("not a sound") });
+    const hearing = page.getByTestId("hearing");
+    await expect(hearing.getByRole("alert")).toContainText("broken.mp3");
+    await answer(page, 0);
+    await expect.poll(() => tracksOf(page)).toEqual(["ended"]);
+    await page.keyboard.press("Escape");
+    await expect(hearing).toHaveCount(0);
+  });
+
+  test("it can be asked for again, and only the last answer counts", async ({ page, context, clip }) => {
+    await answering(page, "never");
+    await slowMicrophone(page);
+    await page.goto("/studio/#/midi");
+    const asked = () => page.evaluate(() => (window as unknown as { answers: unknown[] }).answers.length);
+    await paste(page, context, clip.address);
+    await page.getByTestId("video-hear").click();
+    await expect.poll(asked).toBe(1);
+    await page.keyboard.press("Escape");
+    const small = await paste(page, context, clip.address);
+    await page.getByTestId("video-hear").click();
+    await expect.poll(asked).toBe(2);
+    await answer(page, 0);
+    await expect.poll(() => tracksOf(page)).toEqual(["ended"]);
+    await expect(page.getByTestId("hearing")).toHaveCount(0);
+    await answer(page, 1);
+    await expect(page.getByTestId("hearing-status")).toContainText("0:01");
+    await expect(small).toHaveURL(clip.address);
+
+    // The one who asked from the page comes back to it.
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.getByTestId("video-microphone").click();
+    await answer(page, 2);
+    await expect(page.getByTestId("hearing-status")).toContainText("0:01");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("video-microphone")).toBeFocused();
+  });
+});
+
+test("a computer without a microphone says so", async ({ page }) => {
+  await page.addInitScript(() => (MediaDevices.prototype.getUserMedia = () => Promise.reject(new DOMException("", "NotFoundError"))));
+  await page.goto("/studio/#/midi");
+  await page.getByTestId("video-microphone").click();
+  await expect(page.getByRole("alert")).toContainText("No microphone was found");
 });
 
 test("a small window that the browser holds back, or that is closed, can be opened again", async ({ page, context, clip }) => {
@@ -234,6 +340,14 @@ test.describe("on a tablet", () => {
 
   test("the video plays on another device, and the microphone hears it until the visitor says that it is over", async ({ page, context, clip }) => {
     await answering(page, "never");
+    await page.addInitScript(() => {
+      const counter = Object.assign(window, { awake: 0 });
+      WakeLock.prototype.request = async () => {
+        counter.awake++;
+        return { release: async () => void counter.awake-- } as unknown as WakeLockSentinel;
+      };
+    });
+    const awake = () => page.evaluate(() => (window as unknown as { awake: number }).awake);
     await page.goto("/studio/#/midi");
     await page.getByTestId("video-link").fill(clip.address);
     await page.getByTestId("video-listen").tap();
@@ -241,7 +355,20 @@ test.describe("on a tablet", () => {
     expect(context.pages()).toHaveLength(1);
     await page.getByTestId("video-hear").tap();
     await expect(page.getByTestId("hearing-status")).toContainText("0:03");
-    await page.getByTestId("hearing-end").tap();
+    expect(await awake()).toBe(1);
+
+    // What is said does not push away what has to be pressed.
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.getByTestId("hearing-close").tap();
+    await expect(page.getByTestId("hearing").getByRole("alert")).toBeVisible();
+    await expect(page.getByTestId("hearing-end")).toBeInViewport({ ratio: 1 });
+    const warned = await page.getByTestId("hearing-end").evaluate(async (button: HTMLElement) => {
+      button.click();
+      await new Promise(requestAnimationFrame);
+      return button.closest("dialog")!.textContent!.includes("will be lost");
+    });
+    expect(warned).toBe(false);
     await expect(page.getByTestId("hearing")).toHaveAttribute("data-phase", /heard|failed/);
+    await expect.poll(awake).toBe(0);
   });
 });

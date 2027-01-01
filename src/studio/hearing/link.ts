@@ -8,11 +8,14 @@ function youtubeVideo({ hostname, pathname, searchParams }: URL): string | null 
   return id && ID.test(id) ? id : null;
 }
 
+/** What closes the sentence around an address. */
+const AROUND = /[.,;:!?»”"')\]>]+$/;
+
 /** The address in what was pasted, if there is one. A YouTube video is taken out of its list, or the next one would play right after it. */
 export function readLink(text: string): string | null {
   let address: URL;
   try {
-    address = new URL(text.match(/https?:\/\/\S+/i)?.[0] ?? `https://${text.trim()}`);
+    address = new URL((text.match(/https?:\/\/\S+/i)?.[0] ?? `https://${text.trim()}`).replace(AROUND, ""));
   } catch {
     return null;
   }
