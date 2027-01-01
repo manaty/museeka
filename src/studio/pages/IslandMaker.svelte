@@ -555,7 +555,7 @@
       {/if}
 
       <div class="actions">
-        <a class="main" href="../?island=mine" on:click={keepNow} data-testid="watch">{words.watch}</a>
+        <a class="main" href="../island/?island=mine" on:click={keepNow} data-testid="watch">{words.watch}</a>
         <div class="pair">
           <button on:click={() => { stop(); phase = "choose"; }} data-testid="change-songs">{words.changeSongs}</button>
           <button on:click={growAnother} disabled={recipe.songs.length === 0}>{words.another}</button>

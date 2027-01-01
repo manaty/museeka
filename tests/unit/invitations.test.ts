@@ -60,7 +60,7 @@ describe("the invitations to the Studio", () => {
       const [page, hash] = href.split("#");
       expect(page).toBe("/studio/");
       window.location.hash = hash;
-      expect(readRoute(), id).not.toBe("home");
+      expect(readRoute(), id).not.toBeNull();
       for (const file of [`${film}.avif`, `${film}.jpg`]) expect(existsSync(`public${file}`), file).toBe(true);
       expect(title && text && action, id).toBeTruthy();
     }

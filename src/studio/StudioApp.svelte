@@ -1,8 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
   import { t, type StringKey, locale } from "../ui/i18n";
-  import { navigate, readRoute, subscribe, type Route } from "./router";
-  import Home from "./pages/Home.svelte";
+  import { readRoute, subscribe, type Route } from "./router";
   import Learn from "./pages/Learn.svelte";
   import Composer from "./pages/Composer.svelte";
   import MidiEditor from "./pages/MidiEditor.svelte";
@@ -17,32 +16,26 @@
 
   if (typeof document !== "undefined") document.documentElement.lang = locale;
 
-  let route: Route = readRoute();
+  /** The page that presents every tool. */
+  const HOME = import.meta.env.BASE_URL;
+
+  let route = readRoute();
   let unsub: (() => void) | null = null;
-  /** Where the home page was left, so that coming back finds the same place. */
-  let homeScroll = 0;
 
   onMount(() => {
     unsub = subscribe(open);
   });
 
-  async function open(next: Route) {
+  async function open(next: Route | null) {
     if (next === route) return;
-    if (route === "home") homeScroll = window.scrollY;
     route = next;
     await tick();
-    window.scrollTo(0, next === "home" ? homeScroll : 0);
-  }
-
-  function goHome() {
-    homeScroll = 0;
-    navigate("home");
+    window.scrollTo(0, 0);
   }
 
   onDestroy(() => unsub?.());
 
-  const PAGES: Record<Route, typeof Home> = {
-    home: Home,
+  const PAGES: Record<Route, typeof Learn> = {
     learn: Learn,
     compose: Composer,
     world: Composer,
@@ -57,8 +50,7 @@
     legacy: LegacyEditor
   };
 
-  const ROUTE_TITLES: Record<Route, StringKey | null> = {
-    home: null,
+  const TITLES: Record<Route, StringKey> = {
     learn: "studio_learn_title",
     compose: "studio_compose_title",
     world: "studio_world_title",
@@ -70,26 +62,29 @@
     instruments: "studio_instruments_title",
     objects: "studio_objects_title",
     music: "studio_music_title",
-    legacy: "studio_legacy_link"
+    legacy: "studio_legacy_title"
   };
 
-  $: currentPage = PAGES[route];
-  $: pageTitleKey = ROUTE_TITLES[route];
+  // No page is asked for: all of them are presented there.
+  $: if (!route) window.location.replace(HOME);
 </script>
 
-<main class="studio-shell-v2" class:fullbleed={route === "legacy"} class:open={route === "home"} class:stagewide={["music", "scene", "learn", "compose", "world"].includes(route)}>
-  <header class="studio-header">
-    <a class="brand" href="#/" on:click|preventDefault={goHome}>
-      <span class="logo">●</span>
-      {t("studio_title")}
-    </a>
-    {#if pageTitleKey}<span class="page-name">{t(pageTitleKey)}</span>{/if}
-    <div class="header-right">
-      <a class="demo-link" href="../">← Museeka</a>
-    </div>
-  </header>
+<svelte:head>
+  <title>{route ? `${t(TITLES[route])}, Museeka` : "Museeka"}</title>
+</svelte:head>
 
-  <div class="studio-main">
-    <svelte:component this={currentPage} />
-  </div>
-</main>
+{#if route}
+  <main class="studio-shell-v2" class:fullbleed={route === "legacy"} class:stagewide={["music", "scene", "learn", "compose", "world"].includes(route)}>
+    <header class="studio-header">
+      <a class="brand" href={HOME} data-testid="to-home">
+        <span class="logo">●</span>
+        {t("brand")}
+      </a>
+      <span class="page-name">{t(TITLES[route])}</span>
+    </header>
+
+    <div class="studio-main">
+      <svelte:component this={PAGES[route]} />
+    </div>
+  </main>
+{/if}

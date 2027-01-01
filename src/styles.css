@@ -880,8 +880,7 @@ h2 {
   grid-template-rows: auto minmax(0, 1fr);
 }
 
-.studio-shell-v2.stagewide > .studio-main,
-.studio-shell-v2.open > .studio-main {
+.studio-shell-v2.stagewide > .studio-main {
   max-width: none;
   padding: 0;
 }
@@ -924,28 +923,6 @@ h2 {
   border-left: 1px solid rgba(255, 246, 230, 0.2);
   color: rgba(255, 246, 230, 0.72);
   font-size: 15px;
-}
-
-.studio-header .header-right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.studio-header .demo-link {
-  white-space: nowrap;
-  color: rgba(255, 246, 230, 0.72);
-  text-decoration: none;
-  font-size: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  padding: 6px 12px;
-  border-radius: 999px;
-}
-
-.studio-header .demo-link:hover {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.3);
 }
 
 .studio-main {

@@ -4,7 +4,7 @@ import { locale, type Locale } from "./i18n";
 
 type Words = { title: string; text: string; action: string };
 
-/** One thing the Studio can do, shown for a moment between two pieces. */
+/** One of the tools, shown for a moment between two pieces. */
 export type Invitation = Words & {
   id: string;
   href: string;
@@ -17,8 +17,8 @@ export const INVITATIONS: Array<Record<Locale, Words> & { id: string; page: Rout
   {
     id: "island",
     page: "music",
-    fr: { title: "Et si tu créais ton île ?", text: "Choisis un morceau ou apporte le tien. Le Studio en fait une île, avec une luciole pour chaque instrument.", action: "Créer mon île" },
-    en: { title: "What would your island look like?", text: "Pick a song or bring your own. The Studio grows it into an island, with a firefly for every instrument.", action: "Create my island" }
+    fr: { title: "Et si tu créais ton île ?", text: "Choisis un morceau ou apporte le tien. Museeka en fait une île, avec une luciole pour chaque instrument.", action: "Créer mon île" },
+    en: { title: "What would your island look like?", text: "Pick a song or bring your own. Museeka grows it into an island, with a firefly for every instrument.", action: "Create my island" }
   },
   {
     id: "world",

@@ -16,7 +16,7 @@ describe("the address of a page", () => {
     };
     expect(open("#/music/builtin_pachelbel")).toEqual(["music", "builtin_pachelbel"]);
     expect(open("#/music/%E0%A4%A")).toEqual(["music", null]);
-    expect(open("#/nowhere")).toEqual(["home", null]);
+    expect(open("#/nowhere")).toEqual([null, null]);
   });
 });
 

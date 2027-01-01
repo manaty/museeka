@@ -278,7 +278,7 @@
   {#if message}<p class="message">✓ {message}</p>{/if}
   {#if error}<p class="error">{error}</p>{/if}
 
-  <button class="back" on:click={() => navigate("home")}>{t("studio_back_to_home")}</button>
+  <a class="back" href="../">{t("studio_back_to_home")}</a>
 </section>
 
 <style>

@@ -229,11 +229,39 @@
   100% { opacity: 0; }
 }
 
-/* The way to the Studio. It stays in sight, only fainter while nobody moves. */
-.to-studio {
+/* The ways out, to the other tools and to one's own island. They stay in sight, only fainter while nobody moves. */
+.ways {
   position: absolute;
   top: max(calc(var(--edge) - 8px), 12px, env(safe-area-inset-top));
   left: var(--edge);
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  transition: opacity 700ms ease, visibility 700ms;
+}
+
+.to-home {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 44px;
+  color: var(--ember);
+  font-family: var(--display);
+  font-size: 23px;
+  text-decoration: none;
+  text-shadow: 0 1px 12px rgba(11, 18, 48, 0.6);
+}
+
+.to-home::before {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ember);
+  box-shadow: 0 0 12px rgba(255, 217, 138, 0.9);
+  content: "";
+}
+
+.to-studio {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -246,7 +274,7 @@
   font-size: 15px;
   font-weight: 600;
   text-decoration: none;
-  transition: opacity 700ms ease, visibility 700ms, border-color 200ms, background-color 200ms;
+  transition: border-color 200ms, background-color 200ms;
 }
 
 .to-studio:hover {
@@ -262,16 +290,16 @@
   stroke-width: 2.4;
 }
 
-.demo.idle .to-studio {
+.demo.idle .ways {
   opacity: 0.78;
 }
 
 /* Someone watching their own island knows the way. */
-.demo.idle .to-studio.leaves:not(:focus-visible) {
+.demo.idle .ways.leaves:not(:focus-within) {
   opacity: 0;
 }
 
-.to-studio.gone {
+.ways.gone {
   visibility: hidden;
   opacity: 0;
 }
@@ -1060,6 +1088,11 @@
 }
 
 @media (max-width: 480px) {
+  /* While the island plays, the notes need the room of the name. */
+  .demo:not([data-phase="welcome"]) .to-home {
+    display: none;
+  }
+
   .to-studio {
     padding: 0 15px;
     font-size: 14px;

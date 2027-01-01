@@ -61,7 +61,7 @@ const fr = {
     sound: "Un instrument n'est pas arrivé. Vérifie ta connexion, puis relance la lecture.",
     room: "Ce navigateur n'a plus la place de garder ton morceau. Télécharge-le depuis la Boucle pour ne pas le perdre.",
     gone: "Ce morceau n'est plus dans ce navigateur.",
-    file: (name: string) => `« ${name} » n'est pas un morceau du Studio.`
+    file: (name: string) => `« ${name} » n'est pas un morceau de Museeka.`
   },
 
   remarks: {
@@ -406,7 +406,7 @@ const fr = {
       song: ["Morceau", "WAV, avec une fin"],
       loop: ["Boucle", "WAV, sans couture"],
       midi: ["Partition", "MIDI"],
-      file: ["Fichier du Studio", "Pour le rouvrir ici"]
+      file: ["Fichier Museeka", "Pour le rouvrir ici"]
     } satisfies Record<Takeaway, [string, string]>,
     packing: (percent: number) => `Le groupe enregistre, ${percent} %. Tu peux continuer à composer.`,
     failed: "L'enregistrement s'est interrompu. Vérifie ta connexion et réessaie.",
@@ -416,7 +416,7 @@ const fr = {
     grow: "En faire une île",
     leafletName: "LISEZ-MOI.txt",
     leaflet: ({ name, key, mode, tempo, meter, layers }: Leaflet) => `${name}
-Composé dans le Studio Museeka, https://museeka.com/studio/
+Composé dans Museeka, https://museeka.com
 ${key} ${fr.light.modes[mode][1]}, ${tempo} battements par minute, ${meter}.
 
 
@@ -427,7 +427,7 @@ layers/       Ses couches, de la plus calme à la plus vive. Elles durent toutes
 ${layers.map(({ id, file }) => `                ${file.replace("layers/", "").padEnd(16)}${fr.tide.parts[id].toLowerCase()}`).join("\n")}
 cues/         Quatre signaux tirés du thème : trésor, victoire, défaite, alerte.
 music.mid     Les notes, pour un autre logiciel.
-piece.json    Le morceau, à rouvrir dans le Studio.
+piece.json    Le morceau, à rouvrir dans Museeka.
 CREDITS.txt   Les lignes à copier dans les crédits de ton jeu.
 
 
@@ -468,7 +468,7 @@ Unity   Une AudioSource par couche avec Loop coché, lancées ensemble par PlayS
       reeds: "harmonium"
     } satisfies Record<RecordingId, string>,
     credits: (name: string, instruments: string[]) =>
-      `Musique : « ${name} », composée avec le Studio Museeka, https://museeka.com\n${
+      `Musique : « ${name} », composée avec Museeka, https://museeka.com\n${
         instruments.length > 0
           ? `Instruments : ${instruments.join(", ")}, enregistrements du projet tonejs-instruments,\nhttps://github.com/Makefully-Studios/tonejs-instruments, sous licence CC BY 3.0,\nhttps://creativecommons.org/licenses/by/3.0/\n`
           : ""
@@ -528,7 +528,7 @@ const en: typeof fr = {
     sound: "One instrument did not arrive. Check your connection, then press play again.",
     room: "This browser has no room left to keep your piece. Download it from the Loop so you don't lose it.",
     gone: "This piece is no longer in this browser.",
-    file: (name) => `“${name}” is not a piece from the Studio.`
+    file: (name) => `“${name}” is not a Museeka piece.`
   },
 
   remarks: {
@@ -872,7 +872,7 @@ const en: typeof fr = {
       song: ["Song", "WAV, with an ending"],
       loop: ["Loop", "WAV, seamless"],
       midi: ["Score", "MIDI"],
-      file: ["Studio file", "To open it here again"]
+      file: ["Museeka file", "To open it here again"]
     },
     packing: (percent) => `The band is recording, ${percent}%. You can keep composing.`,
     failed: "The recording stopped halfway. Check your connection and try again.",
@@ -882,7 +882,7 @@ const en: typeof fr = {
     grow: "Grow it into an island",
     leafletName: "README.txt",
     leaflet: ({ name, key, mode, tempo, meter, layers }) => `${name}
-Composed in the Museeka Studio, https://museeka.com/studio/
+Composed in Museeka, https://museeka.com
 ${key} ${en.light.modes[mode][1]}, ${tempo} beats per minute, ${meter}.
 
 
@@ -893,7 +893,7 @@ layers/       Its layers, from the calmest to the liveliest. They all last the s
 ${layers.map(({ id, file }) => `                ${file.replace("layers/", "").padEnd(16)}${en.tide.parts[id].toLowerCase()}`).join("\n")}
 cues/         Four signals drawn from the theme: treasure, victory, defeat, alarm.
 music.mid     The notes, for another program.
-piece.json    The piece, to open again in the Studio.
+piece.json    The piece, to open again in Museeka.
 CREDITS.txt   The lines to copy into the credits of your game.
 
 
@@ -933,7 +933,7 @@ Unity   One AudioSource per layer with Loop checked, started together with PlayS
       reeds: "harmonium"
     },
     credits: (name, instruments) =>
-      `Music: “${name}”, composed with the Museeka Studio, https://museeka.com\n${
+      `Music: “${name}”, composed with Museeka, https://museeka.com\n${
         instruments.length > 0
           ? `Instruments: ${instruments.join(", ")}, recordings from the tonejs-instruments project,\nhttps://github.com/Makefully-Studios/tonejs-instruments, licensed under CC BY 3.0,\nhttps://creativecommons.org/licenses/by/3.0/\n`
           : ""

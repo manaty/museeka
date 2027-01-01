@@ -1,5 +1,5 @@
 /**
- * Plays a game kit from the Museeka Studio, https://museeka.com/studio/
+ * Plays a game kit from Museeka, https://museeka.com
  *
  * Every layer starts together and turns for ever. The game says how intense it is, and layers come in
  * one after the other.

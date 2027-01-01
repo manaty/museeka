@@ -257,7 +257,7 @@
     </div>
   </section>
 
-  <button class="back" on:click={() => navigate("home")}>{t("studio_back_to_home")}</button>
+  <a class="back" href="../">{t("studio_back_to_home")}</a>
 </section>
 
 <style>

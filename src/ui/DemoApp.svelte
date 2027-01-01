@@ -388,7 +388,7 @@
     </section>
   {:else}
     <section class="welcome" class:gone={phase !== "welcome"} class:waiting={showSplash} inert={phase !== "welcome"}>
-      <h1>{t("brand")}</h1>
+      <h1>{t("island_title")}</h1>
       <p class="tagline">{t("tagline")}</p>
       <button class="start" on:click={start} disabled={!samplesReady} data-testid="start-button">
         {#if samplesReady}
@@ -408,17 +408,22 @@
     {/if}
   {/if}
 
-  <!-- Always in sight, except while flying, and while an invitation takes its place. -->
-  <a class="to-studio" class:gone={mode === "freefly" || inviting || (phase === "welcome" && !ownIsland)} class:leaves={ownIsland} href="{baseUrl}studio/#/music" data-testid="to-studio">
-    {#if ownIsland}
-      ← {t("back_to_studio")}
-    {:else if hasIsland}
-      {t("studio_music_title")}
-    {:else}
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-      {t("create_island")}
+  <!-- Always in sight, except while flying, and while an invitation takes their place. -->
+  <nav class="ways" class:gone={showSplash || mode === "freefly" || inviting} class:leaves={ownIsland}>
+    <a class="to-home" href={baseUrl} data-testid="to-home">{t("brand")}</a>
+    {#if phase !== "welcome" || ownIsland}
+      <a class="to-studio" href="{baseUrl}studio/#/music" data-testid="to-studio">
+        {#if ownIsland}
+          ← {t("studio_music_title")}
+        {:else if hasIsland}
+          {t("studio_music_title")}
+        {:else}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          {t("create_island")}
+        {/if}
+      </a>
     {/if}
-  </a>
+  </nav>
 
   {#if caption}
     {#key caption}
@@ -518,7 +523,7 @@
             </label>
           {/if}
           <nav>
-            <a href="{baseUrl}studio/" data-testid="studio-link">{t("open_studio")}</a>
+            <a href={baseUrl}>{t("all_tools")}</a>
             <a href="https://github.com/manaty/museeka" target="_blank" rel="noopener noreferrer">{t("github")}</a>
           </nav>
         </div>

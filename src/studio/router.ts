@@ -5,7 +5,6 @@
  */
 
 export type Route =
-  | "home"
   | "learn"
   | "compose"
   | "world"
@@ -19,12 +18,13 @@ export type Route =
   | "music"
   | "legacy";
 
-const ROUTES: readonly Route[] = ["home", "learn", "compose", "world", "midi", "melody", "corpus", "cloud", "scene", "instruments", "objects", "music", "legacy"];
+const ROUTES: readonly Route[] = ["learn", "compose", "world", "midi", "melody", "corpus", "cloud", "scene", "instruments", "objects", "music", "legacy"];
 
-export function readRoute(): Route {
-  if (typeof window === "undefined") return "home";
-  const raw = window.location.hash.replace(/^#\/?/, "").split("/")[0] || "home";
-  return (ROUTES as readonly string[]).includes(raw) ? (raw as Route) : "home";
+/** The page asked for, or null when the address names none. */
+export function readRoute(): Route | null {
+  if (typeof window === "undefined") return null;
+  const raw = window.location.hash.replace(/^#\/?/, "").split("/")[0];
+  return (ROUTES as readonly string[]).includes(raw) ? (raw as Route) : null;
 }
 
 /** What the page was opened on, like the song in `#/music/builtin_pachelbel`. */
@@ -39,11 +39,11 @@ export function readSubject(): string | null {
 
 export function navigate(route: Route, subject?: string): void {
   if (typeof window === "undefined") return;
-  const next = `#/${route === "home" ? "" : route}${subject ? `/${encodeURIComponent(subject)}` : ""}`;
+  const next = `#/${route}${subject ? `/${encodeURIComponent(subject)}` : ""}`;
   if (window.location.hash !== next) window.location.hash = next;
 }
 
-export function subscribe(cb: (route: Route) => void): () => void {
+export function subscribe(cb: (route: Route | null) => void): () => void {
   if (typeof window === "undefined") return () => {};
   const handler = () => cb(readRoute());
   window.addEventListener("hashchange", handler);

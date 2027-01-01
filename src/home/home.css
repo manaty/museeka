@@ -1,0 +1,439 @@
+/* The home of the site: an evening sky where a line becomes music, and six doors onto it. */
+
+body:has(.home) {
+  overflow: auto;
+  background: #0b1230;
+}
+
+.home {
+  --columns: 6;
+  --rows: 1;
+  /* One door: its breadth, the height of its pane, then that of the words at its feet. */
+  --arch: min(232px, 13.4vw);
+  --pane: clamp(190px, 33vh, 340px);
+  --sign: 134px;
+  --between: 26px;
+  /* How far the step of a door stands out on each side. */
+  --step: 7px;
+  /* From the first doors' feet, where the sea begins, to the end of the scene. */
+  --shore: calc(var(--sign) + (var(--rows) - 1) * (var(--pane) + 3px + var(--sign) + var(--between)));
+  background: linear-gradient(#0b1230, #080d25);
+}
+
+.home .scene {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto auto minmax(150px, 1fr) auto;
+  min-height: max(100svh, 620px);
+  overflow: hidden;
+  background: linear-gradient(
+    to top,
+    #0b1230,
+    #14174a calc(var(--shore) * 0.55),
+    #3d2e6c calc(var(--shore) - 1px),
+    #ffdcaa var(--shore),
+    #f4a67b calc(var(--shore) + 5vh),
+    #bd6a8b calc(var(--shore) + 16vh),
+    #704a95 calc(var(--shore) + 31vh),
+    #332e73 calc(var(--shore) + 50vh),
+    #141b4b calc(var(--shore) + 72vh),
+    #0b1230
+  );
+  text-align: center;
+}
+
+.home .sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.home header {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 32px 10px;
+  color: var(--ember);
+  font-family: var(--display);
+  font-size: 25px;
+}
+
+.home header::before {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--ember);
+  box-shadow: 0 0 14px rgba(255, 217, 138, 0.9);
+  content: "";
+}
+
+.home h1 {
+  position: relative;
+  padding: 0 20px;
+  font-size: clamp(33px, 4.1vw, 64px);
+}
+
+/* On a narrow screen, one sentence to a line. */
+.home h1 span {
+  display: inline-block;
+}
+
+.home p.about {
+  position: relative;
+  min-height: 1.5em;
+  padding: 8px 24px 0;
+  color: rgba(255, 246, 230, 0.84);
+  font-size: clamp(16px, 1.3vw, 19px);
+  text-wrap: balance;
+}
+
+/* ─── The line ─────────────────────────────────────────────────────────── */
+
+.home .line {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 10px 40px 26px;
+}
+
+.home .band {
+  align-self: stretch;
+  cursor: crosshair;
+  touch-action: none; /* a line may well start upwards */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.kit.home .line button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+}
+
+.kit.home .line .main {
+  width: 64px;
+  height: 64px;
+}
+
+.kit.home .line .another {
+  border-color: rgba(255, 217, 138, 0.65);
+  color: var(--ember);
+}
+
+.home .line svg {
+  width: 30px;
+  height: 30px;
+}
+
+.home .line .another svg {
+  width: 23px;
+  height: 23px;
+  fill: none;
+}
+
+.home .line button span {
+  position: absolute;
+  top: calc(100% + 8px);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* A ring turns around the button while instruments are on their way, and calls when it has to be pressed. */
+.home .line .main::before {
+  position: absolute;
+  inset: -7px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  content: "";
+}
+
+.home .line .tuning::before {
+  border-top-color: var(--ember);
+  animation: home-turn 0.9s linear infinite;
+}
+
+.home .line .calling::before {
+  border-color: var(--ember);
+  animation: home-call 1.3s ease-out infinite;
+}
+
+@keyframes home-turn {
+  to { transform: rotate(1turn); }
+}
+
+@keyframes home-call {
+  from { transform: scale(0.92); opacity: 1; }
+  to { transform: scale(1.3); opacity: 0; }
+}
+
+/* ─── The doors ────────────────────────────────────────────────────────── */
+
+.home .doors {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--columns), var(--arch));
+  justify-content: center;
+  gap: var(--between) clamp(12px, 1.9vw, 34px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home .door {
+  height: calc(var(--pane) + 3px + var(--sign));
+}
+
+.home .door > a:first-child {
+  display: block;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.home .arch {
+  position: relative;
+  display: block;
+  margin-bottom: 20px;
+  padding: 3px 3px 0;
+  border-radius: 999px 999px 0 0;
+  background: linear-gradient(oklch(0.94 0.07 var(--hue)), oklch(0.74 0.13 var(--hue)) 45%, oklch(0.52 0.12 var(--hue)));
+  transition: filter 220ms ease, transform 220ms ease;
+}
+
+/* The step at its feet. */
+.home .arch::after {
+  position: absolute;
+  top: 100%;
+  right: calc(-1 * var(--step));
+  left: calc(-1 * var(--step));
+  height: 7px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(oklch(0.72 0.1 var(--hue)), oklch(0.3 0.07 290));
+  content: "";
+}
+
+.home .door > a:hover .arch {
+  filter: brightness(1.13);
+}
+
+.kit.home .door > a:focus-visible {
+  outline: none;
+}
+
+.kit.home .door > a:focus-visible .arch {
+  outline: 3px solid var(--ink);
+  outline-offset: 4px;
+}
+
+.home .pane {
+  display: block;
+  height: var(--pane);
+  overflow: hidden;
+  border-radius: 999px 999px 0 0;
+  background: #0b1230;
+}
+
+.home .pane canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.home .door strong {
+  display: block;
+  font-family: var(--display);
+  font-size: clamp(19px, 1.7vw, 25px);
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.home .door .about {
+  display: -webkit-box;
+  overflow: hidden;
+  color: rgba(255, 246, 230, 0.82);
+  font-size: 14px;
+  line-height: 1.38;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.home .door .second {
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--ember);
+  font-size: 14px;
+  text-underline-offset: 3px;
+}
+
+/* ─── The other tools ──────────────────────────────────────────────────── */
+
+.home .shelves {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px 64px;
+  width: min(1120px, 100% - 64px);
+  margin: 0 auto;
+  padding: 34px 0 40px;
+}
+
+.home .shelves h2 {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ember);
+}
+
+.home .shelves ul {
+  margin: 0;
+  padding: 8px 0 0;
+  list-style: none;
+}
+
+.home .shelves a {
+  display: block;
+  padding: 9px 0;
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.45;
+  text-decoration: none;
+}
+
+.home .shelves a:hover {
+  color: var(--ink);
+}
+
+.home .shelves strong {
+  margin-right: 6px;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 400;
+}
+
+.home .shelves a:hover strong {
+  text-decoration: underline;
+  text-decoration-color: var(--ember);
+  text-underline-offset: 4px;
+}
+
+.home footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(1120px, 100% - 64px);
+  margin: 0 auto;
+  padding: 20px 0 32px;
+  border-top: 1px solid var(--line);
+}
+
+.home footer img {
+  border-radius: 14px;
+}
+
+.home footer a {
+  color: var(--ink-soft);
+  font-size: 14px;
+  text-underline-offset: 3px;
+}
+
+/* ─── Smaller screens ──────────────────────────────────────────────────── */
+
+@media (max-width: 999px) {
+  .home {
+    --columns: 3;
+    --rows: 2;
+    --arch: min(220px, 27vw);
+    --pane: clamp(190px, 21vh, 300px);
+  }
+
+  .home .scene {
+    grid-template-rows: auto auto auto minmax(200px, 1fr) auto;
+  }
+}
+
+/* The line takes the whole breadth of a phone, and its buttons go below. */
+@media (max-width: 640px) {
+  .home {
+    --columns: 2;
+    --rows: 3;
+    --arch: calc(50vw - 27px);
+    --pane: calc(50vw + 24px);
+    --sign: 126px;
+    --step: 4px;
+  }
+
+  .home header {
+    padding: 14px 20px 8px;
+    font-size: 22px;
+  }
+
+  .home h1 {
+    font-size: min(33px, 8.2vw);
+  }
+
+  .home p.about {
+    min-height: calc(3em + 8px);
+  }
+
+  .home .line {
+    grid-template: 190px auto / 1fr auto auto 1fr;
+    gap: 6px 12px;
+    padding: 4px 0 30px;
+  }
+
+  .home .band {
+    grid-column: 1 / -1;
+  }
+
+  .home .line .main {
+    grid-area: 2 / 2;
+  }
+
+  .home .line .another {
+    grid-area: 2 / 3;
+  }
+
+  .kit.home .line button,
+  .kit.home .line .main {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    height: 50px;
+    min-height: 50px;
+    padding: 0 20px 0 14px;
+  }
+
+  .home .line button span {
+    position: static;
+    color: inherit;
+    font-size: 16px;
+  }
+
+  .home .line .main span {
+    font-weight: 700;
+  }
+
+  .home .shelves {
+    grid-template-columns: none;
+    width: calc(100% - 40px);
+  }
+
+  .home footer {
+    width: calc(100% - 40px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home .line .main::before {
+    animation: none;
+  }
+}
