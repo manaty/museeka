@@ -1,7 +1,8 @@
-import { nothingYet, RATE, remember, turnsFor, windowOf, type Heard } from "../../hearing/heard";
-import type { Understood } from "../../hearing/listen";
+import { between, frameOf, memoryOf, nothingYet, RATE, remember, turnsFor, upTo, windowOf, type Heard } from "../../hearing/heard";
 import { secondsOfMp3 } from "../../hearing/mp3";
-import type { Answer, Task } from "./worker";
+import { afterFrames, type Understood } from "../../hearing/understood";
+import type { Tape } from "./tape";
+import type { Answer, Found, Task } from "./worker";
 // Inside the page, not beside it: each new version of the site takes away the files of the one before, which someone may still have open.
 import EarWorker from "./worker?worker&inline";
 
@@ -45,6 +46,13 @@ function announced(file: File): Promise<number | undefined> {
 /** Reads a sound file at the rate of the ear. Nothing leaves the device. */
 export const soundOf = async (file: Blob): Promise<AudioBuffer> => new OfflineAudioContext(1, 1, RATE).decodeAudioData(await file.arrayBuffer());
 
+/** A tape as something to play. */
+export function bufferOf({ sound }: Tape): AudioBuffer {
+  const buffer = new AudioBuffer({ length: sound.length, numberOfChannels: 1, sampleRate: RATE });
+  buffer.copyToChannel(sound, 0);
+  return buffer;
+}
+
 const powerOf = (sound: Float32Array) => {
   let sum = 0;
   for (let at = 0; at < sound.length; at++) sum += sound[at] ** 2;
@@ -52,7 +60,7 @@ const powerOf = (sound: Float32Array) => {
 };
 
 /** The channels of a sound together: that is how the ear listens. When they cancel each other, the loudest one is enough. */
-export function together(buffer: AudioBuffer): Float32Array {
+export function together(buffer: AudioBuffer): Float32Array<ArrayBuffer> {
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel));
   const sound = new Float32Array(buffer.length);
   for (const channel of channels) for (let at = 0; at < sound.length; at++) sound[at] += channel[at] / channels.length;
@@ -60,40 +68,48 @@ export function together(buffer: AudioBuffer): Float32Array {
   return powerOf(sound) < powerOf(loudest) / 100 ? loudest : sound;
 }
 
-/** Someone who listens. Once dismissed, `done` never settles. */
-export type Listening = { done: Promise<Understood>; dismiss: () => void };
+/** Someone at work on a sound. Once dismissed, `done` never settles. */
+export type Work<Result> = { done: Promise<Result>; dismiss: () => void };
 
-/** Listens to a whole sound with several ears at once, and tells each time what was heard and where. */
-export function listenTo(sound: Float32Array, onHeard: (turn: number, heard: Heard) => void): Listening {
-  const turns = turnsFor(sound.length);
-  const workers = Array.from({ length: Math.max(1, Math.min(EARS, turns)) }, () => new EarWorker());
-  const dismiss = () => workers.forEach((worker) => worker.terminate());
+/** Gives an ear something to do. */
+const ask = <Result extends Answer>(ear: Worker, task: Task, moved: Transferable[]) =>
+  new Promise<Result>((resolve, reject) => {
+    ear.onmessage = ({ data }: MessageEvent<Answer>) => ("error" in data ? reject(new Error(data.error)) : resolve(data as Result));
+    ear.onerror = ({ message }) => reject(new Error(message || "The ear could not start."));
+    ear.postMessage(task, moved);
+  });
 
-  const ask = (worker: Worker, task: Task, moved: Transferable[]) =>
-    new Promise<Answer>((resolve, reject) => {
-      worker.onmessage = ({ data }: MessageEvent<Answer>) => ("error" in data ? reject(new Error(data.error)) : resolve(data));
-      worker.onerror = ({ message }) => reject(new Error(message || "The ear could not start."));
-      worker.postMessage(task, moved);
-    });
+/** Listens to a whole sound with several ears at once, as it comes in if it has to, and tells each time what was heard and where. */
+export function listenTo(tape: Tape, onHeard: (turn: number, heard: Heard) => void): Work<Found> {
+  const ears = Array.from({ length: tape.ended ? Math.max(1, Math.min(EARS, turnsFor(tape.length))) : EARS }, () => new EarWorker());
+  const dismiss = () => ears.forEach((ear) => ear.terminate());
 
-  async function listen(): Promise<Understood> {
-    const whole = nothingYet(sound.length);
+  async function listen(): Promise<Found> {
+    // As long as nobody knows how long it will be, there is room for the longest one.
+    const whole = nothingYet(tape.ended ? tape.length : LONGEST * RATE);
     let next = 0;
     await Promise.all(
-      workers.map(async (worker) => {
-        while (next < turns) {
-          const turn = next++;
-          const window = windowOf(sound, turn);
-          const answer = await ask(worker, { window }, [window.buffer]);
-          if (!("heard" in answer)) continue;
-          remember(whole, turn, answer.heard);
-          onHeard(turn, answer.heard);
+      ears.map(async (ear) => {
+        for (let turn = next++; await tape.holds(turn); turn = next++) {
+          const window = windowOf(tape.sound, turn);
+          const { heard } = await ask<{ heard: Heard }>(ear, { window }, [window.buffer]);
+          remember(whole, turn, heard);
+          onHeard(turn, heard);
         }
       })
     );
-    const answer = await ask(workers[0], { heard: whole }, [whole.held.buffer, whole.starts.buffer, whole.levels.buffer]);
-    return (answer as { understood: Understood }).understood;
+    const heard = upTo(whole, tape.length);
+    return ask<Found>(ears[0], { heard }, memoryOf(heard));
   }
 
   return { done: listen().finally(dismiss), dismiss };
+}
+
+/** Makes sense again of what was heard between two moments, as if there had been nothing else. */
+export function makeSense(heard: Heard, from: number, to: number): Work<Understood> {
+  const ear = new EarWorker();
+  const dismiss = () => ear.terminate();
+  const part = between(heard, frameOf(from), frameOf(to));
+  const done = ask<Found>(ear, { heard: part }, memoryOf(part)).then(({ understood }) => afterFrames(understood, frameOf(from)));
+  return { done: done.finally(dismiss), dismiss };
 }

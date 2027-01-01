@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BINS, FRAMES, HOP, KEPT, KEYS, type Heard } from "../../src/hearing/heard";
+import { BINS, FRAMES, HOP, KEPT, KEYS, nothingYet, secondsOf, type Heard } from "../../src/hearing/heard";
 import { secondsOfMp3 } from "../../src/hearing/mp3";
-import { isSound, listenTo, together } from "../../src/studio/hearing/ear";
+import { isSound, listenTo, makeSense, together } from "../../src/studio/hearing/ear";
 import { starAt, starFrom } from "../../src/studio/hearing/sky";
+import { Tape } from "../../src/studio/hearing/tape";
 import type { Answer, Task } from "../../src/studio/hearing/worker";
 
 /** Ears that answer at once, with a mark of what they were asked. */
@@ -21,7 +22,10 @@ vi.mock("../../src/studio/hearing/worker?worker&inline", () => ({
       this.asked++;
       const answer = (): Answer => {
         if (room.failing) return { error: "No memory left" };
-        if ("heard" in task) return { understood: { notes: Array.from(task.heard.held.filter((_, at) => at % (KEPT * KEYS) === 0), (sure) => ({ start: 0, end: 1, midi: 60, velocity: 1, sure })), pulse: { beats: [], bar: 4, first: 0, steady: false } } };
+        if ("heard" in task) {
+          const notes = Array.from(task.heard.held.filter((_, at) => at % (KEPT * KEYS) === 0), (sure) => ({ start: 0, end: 1, midi: 60, velocity: 1, sure }));
+          return { understood: { notes, pulse: { beats: [0, 0.5], bar: 4, first: 0, steady: false } }, heard: task.heard };
+        }
         // The first sample that is kept says which moment it is.
         const mark = task.window[(FRAMES - KEPT) / 2 * HOP];
         return { heard: { held: new Float32Array(KEPT * KEYS).fill(mark), starts: new Float32Array(KEPT * KEYS), levels: new Float32Array(KEPT * BINS) } };
@@ -34,6 +38,16 @@ vi.mock("../../src/studio/hearing/worker?worker&inline", () => ({
     }
   }
 }));
+
+/** A sound that says at each moment which turn it is for, from 1 on. */
+const marked = (turns: number) => Float32Array.from({ length: turns * KEPT * HOP }, (_, at) => 1 + Math.floor(at / (KEPT * HOP)));
+
+/** A sound that is all there. */
+const whole = (sound: Float32Array<ArrayBuffer>) => {
+  const tape = new Tape(sound);
+  tape.end();
+  return tape;
+};
 
 describe("Listening to a recording", () => {
   beforeEach(() => {
@@ -52,23 +66,47 @@ describe("Listening to a recording", () => {
 
   it("hears every moment once, with several ears, and puts each in its place", async () => {
     const turns = 7;
-    const sound = Float32Array.from({ length: turns * KEPT * HOP }, (_, at) => 1 + Math.floor(at / (KEPT * HOP)));
     const heard: number[] = [];
-    const { notes } = await listenTo(sound, (turn, { held }: Heard) => heard.push(turn, held[0])).done;
-    expect(notes.map(({ sure }) => sure)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    const { understood } = await listenTo(whole(marked(turns)), (turn, { held }: Heard) => heard.push(turn, held[0])).done;
+    expect(understood.notes.map(({ sure }) => sure)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(heard).toHaveLength(2 * turns);
     for (let index = 0; index < heard.length; index += 2) expect(heard[index + 1]).toBe(heard[index] + 1);
     expect(ears.reduce((sum, { asked }) => sum + asked, 0)).toBe(turns + 1);
     expect(ears.every(({ gone }) => gone)).toBe(true);
   });
 
+  it("hears a sound while it is still coming in, then all of it once it ends", async () => {
+    const tape = new Tape();
+    const heard: number[] = [];
+    const { done } = listenTo(tape, (turn) => heard.push(turn));
+    const sound = marked(4);
+    tape.add(sound.subarray(0, 2.4 * KEPT * HOP));
+    await vi.waitFor(() => expect(heard).toEqual([0, 1])); // what follows a turn has to be there too
+    tape.add(sound.subarray(2.4 * KEPT * HOP));
+    tape.end(0.5 * KEPT * HOP);
+    const { understood, heard: all } = await done;
+    expect(understood.notes.map(({ sure }) => sure)).toEqual([1, 2, 3, 4]);
+    expect(all.held).toHaveLength(3.5 * KEPT * KEYS);
+    expect(ears.every(({ gone }) => gone)).toBe(true);
+  });
+
+  it("makes sense of a part as if it were alone, and puts it back in its place", async () => {
+    const heard = nothingYet(3 * KEPT * HOP);
+    heard.held.forEach((_, at) => (heard.held[at] = Math.floor(at / (KEPT * KEYS)))); // which turn it was heard in
+    const { notes, pulse } = await makeSense(heard, secondsOf(KEPT), secondsOf(3 * KEPT)).done;
+    expect(notes.map(({ start, sure }) => [start, sure])).toEqual([1, 2].map((turn) => [secondsOf(KEPT), turn]));
+    expect(pulse.beats).toEqual([secondsOf(KEPT), secondsOf(KEPT) + 0.5]);
+    expect(heard.held).toHaveLength(3 * KEPT * KEYS); // and the whole is still there for another part
+    expect(ears.every(({ gone }) => gone)).toBe(true);
+  });
+
   it("finds nothing in a sound shorter than what an ear can tell", async () => {
-    await expect(listenTo(new Float32Array(HOP - 1), () => {}).done).resolves.toMatchObject({ notes: [] });
+    await expect(listenTo(whole(new Float32Array(HOP - 1)), () => {}).done).resolves.toMatchObject({ understood: { notes: [] } });
   });
 
   it("says when it cannot go on, and lets every ear go", async () => {
     room.failing = true;
-    await expect(listenTo(new Float32Array(9 * KEPT * HOP), () => {}).done).rejects.toThrow("No memory left");
+    await expect(listenTo(whole(new Float32Array(9 * KEPT * HOP)), () => {}).done).rejects.toThrow("No memory left");
     expect(ears.length).toBeGreaterThan(0);
     expect(ears.every(({ gone }) => gone)).toBe(true);
   });
