@@ -73,6 +73,11 @@
   display: grid;
 }
 
+/* The page underneath waits where it is. */
+:root:has(.hearing[open]) {
+  overflow: hidden;
+}
+
 .hearing [hidden] {
   display: none;
 }
@@ -345,8 +350,20 @@
   text-align: center;
 }
 
+/* The window of a video is in a corner of this one: there is nothing to read behind it. */
+@media (min-width: 960px) {
+  .hearing:not(.joining) .player {
+    padding-right: var(--hidden);
+  }
+
+  .hearing.joining > div {
+    width: min(560px + var(--hidden), 100%);
+    padding-right: var(--hidden);
+  }
+}
+
 .hearing.joining h1 {
-  font-size: clamp(28px, 4.4vw, 40px);
+  font-size: clamp(28px, 4.4vw, 35px);
 }
 
 .hearing.joining #joining-hint {
@@ -365,13 +382,14 @@
 }
 
 .hearing.joining .aside {
-  max-width: 46ch;
+  max-width: 54ch;
   text-wrap: balance;
 }
 
 .hearing .link-drawn {
   width: 100%;
   height: auto;
+  max-height: 22vh;
   fill: none;
   stroke: var(--ink-soft);
   overflow: visible;

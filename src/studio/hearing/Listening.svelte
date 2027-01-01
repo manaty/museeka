@@ -42,8 +42,9 @@
   const MOST_SECONDS = 14;
   /** Seconds in sight of a tape that is being recorded, at least: its sound is heard a few seconds later. */
   const LEAST_SECONDS = 9;
-  /** Where the music is read in the view, from its left edge. */
+  /** Where the music is read in the view, from its left edge, and where it ends. */
   const READ_AT = 0.35;
+  const ENDS_AT = 0.96;
   const WAITING = "#8f9fff";
   /** Likelihood a note needs, from the most detail to the least. */
   const [ALL, FEW] = [0.3, 0.9];
@@ -136,6 +137,8 @@
   $: status = phase === "opening" ? words.opening : phase === "hearing" ? (duration > 0 ? words.hearing : words.waiting) : phase === "heard" ? `${words.heard(notes.length)}, ${tempo}` : "";
   $: progress = phase !== "hearing" || duration === 0 ? "" : live ? words.lasting(formatTime(duration)) : words.percent(Math.floor(share * 100));
   $: waiting = loading > 0 && !playing;
+  /** How much the window of the video hides, as long as it plays. */
+  $: hidden = song instanceof Tape && (phase === "opening" || phase === "hearing") ? song.hidden : 0;
   $: recording?.setVolume(mode === "notes" ? 0 : mode === "both" ? 0.6 : 1);
   $: listener.hush(!playing || mode === "original");
   $: if (stripWidth > 0 && phase === "heard") paintStrip(stars, range, kept);
@@ -304,11 +307,13 @@
     const heardUntil = glows.length * TURN;
     // At the pace of the music, or faster when it is late.
     reading = Math.min(heardUntil, reading + seconds * Math.max(1, 1 + 4 * (heardUntil - reading - TURN)));
-    const wanted = phase === "heard" ? time - READ_AT * inSight : recorded ? duration - 0.96 * inSight : reading - 0.7 * inSight;
+    // The sound of a video comes out of the window that plays it.
+    const endsAt = hidden > 0 ? Math.max(0.5, Math.min(ENDS_AT, ((innerWidth + size.width) / 2 - hidden) / size.width)) : ENDS_AT;
+    const wanted = phase === "heard" ? time - READ_AT * inSight : recorded ? duration - endsAt * inSight : reading - 0.7 * inSight;
     const ease = (from: number, to: number) => (reducedMotion ? to : from + (to - from) * (1 - Math.exp(-7 * seconds)));
     view = {
       seconds: inSight,
-      from: ease(view.from, Math.max(0, Math.min(wanted, duration - 0.96 * inSight))),
+      from: ease(view.from, Math.max(0, Math.min(wanted, duration - endsAt * inSight))),
       low: ease(view.low, range.low),
       high: ease(view.high, range.high)
     };
@@ -492,7 +497,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<dialog class="kit hearing" bind:this={dialog} aria-labelledby="hearing-title" data-phase={phase} data-testid="hearing" on:cancel|preventDefault={leave} on:keydown={onKeydown}>
+<dialog class="kit hearing" style={`--hidden: ${hidden}px`} bind:this={dialog} aria-labelledby="hearing-title" data-phase={phase} data-testid="hearing" on:cancel|preventDefault={leave} on:keydown={onKeydown}>
   <header>
     <div>
       <h1 id="hearing-title" tabindex="-1" bind:this={heading}>

@@ -5,7 +5,9 @@ import { words } from "./words";
 export const hearsPages = () => Boolean(navigator.mediaDevices?.getDisplayMedia) && "suppressLocalAudioPlayback" in navigator.mediaDevices.getSupportedConstraints();
 
 /** The small window in which the video will play, and how far it stays from the corner of this one. In pixels. */
-const [WIDTH, HEIGHT, ASIDE] = [640, 500, 24];
+const [WIDTH, HEIGHT, ASIDE] = [500, 400, 24];
+/** What it hides of this one, on the right. What matters stays out of there. */
+export const HIDDEN = WIDTH + ASIDE;
 /** Hardly any other page is all in gold: the small window is easy to find, and to tell from another. */
 const GOLD = [255, 217, 138];
 

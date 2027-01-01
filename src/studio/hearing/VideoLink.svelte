@@ -4,7 +4,7 @@
   import "../kit.css";
   import "./hearing.css";
   import { readLink } from "./link";
-  import { hearsPages, openSmallWindow, sharePage } from "./page";
+  import { hearsPages, HIDDEN, openSmallWindow, sharePage } from "./page";
   import { record } from "./recorder";
   import type { Tape } from "./tape";
   import { words } from "./words";
@@ -51,12 +51,14 @@
     watch = setInterval(() => small?.closed && (small = null), 400);
   }
 
-  /** Someone listens now: the video can start. */
-  function play() {
-    if (!small) return;
+  /** Someone listens now: the video can start, in sight. Tells how much of this page its window hides. */
+  function play(): number {
+    if (!small) return 0;
+    small.focus(); // the page that opened a window may bring it back in front, as long as the two are tied
     small.opener = null;
     small.location.href = address!;
     small = null;
+    return HIDDEN;
   }
 
   function close() {
@@ -69,7 +71,7 @@
   }
 
   /** Asks for a sound and records it, or says why there is none. */
-  async function listen<Source extends { stream: MediaStream }>(ask: () => Promise<Source>, refused: string, ready: (source: Source) => void) {
+  async function listen(ask: () => Promise<{ stream: MediaStream; isSmall: boolean }>, refused: string) {
     const wanted = address;
     problem = "";
     busy = true;
@@ -82,7 +84,9 @@
         return (problem = silent ? said.withoutSound : "");
       }
       const tape = await record(source.stream);
-      ready(source);
+      if (gone || address !== wanted) return tape.end();
+      // When another page was chosen, the video may already be there: it is left as it is.
+      if (source.isSmall) tape.hidden = play();
       close();
       onTape(tape);
     } catch (caught) {
@@ -93,9 +97,8 @@
     }
   }
 
-  // When another page was chosen, the video may already be there: it is left as it is.
-  const share = () => listen(sharePage, said.notShared, ({ isSmall }) => isSmall && play());
-  const hear = () => listen(async () => ({ stream: await openMicrophone() }), said.microphoneClosed, play);
+  const share = () => listen(sharePage, said.notShared);
+  const hear = () => listen(async () => ({ stream: await openMicrophone(), isSmall: true }), said.microphoneClosed);
 </script>
 
 {#if canShare || canRecord}
@@ -109,7 +112,7 @@
 
 {#if address}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <dialog class="kit hearing joining" bind:this={dialog} aria-labelledby="joining-title" aria-describedby="joining-hint" on:cancel|preventDefault={close} on:keydown|stopPropagation data-testid="video">
+  <dialog class="kit hearing joining" style={`--hidden: ${small ? HIDDEN : 0}px`} bind:this={dialog} aria-labelledby="joining-title" aria-describedby="joining-hint" on:cancel|preventDefault={close} on:keydown|stopPropagation data-testid="video">
     <header>
       <button class="round" on:click={close} aria-label={words.close} data-testid="video-close">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
