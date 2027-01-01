@@ -33,9 +33,6 @@
   const HOME = import.meta.env.BASE_URL;
   const STUDIO = `${HOME}studio/#/`;
 
-  /** Doors are painted this close to the screen already: a page scrolls faster than it paints. */
-  const AHEAD = 240;
-
   type DoorId = keyof typeof words.doors;
   /** The doors, where they lead, the hue of their light, and the part of the music that makes it pulse. */
   const DOORS: Array<{ id: DoorId; href: string; hue: number; part: PartId; picture: Picture }> = [
@@ -144,15 +141,17 @@
     // At rest, the evening moves slowly: half the pictures do.
     const lively = heard !== null || drag !== null || hand !== null || !garland.settled;
     if (!pace.due(seconds) || (!lively && seconds < 0.03)) return;
+    // Once a second, doors out of sight are painted too: a page scrolls faster than it paints, and none must be found empty.
+    const all = Math.floor(time / 1000) > Math.floor(before / 1000);
     before = time;
     if (!still) clock += seconds;
     const start = performance.now();
     const now = heard === null ? null : unswung(piece.meter, piece.swing, heard);
-    paint({ now, clock, seconds, glow: glowOf(music, heard), still });
+    paint({ now, clock, seconds, glow: glowOf(music, heard), still }, all);
     pace.learn(seconds, (performance.now() - start) / 1000);
   }
 
-  function paint(moment: Moment) {
+  function paint(moment: Moment, all: boolean) {
     const { density } = pace;
     const [wide, high] = [Math.round(width * density), Math.round(height * density)];
     if (!wide || !high) return;
@@ -169,7 +168,7 @@
     );
     const [first] = music.verses;
     garland.paint(ctx, bandIn(), drag ? sketch(piece, drag.line, first) : moment.now === null ? first : verseAt(music, moment.now), moment, hand, drag !== null);
-    boxes.forEach(({ top, bottom }, index) => bottom > -AHEAD && top < innerHeight + AHEAD && doors[index].paint(music, moment, density));
+    boxes.forEach(({ top, bottom }, index) => (all || (bottom > 0 && top < innerHeight)) && doors[index].paint(music, moment, density));
   }
 
   // ─── Listening ─────────────────────────────────────────────────────────

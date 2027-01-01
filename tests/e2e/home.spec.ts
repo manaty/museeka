@@ -183,6 +183,20 @@ test.describe("on a phone", () => {
     }
   });
 
+  test("no door is empty, even far below", async ({ page }) => {
+    await page.goto("/");
+    const painted = () =>
+      page.locator(".door canvas").evaluateAll((all) =>
+        all.filter((canvas) => {
+          const { width, height } = canvas as HTMLCanvasElement;
+          const dots = new Uint32Array((canvas as HTMLCanvasElement).getContext("2d")!.getImageData(0, 0, width, height).data.buffer);
+          return new Set(dots).size > 50;
+        }).length
+      );
+    await expect.poll(painted).toBe(6);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
   test("a finger draws in every direction, and a tap moves one note", async ({ page }) => {
     await page.goto("/");
     const session = await page.context().newCDPSession(page);
