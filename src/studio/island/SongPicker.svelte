@@ -2,6 +2,8 @@
   import { instrumentIds, instrumentName } from "../../ui/names";
   import { formatTime, trackInfo } from "../../ui/tracks";
   import { SONG_FILES } from "../hearing/ear";
+  import type { Tape } from "../hearing/tape";
+  import VideoLink from "../hearing/VideoLink.svelte";
   import type { StoredMidi } from "../storage";
   import { firefliesFor, type Recipe } from "./grow";
   import { words } from "./words";
@@ -12,6 +14,7 @@
   export let ownLand: { chosen: boolean; toggle: () => void } | null;
   export let onGrow: () => void;
   export let onFiles: (files: File[]) => void;
+  export let onTape: (tape: Tape) => void;
   /** Absent when there is no island to go back to. */
   export let onBack: (() => void) | null;
 
@@ -53,6 +56,7 @@
     <input class="visually-hidden" type="file" accept={SONG_FILES} multiple on:change={pickFiles} data-testid="add-midi" />{words.addMidi}</label>
   <span class="drop">{words.dropHint}</span>
 </p>
+<VideoLink {onTape} />
 
 <div class="options">
   <label>

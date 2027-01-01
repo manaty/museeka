@@ -12,6 +12,8 @@
   import { isSound, SONG_FILES } from "../hearing/ear";
   import DropZone from "../hearing/DropZone.svelte";
   import Recordings from "../hearing/Recordings.svelte";
+  import type { Tape } from "../hearing/tape";
+  import VideoLink from "../hearing/VideoLink.svelte";
   import { createListener } from "../instruments/listen";
   import "../kit.css";
   import "../midi/midi.css";
@@ -30,7 +32,7 @@
   let notice = "";
   let corpusNotice = "";
   /** Recordings waiting to be heard, the first one first. */
-  let toHear: File[] = [];
+  let toHear: Array<File | Tape> = [];
 
   /** The melody being listened to on its own, if not the whole song. */
   let alone: MelodyExtractionCandidate | null = null;
@@ -90,8 +92,7 @@
     notice = "";
     for (const file of files) {
       if (isSound(file)) {
-        pause();
-        toHear = [...toHear, file];
+        toListen(file);
         continue;
       }
       try {
@@ -106,6 +107,11 @@
         notice = words.badFile(file.name);
       }
     }
+  }
+
+  function toListen(song: File | Tape) {
+    pause();
+    toHear = [...toHear, song];
   }
 
   function addSong(midi: StoredMidi) {
@@ -215,6 +221,7 @@
         {words.add}
         <input class="visually-hidden" type="file" accept={SONG_FILES} multiple on:change={pickFiles} data-testid="midi-file" />
       </label>
+      <VideoLink onTape={toListen} />
       <ul class="library" aria-label={words.library} data-testid="midi-library">
         {#each library as midi (midi.id)}
           {@const { title, composer } = titleOf(midi)}
@@ -329,4 +336,4 @@
   <DropZone open={toHear.length === 0} onFiles={takeFiles} />
 </section>
 
-<Recordings bind:files={toHear} onKeep={addSong} />
+<Recordings bind:songs={toHear} onKeep={addSong} />
