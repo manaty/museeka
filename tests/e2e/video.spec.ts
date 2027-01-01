@@ -13,7 +13,7 @@ const SOUND = Buffer.from(wavOf(soundOf([...jingle, ...song], { lead: 0, rate: R
 /** Shares a page for real, and its sound: only the whole browser can, and only when it is not told to keep quiet. It takes the page of that name without asking. */
 const sharing = (name: string) => ({ ignoreDefaultArgs: ["--mute-audio"], args: [`--auto-select-tab-capture-source-by-title=${name}`, "--autoplay-policy=no-user-gesture-required", "--use-fake-device-for-media-stream"] });
 
-/** A site where a video starts as soon as its page is open, and which lets go of the page it was opened from. */
+/** Another site, where a video starts as soon as its page is open, and which lets go of the page it was opened from. */
 const test = base.extend<{ clip: { address: string; visits: number } }>({
   clip: async ({}, use) => {
     const clip = { address: "", visits: 0 };
@@ -23,7 +23,7 @@ const test = base.extend<{ clip: { address: string; visits: number } }>({
       answer.writeHead(200, { "content-type": "text/html", "cross-origin-opener-policy": "same-origin-allow-popups" }).end("<!doctype html><title>A song</title><audio src=/sound.wav autoplay controls></audio>");
     });
     await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
-    clip.address = `http://127.0.0.1:${(site.address() as AddressInfo).port}/watch`;
+    clip.address = `http://video.localhost:${(site.address() as AddressInfo).port}/watch`;
     await use(clip);
     site.close();
     site.closeAllConnections();
