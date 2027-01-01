@@ -33,6 +33,9 @@
   const HOME = import.meta.env.BASE_URL;
   const STUDIO = `${HOME}studio/#/`;
 
+  /** Doors are painted this close to the screen already: a page scrolls faster than it paints. */
+  const AHEAD = 240;
+
   type DoorId = keyof typeof words.doors;
   /** The doors, where they lead, the hue of their light, and the part of the music that makes it pulse. */
   const DOORS: Array<{ id: DoorId; href: string; hue: number; part: PartId; picture: Picture }> = [
@@ -165,7 +168,7 @@
     );
     const [first] = music.verses;
     garland.paint(ctx, bandIn(), drag ? sketch(piece, drag.line, first) : moment.now === null ? first : verseAt(music, moment.now), moment, hand, drag !== null);
-    boxes.forEach(({ top, bottom }, index) => bottom > 0 && top < innerHeight && doors[index].paint(music, moment, density));
+    boxes.forEach(({ top, bottom }, index) => bottom > -AHEAD && top < innerHeight + AHEAD && doors[index].paint(music, moment, density));
   }
 
   // ─── Listening ─────────────────────────────────────────────────────────
@@ -252,6 +255,10 @@
     if (event.type !== "pointerup" || event.pointerType !== "mouse") hand = null;
   }
 </script>
+
+<svelte:head>
+  <title>{words.page}</title>
+</svelte:head>
 
 <svelte:window on:pageshow={(event) => event.persisted && arrive()} on:pagehide={() => player.stop()} />
 

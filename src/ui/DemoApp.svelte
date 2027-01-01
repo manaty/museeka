@@ -376,6 +376,10 @@
   }
 </script>
 
+<svelte:head>
+  <title>{`${t("island_title")}, ${t("brand")}`}</title>
+</svelte:head>
+
 <svelte:window on:keydown={onKeydown} on:pointermove={wake} on:pointerdown={onPointerdown} />
 
 <main class="demo" class:idle data-phase={phase}>

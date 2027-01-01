@@ -12,9 +12,10 @@ body:has(.home) {
   --arch: min(232px, 13.4vw);
   --pane: clamp(190px, 33vh, 340px);
   --sign: 134px;
+  --beside: clamp(12px, 1.9vw, 34px);
   --between: 26px;
   /* How far the step of a door stands out on each side. */
-  --step: 7px;
+  --step: min(7px, var(--beside) * 0.3);
   /* From the first doors' feet, where the sea begins, to the end of the scene. */
   --shore: calc(var(--sign) + (var(--rows) - 1) * (var(--pane) + 3px + var(--sign) + var(--between)));
   background: linear-gradient(#0b1230, #080d25);
@@ -154,6 +155,7 @@ body:has(.home) {
   border: 2px solid transparent;
   border-radius: 999px;
   content: "";
+  pointer-events: none; /* lines are drawn close to the button */
 }
 
 .home .line .tuning::before {
@@ -182,7 +184,7 @@ body:has(.home) {
   display: grid;
   grid-template-columns: repeat(var(--columns), var(--arch));
   justify-content: center;
-  gap: var(--between) clamp(12px, 1.9vw, 34px);
+  gap: var(--between) var(--beside);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -367,7 +369,6 @@ body:has(.home) {
     --arch: calc(50vw - 27px);
     --pane: calc(50vw + 24px);
     --sign: 126px;
-    --step: 4px;
   }
 
   .home header {
@@ -385,8 +386,8 @@ body:has(.home) {
 
   .home .line {
     grid-template: 190px auto / 1fr auto auto 1fr;
-    gap: 6px 12px;
-    padding: 4px 0 30px;
+    gap: 14px 12px;
+    padding: 0 0 28px;
   }
 
   .home .band {

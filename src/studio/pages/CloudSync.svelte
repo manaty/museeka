@@ -302,6 +302,5 @@
   .counts span { color:#999a92; font-size:.82rem; }
   .sync-card p { color:#aaa; line-height:1.5; }
   .message { color:#8ff0d2; } .error { color:#ff9a8a; }
-  .back { margin-top:1rem; }
   @media(max-width:700px){ header{display:block} header>button{margin-top:1rem}.counts{grid-template-columns:repeat(2,1fr)}.security-note{display:block}.security-note span{display:block;margin-top:.3rem} }
 </style>

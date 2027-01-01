@@ -933,6 +933,14 @@ h2 {
   box-sizing: border-box;
 }
 
+/* The way home at the foot of the longest pages. */
+.studio-main .back {
+  display: inline-block;
+  margin-top: 20px;
+  color: #ffd98a;
+  text-underline-offset: 3px;
+}
+
 @media (max-width: 700px) {
   .studio-main { padding: 24px 16px 48px; }
   .studio-header { padding: 12px 16px; gap: 12px; }

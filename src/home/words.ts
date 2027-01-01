@@ -4,6 +4,8 @@ import { locale } from "../ui/i18n";
 type Sign = [name: string, about: string];
 
 const fr = {
+  /** In the tab of the browser. */
+  page: "Museeka, dessine une ligne et c'est déjà une musique",
   title: ["Dessine une ligne.", "C'est déjà une musique."],
   about: {
     first: "Apprends, compose, transforme : six portes sur la même musique.",
@@ -38,6 +40,7 @@ const fr = {
 };
 
 const en: typeof fr = {
+  page: "Museeka, draw a line and it's already music",
   title: ["Draw a line.", "It's already music."],
   about: {
     first: "Learn, compose, transform: six doors onto the same music.",
