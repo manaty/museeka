@@ -7,7 +7,7 @@ const fr = {
       ? `Chaque note aura sa pierre, et chaque instrument sa luciole : ${fireflies} voleront ensemble.`
       : "Chaque note aura sa pierre. Avec plusieurs morceaux, une même pierre peut servir à tous.",
   composed: "Composé dans Museeka",
-  addMidi: "Ajouter un MP3 ou un fichier MIDI",
+  addMidi: "Ajouter un MP3, une vidéo ou un MIDI",
   dropHint: "ou dépose-le n'importe où ici",
   length: "Durée",
   wholeSong: "En entier",
@@ -63,7 +63,7 @@ const en: typeof fr = {
       ? `Every note gets its own stone, and every instrument its own firefly: ${fireflies} will fly together.`
       : "Every note gets its own stone. With several songs, one stone can serve them all.",
   composed: "Composed in Museeka",
-  addMidi: "Add an MP3 or a MIDI file",
+  addMidi: "Add an MP3, a video or a MIDI file",
   dropHint: "or drop one anywhere here",
   length: "Length",
   wholeSong: "Whole song",

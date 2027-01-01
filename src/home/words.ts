@@ -24,7 +24,7 @@ const fr = {
     genres: ["Les genres", "Un air, quinze genres, mille ans d'histoire"],
     compose: ["Composer", "Sept gestes pour écrire ta musique"],
     world: ["Mondes", "Ta musique devient un paysage"],
-    midi: ["MP3 en notes", "Ton enregistrement devient un MIDI"],
+    midi: ["MP3 en notes", "Un MP3 ou une vidéo YouTube devient un MIDI"],
     island: ["L'île", "Une île en 3D que la musique réveille"]
   } satisfies Record<string, Sign>,
   /** What the doors say once they open on the music of the visitor, by its name when it has one. */
@@ -58,7 +58,7 @@ const en: typeof fr = {
     genres: ["Genres", "One tune, fifteen genres, a thousand years of history"],
     compose: ["Compose", "Seven gestures to write your music"],
     world: ["Worlds", "Your music becomes a landscape"],
-    midi: ["MP3 to notes", "Your recording becomes a MIDI file"],
+    midi: ["MP3 to notes", "An MP3 or a YouTube video becomes a MIDI file"],
     island: ["The island", "A 3D island that music wakes"]
   },
   carried: {

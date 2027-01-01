@@ -3,7 +3,7 @@ import { locale } from "../../ui/i18n";
 
 const fr = {
   lead: "Tes morceaux, tels que Museeka les lit.",
-  add: "Ajouter un MP3 ou un MIDI",
+  add: "Ajouter MP3, vidéo ou MIDI",
   library: "Morceaux",
   added: (when: number) => `Ajouté le ${new Date(when).toLocaleDateString(locale)}`,
   composed: "Composé dans Museeka",
@@ -33,7 +33,7 @@ const fr = {
   noMelody: "Aucune mélodie trouvée. Si tu as ajouté ce fichier il y a longtemps, ajoute-le de nouveau.",
   events: (count: number) => `Tous les événements (${count})`,
   columns: ["Début", "Genre", "Durée", "Notes", "Force", "Instrument"],
-  badFile: (name: string) => `« ${name} » n'est ni un son ni un fichier MIDI.`,
+  badFile: (name: string) => `« ${name} » n'est ni un son, ni une vidéo, ni un fichier MIDI.`,
   noNotes: (name: string) => `« ${name} » ne contient aucune note.`,
   noRoom: (name: string) => `Ce navigateur n'a plus la place de garder « ${name} ». Il disparaîtra quand tu fermeras la page.`,
   noSound: "Les sons n'ont pas pu être chargés. Vérifie ta connexion, puis réessaie.",
@@ -42,7 +42,7 @@ const fr = {
 
 const en: typeof fr = {
   lead: "Your songs, the way Museeka reads them.",
-  add: "Add an MP3 or a MIDI",
+  add: "Add MP3, video or MIDI",
   library: "Songs",
   added: (when) => `Added ${new Date(when).toLocaleDateString(locale)}`,
   composed: "Composed in Museeka",
@@ -72,7 +72,7 @@ const en: typeof fr = {
   noMelody: "No melody found. If you added this file a long time ago, add it again.",
   events: (count) => `Every event (${count})`,
   columns: ["Start", "Kind", "Length", "Notes", "Velocity", "Instrument"],
-  badFile: (name) => `“${name}” is neither a sound nor a MIDI file.`,
+  badFile: (name) => `“${name}” is not a sound, a video or a MIDI file.`,
   noNotes: (name) => `“${name}” has no notes in it.`,
   noRoom: (name) => `This browser has no room left to keep “${name}”. It will be gone once you close the page.`,
   noSound: "The sounds could not be loaded. Check your connection, then try again.",

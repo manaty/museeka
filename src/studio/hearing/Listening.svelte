@@ -18,7 +18,7 @@
   import { loadLooks } from "../instruments/looks";
   import "../kit.css";
   import { download, makeMidiId, type StoredMidi } from "../storage";
-  import { bufferOf, lengthOf, listenTo, LONGEST, makeSense, soundOf, together, type Work } from "./ear";
+  import { bufferOf, listenTo, LONGEST, makeSense, soundOf, together, trackOf, type Work } from "./ear";
   import "./hearing.css";
   import { glowOf, HIGHEST, paintGlow, paintMoments, paintReading, paintRing, paintShade, paintStars, paintWave, prepared, starAt, starFrom, TURN, type Star, type View } from "./sky";
   import { Tape } from "./tape";
@@ -202,7 +202,8 @@
   async function opened(file: File): Promise<AudioBuffer | null> {
     const isTooLong = (seconds = 0) => Math.floor(seconds) > LONGEST;
     try {
-      const buffer = isTooLong(await lengthOf(file)) ? null : await soundOf(file);
+      const { seconds, sound } = await trackOf(file);
+      const buffer = isTooLong(seconds) ? null : await soundOf(sound);
       if (buffer && !isTooLong(buffer.duration)) return buffer;
       fail(words.tooLong(file.name, LONGEST / 60));
     } catch {

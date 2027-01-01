@@ -62,7 +62,7 @@
   height: 100%;
   max-height: none;
   margin: 0;
-  overflow-y: auto;
+  overflow: hidden auto; /* the edges of the song are wider than they look */
   overscroll-behavior: contain;
   padding: max(26px, env(safe-area-inset-top)) max(clamp(18px, 4vw, 56px), env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(clamp(18px, 4vw, 56px), env(safe-area-inset-left));
   border: 0;
@@ -486,10 +486,6 @@
 
   .hearing .player .segments label {
     padding-inline: 4px;
-  }
-
-  .hearing .player p {
-    flex: 1;
   }
 
   .hearing .choices {

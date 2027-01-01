@@ -5,7 +5,7 @@ Des outils pour apprendre, composer et transformer la musique, sur `museeka.com`
 - Accueil : `/`
 - Composer une musique : `/studio/#/compose` ou dans un paysage, `/studio/#/world`, et l'apprendre : `/studio/#/learn`
 - Les genres de musique et leur histoire : `/studio/#/learn/genres`
-- MP3 et MIDI : `/studio/#/midi`
+- MP3, vidéos et MIDI : `/studio/#/midi`
 - L'île en 3D que la musique réveille : `/island/`, et faire pousser la sienne : `/studio/#/music`
 - Melody Lab : `/studio/#/melody`
 - Corpus & goûts : `/studio/#/corpus`
@@ -59,9 +59,9 @@ Les outils eux-mêmes sont dans `/studio/`, un par page. Sans page demandée, ce
 - **Apprendre** (`/studio/#/learn`) : huit leçons courtes, à l'oreille, puis le fleuve des genres (`#/learn/genres`). Voir plus bas.
 - **Composer** (`#/compose`) : sept gestes pour dessiner une musique et l'emporter dans un jeu. Voir plus bas.
 - **Mondes** (`#/world`) : les sept gestes réunis dans un seul paysage, où tout ce qu'on voit s'entend. Voir plus bas.
-- **Mon île** (`/studio/#/music`) : choisir des morceaux ou apporter les siens, en MP3 ou en MIDI, faire pousser l'île, puis toucher une pierre pour l'écouter, la déplacer ou la transformer. Avec le son du fichier, il y a autant de lucioles que d'instruments ; avec un seul son pour tout, il n'y en a qu'une. L'île s'ouvre ensuite dans le lecteur public (`/island/?island=mine`).
+- **Mon île** (`/studio/#/music`) : choisir des morceaux ou apporter les siens, en MP3, en vidéo ou en MIDI, faire pousser l'île, puis toucher une pierre pour l'écouter, la déplacer ou la transformer. Avec le son du fichier, il y a autant de lucioles que d'instruments ; avec un seul son pour tout, il n'y en a qu'une. L'île s'ouvre ensuite dans le lecteur public (`/island/?island=mine`).
 - **Le terrain** (`#/scene`) : sculpter l'île, choisir sa taille et ses couleurs.
-- **MIDI** (`#/midi`) : ajouter des morceaux, en MP3 ou en MIDI, les écouter en entier ou mélodie par mélodie.
+- **MIDI** (`#/midi`) : ajouter des morceaux, en MP3, en vidéo ou en MIDI, les écouter en entier ou mélodie par mélodie.
 - **Instruments** et **Objets** (`#/instruments`, `#/objects`) : écouter les dix voix, choisir l'objet et la couleur de chacune sur l'île.
 - **Studio classique** (`#/legacy`) : l'ancien éditeur, avec l'analyse détaillée du rendu.
 
@@ -71,7 +71,7 @@ Morceaux, terrain et île restent dans le navigateur (`localStorage`). L'île po
 
 ## D'un enregistrement aux notes
 
-Un MP3 (ou M4A, WAV, OGG, FLAC) ajouté ou déposé dans **Mon île** ou dans **MIDI** est écouté sur l'appareil, sans rien envoyer. On voit ce qui est entendu, on compare l'original et les notes, on règle le détail, on retire ou on ajoute une note, du doigt ou avec les flèches et Entrée, et on choisit qui joue la mélodie, les accords et la basse. Le morceau est ensuite gardé comme un fichier MIDI, ou téléchargé.
+Un MP3 (ou M4A, WAV, OGG, FLAC) ajouté ou déposé dans **Mon île** ou dans **MIDI** est écouté sur l'appareil, sans rien envoyer. On voit ce qui est entendu, on compare l'original et les notes, on règle le détail, on retire ou on ajoute une note, du doigt ou avec les flèches et Entrée, on coupe ce qui précède ou suit le morceau, et on choisit qui joue la mélodie, les accords et la basse. Le morceau est ensuite gardé comme un fichier MIDI, ou téléchargé. Un film (MP4, MOV, WebM) s'ajoute de la même façon : `movie.ts` en sort le son sans lire les images.
 
 L'oreille est dans `src/hearing/`. Elle travaille dans des workers (`src/studio/hearing/ear.ts`), deux secondes de son à la fois :
 
@@ -79,6 +79,18 @@ L'oreille est dans `src/hearing/`. Elle travaille dans des workers (`src/studio/
 2. `network.ts` y cherche les notes. Ses nombres (`weights.ts`) sont ceux de [Basic Pitch](https://github.com/spotify/basic-pitch), de Spotify, sous licence Apache 2.0 : la licence est servie avec le site (`public/licenses/basic-pitch.txt`). Le code est réécrit ici, sans dépendance, et les tests le comparent à l'original.
 3. `judge.ts` sépare les vraies notes de leurs échos. Ce petit réseau est propre à Museeka : il a appris sur douze heures de musique tirée au hasard et jouée par des synthétiseurs, dont les notes sont connues.
 4. `notes.ts`, `voices.ts` et `beat.ts` en tirent les notes, les voix, les battements et les mesures. `write.ts` les écrit en MIDI. Une musique régulière est calée sur ses battements, une musique libre garde ses temps.
+
+### Depuis le lien d'une vidéo
+
+Un site ne peut pas aller chercher le son d'une vidéo YouTube : YouTube le bloque, et ses conditions l'interdisent. Museeka l'écoute donc pendant qu'elle joue (`src/studio/hearing/VideoLink.svelte`) :
+
+1. Le lien collé ouvre une petite fenêtre dorée, encore vide. La personne la partage avec son audio, et la vidéo n'y démarre qu'à ce moment : rien n'est perdu du début (`page.ts`).
+2. Le son arrive sur une bande (`recorder.ts`, `tape.ts`), et les mêmes oreilles en écrivent les notes au fur et à mesure. L'écoute s'arrête après cinq secondes de silence, avec « C'est fini », ou au bout de dix minutes.
+3. Une publicité ou des applaudissements se coupent en tirant les bords de la bande.
+
+Seuls Chrome, Edge et leurs cousins, sur un ordinateur, partagent le son d'une page. Ailleurs, le micro écoute : sur un ordinateur, la vidéo joue dans la petite fenêtre, haut-parleurs allumés ; sur une tablette ou un téléphone, elle joue sur un autre appareil. Le son reste dans la mémoire de la page et n'est envoyé nulle part.
+
+### Ce qu'elle entend bien
 
 Un instrument seul s'entend le mieux. Mesuré sur des enregistrements dont les notes sont connues : au piano, 92 % des notes trouvées sont justes et 79 % des notes jouées sont trouvées ; dans des morceaux entiers, 82 % et 73 %. Les percussions ne sont pas gardées, et la mélodie est la ligne qui chante au-dessus, pas forcément la voix.
 

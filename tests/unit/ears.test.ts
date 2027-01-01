@@ -56,7 +56,7 @@ describe("Listening to a recording", () => {
   });
 
   it("tells a recording from a MIDI file, whatever the browser makes of it", () => {
-    for (const [name, type] of [["song.mp3", "audio/mpeg"], ["SONG.MP3", ""], ["memo.m4a", "audio/x-m4a"], ["take 2.wav", ""], ["film.mp4", "video/mp4"], ["no ending", "audio/ogg"]]) {
+    for (const [name, type] of [["song.mp3", "audio/mpeg"], ["SONG.MP3", ""], ["memo.m4a", "audio/x-m4a"], ["take 2.wav", ""], ["film.mp4", "video/mp4"], ["IMG_0042.MOV", ""], ["no ending", "audio/ogg"], ["no ending", "video/quicktime"]]) {
       expect(isSound({ name, type }), name).toBe(true);
     }
     for (const [name, type] of [["song.mid", "audio/midi"], ["song.MIDI", "audio/x-midi"], ["song.kar", "audio/midi"], ["song.mid", ""], ["no ending", "audio/mid"], ["island.json", "application/json"], ["photo.jpg", "image/jpeg"]]) {

@@ -218,6 +218,14 @@ test("a song is not too long because it begins softly", async ({ page }) => {
   await expect(alert).not.toContainText("10");
 });
 
+test("the song of a film is heard too", async ({ page }) => {
+  await page.goto("/studio/#/midi");
+  await page.getByTestId("midi-file").setInputFiles("tests/e2e/band.mov");
+  await expect(page.getByTestId("hearing")).toHaveAttribute("data-phase", "heard", { timeout: 60_000 });
+  await expect(page.getByTestId("hearing-name")).toHaveValue("band");
+  await expect(melody(page)).toContainText(`${TUNE.melody.length} notes`);
+});
+
 test("a sound where nothing stands out shows every note there may be, and says so", async ({ page }) => {
   // A noise like rain, in which the ear has a doubt four times.
   let last = 9;

@@ -1,4 +1,5 @@
 import { between, frameOf, memoryOf, nothingYet, RATE, remember, turnsFor, upTo, windowOf, type Heard } from "../../hearing/heard";
+import { soundTrackOf } from "../../hearing/movie";
 import { secondsOfMp3 } from "../../hearing/mp3";
 import { afterFrames, type Understood } from "../../hearing/understood";
 import type { Tape } from "./tape";
@@ -6,26 +7,34 @@ import type { Answer, Found, Task } from "./worker";
 // Inside the page, not beside it: each new version of the site takes away the files of the one before, which someone may still have open.
 import EarWorker from "./worker?worker&inline";
 
-const SOUNDS = [".mp3", ".m4a", ".aac", ".wav", ".ogg", ".oga", ".opus", ".flac", ".aif", ".aiff", ".webm", ".mp4"];
-/** What a song can be read from: notes that are written down, or a recording to be heard. */
-export const SONG_FILES = [".mid", ".midi", "audio/*", ...SOUNDS].join(",");
+const SOUNDS = [".mp3", ".m4a", ".aac", ".wav", ".ogg", ".oga", ".opus", ".flac", ".aif", ".aiff"];
+const FILMS = [".mp4", ".m4v", ".mov", ".3gp", ".webm", ".mkv"];
+/** What a song can be read from: notes that are written down, or a recording to be heard, with or without pictures. */
+export const SONG_FILES = [".mid", ".midi", "audio/*", "video/*", ...SOUNDS, ...FILMS].join(",");
+
+const endingOf = (name: string) => name.toLowerCase().match(/\.[^.]+$/)?.[0] ?? "";
+const isFilm = ({ name, type }: Pick<File, "name" | "type">) => type.startsWith("video/") || FILMS.includes(endingOf(name));
 
 /** A recording, and not a MIDI file, which browsers count as a sound too. */
 export function isSound({ name, type }: Pick<File, "name" | "type">): boolean {
-  const ending = name.toLowerCase().match(/\.[^.]+$/)?.[0] ?? "";
-  if (/^\.(midi?|kar)$/.test(ending) || /midi?$/.test(type)) return false;
-  return type.startsWith("audio/") || SOUNDS.includes(ending);
+  if (/^\.(midi?|kar)$/.test(endingOf(name)) || /midi?$/.test(type)) return false;
+  return type.startsWith("audio/") || SOUNDS.includes(endingOf(name)) || isFilm({ name, type });
 }
 
 /** Longer sounds would not fit in the memory of a tablet. In seconds. */
 export const LONGEST = 10 * 60;
+/** Heavier files would not either. In bytes. */
+const HEAVIEST = 2 ** 29;
 /** As many ears as the machine can lend without slowing the page down. */
 const EARS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 
-/** How long a sound file lasts, before it is turned into sound; nothing if nobody can tell. */
-export async function lengthOf(file: File): Promise<number | undefined> {
+/** What there is to hear in a file, without the pictures of a film, and how long it lasts; no length if nobody can tell. */
+export async function trackOf(file: File): Promise<{ seconds?: number; sound: Blob }> {
+  const track = isFilm(file) ? await soundTrackOf(file).catch(() => null) : null;
+  if (track) return track;
+  if (file.size > HEAVIEST) throw new Error("Too heavy to be read.");
   const counted = /\.mp3$/i.test(file.name) || /mpeg|mp3/.test(file.type) ? secondsOfMp3(new Uint8Array(await file.arrayBuffer())) : undefined;
-  return counted ?? announced(file);
+  return { seconds: counted ?? (await announced(file)), sound: file };
 }
 
 /** What the browser says of it. */
