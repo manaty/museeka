@@ -64,15 +64,18 @@ test("a recording is heard note by note, corrected by hand, and grows into an is
 });
 
 test("a file that nobody can hear says so, and leaves the page as it was", async ({ page }) => {
+  const name = "the_last_concert_of_the_year_mixed_and_mastered_for_good.mp3";
+  await page.setViewportSize({ width: 360, height: 640 });
   await page.goto("/studio/#/midi");
   const songs = page.getByTestId("midi-library").getByRole("listitem");
   await expect(songs).toHaveCount(5);
   await page.getByTestId("midi-file").setInputFiles([
-    { name: "broken.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("not a sound") },
+    { name, mimeType: "audio/mpeg", buffer: Buffer.from("not a sound") },
     { name: "silence.wav", mimeType: "audio/wav", buffer: Buffer.from(wavOf(new Float32Array(44_100))) }
   ]);
   const hearing = page.getByTestId("hearing");
-  await expect(hearing.getByRole("alert")).toContainText("broken.mp3");
+  await expect(hearing.getByRole("alert")).toContainText(name);
+  expect(await hearing.evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)).toBe(0);
   await page.keyboard.press("Escape");
   await expect(hearing.getByRole("alert")).toContainText("silence.wav", { timeout: 30_000 });
   await page.getByTestId("hearing-close").click();
