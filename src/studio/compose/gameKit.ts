@@ -5,7 +5,7 @@ import webPlayer from "../../compose/files/web/museeka-music.js?raw";
 import type { File } from "../../compose/files/zip";
 import type { CueId } from "../../compose/game";
 import { layersOf, type Part, type Piece } from "../../compose/piece";
-import { isRecorded } from "../../compose/sound/instruments";
+import { recordingOf } from "../../compose/sound/instruments";
 import { stepName } from "../../compose/theory";
 import { locale } from "../../ui/i18n";
 import { words } from "./words";
@@ -47,8 +47,8 @@ export const fileName = ({ name }: Piece) =>
 
 /** Lines a game owes to the people who recorded the instruments. */
 export const creditsOf = (piece: Piece) => {
-  const voices = layersOf(piece).filter(({ voice }) => isRecorded(voice)).map(({ voice }) => words.tide.voices[voice].toLowerCase());
-  return words.takeaway.credits(piece.name || words.start.untitled, [...new Set(voices)]);
+  const recordings = new Set(layersOf(piece).flatMap(({ voice }) => recordingOf(voice) ?? []));
+  return words.takeaway.credits(piece.name || words.start.untitled, [...recordings].map((id) => words.takeaway.recordings[id]));
 };
 
 /** Everything a game needs to play a piece and follow the player's adventure with it. */

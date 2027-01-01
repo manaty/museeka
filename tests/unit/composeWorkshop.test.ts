@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GESTURES, remarksOn, type Gesture } from "../../src/compose/advice";
 import { canSurprise, scatter, surprise } from "../../src/compose/inspire";
 import { currentTo, islandsOf, tensionOf } from "../../src/compose/journeys";
-import { perform, rehearse } from "../../src/compose/perform";
-import { editSection, fit, layersOf, readPiece, RINGS, type Piece } from "../../src/compose/piece";
+import { lessonOf } from "../../src/compose/lessons";
+import { DRUMS, perform, rehearse } from "../../src/compose/perform";
+import { DRUM_RINGS, editSection, fit, layersOf, readPiece, RINGS, type Piece } from "../../src/compose/piece";
 import { barOf, METERS } from "../../src/compose/rhythm";
 import { SCENES, startPiece } from "../../src/compose/scenes";
 import { chordTones, MODES, type Chord } from "../../src/compose/theory";
@@ -11,7 +12,7 @@ import { LONGEST, movePart, removePassage, repeatPassage, setPassage, togglePart
 import { PARTS, type PartId } from "../../src/compose/voices";
 import { createSeededRandom } from "../../src/generation/random";
 import { currentsFrom, spotsIn, wayBetween } from "../../src/studio/compose/chart";
-import { isWhole, passageAt, programmeFor, sameMoment, sample } from "../../src/studio/compose/listening";
+import { isWhole, partOf, passageAt, programmeFor, sameMoment, sample, without, type Instrument } from "../../src/studio/compose/listening";
 import { findPiece, forgetPiece, keepPiece, listPieces, welcome } from "../../src/studio/compose/pieces";
 import { rosetteOf } from "../../src/studio/compose/rosette";
 
@@ -168,6 +169,26 @@ describe("What is heard during a gesture", () => {
     const { performance, focus } = programmeFor(village, "loop", 0, 2);
     expect(Object.entries(focus!).filter(([, level]) => level).map(([id]) => id).sort()).toEqual(playing(village).slice(0, 2).sort());
     expect(new Set(performance.sounds.map(({ part }) => part))).toEqual(new Set(playing(village)));
+  });
+
+  it("lets each instrument of the wheel rest while the others go on", () => {
+    const { versions } = lessonOf("wheel");
+    const players: Instrument[] = [...RINGS, "melody"];
+    for (const piece of [...versions, fit({ ...versions[1], wheel: { ...versions[1].wheel, chords: versions[1].wheel.chords.map(() => null) } })]) {
+      const programme = programmeFor(piece, "wheel", 0);
+      /** Who is heard, and what they play. */
+      const heard = (resting: Instrument[]) => {
+        const { performance, focus } = without(programme, resting);
+        const playing = performance.sounds.filter(({ part }) => focus![part]! > 0);
+        const notes = (player: Instrument) => playing.filter(({ part, midi }) => part === partOf(player) && (part !== "drums" || DRUM_RINGS.some((ring) => ring === player && DRUMS[ring] === midi)));
+        return Object.fromEntries(players.map((player) => [player, notes(player)]));
+      };
+      const everyone = heard([]);
+      expect(Object.values(everyone).flat()).toHaveLength(programme.performance.sounds.length);
+      for (const player of players) expect(heard([player]), player).toEqual({ ...everyone, [player]: [] });
+      expect(heard(["low", "bass", "melody"])).toEqual({ ...everyone, low: [], bass: [], melody: [] });
+      expect(Object.values(heard(players)).flat()).toEqual([]);
+    }
   });
 
   it("stays on the same beat from one gesture to the next", () => {

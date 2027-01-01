@@ -7,6 +7,7 @@ import { perform } from "../../src/compose/perform";
 import { layersOf, readPiece, type Piece } from "../../src/compose/piece";
 import { barOf, stepSeconds } from "../../src/compose/rhythm";
 import { SCENES, startPiece } from "../../src/compose/scenes";
+import type { VoiceId } from "../../src/compose/voices";
 import { parseMidiArrayBuffer } from "../../src/music/midi";
 import { creditsOf, fileName, kitOf, untilSilence, type Stereo } from "../../src/studio/compose/gameKit";
 import { keepPiece } from "../../src/studio/compose/pieces";
@@ -156,6 +157,11 @@ describe("A game kit", () => {
     const chip = { ...piece, parts: piece.parts.map((part) => ({ ...part, on: part.id === "drums" })) };
     expect(creditsOf(chip)).not.toContain("CC BY 3.0");
     expect(read("CREDITS.txt")).toBe(creditsOf(piece));
+    // A harmonica is made from a harmonium, and brass from one trumpet: the credits name who was recorded.
+    const played = (voice: VoiceId) => creditsOf({ ...piece, parts: piece.parts.map((part) => (part.id === "melody" ? { ...part, voice } : { ...part, on: false })) }).split("\n")[1];
+    expect(played("reeds")).toMatch(/: harmonium, /);
+    expect(played("brass")).toBe(played("trumpet"));
+    expect(played("electric")).toBe(played("muted"));
   });
 });
 

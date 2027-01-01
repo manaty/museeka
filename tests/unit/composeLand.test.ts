@@ -16,7 +16,7 @@ import type { Point } from "../../src/studio/compose/drawing";
 import { passageAt, presenceIn, programmeIn, sameMoment, sample } from "../../src/studio/compose/listening";
 import { pullOf } from "../../src/studio/compose/telling";
 import { words } from "../../src/studio/compose/words";
-import { Axle } from "../../src/studio/world/axle";
+import { Axle, turnOf } from "../../src/studio/world/axle";
 import { aim, courseIn, glide, seatOf, type Look } from "../../src/studio/world/camera";
 import { HALF } from "../../src/studio/world/easel";
 import { handlesIn } from "../../src/studio/world/handles";
@@ -173,6 +173,20 @@ describe("The wheel", () => {
     expect(axle.turn).toBeCloseTo(-0.5, 6);
   });
 
+  it("goes with the hand that holds its rim, and does not jump when it is taken by its middle", () => {
+    const middle = { x: 300, y: 200 };
+    const turns = (way: Array<[x: number, y: number]>) => {
+      const places = way.map(([x, y]) => ({ x: middle.x + x, y: middle.y + y }));
+      return places.slice(1).reduce((sum, place, index) => sum + turnOf(middle, places[index], place), 0);
+    };
+    const around = (turn: number) => range(49).map((step): [number, number] => [34 * Math.sin((step / 24) * Math.PI * turn), -34 * Math.cos((step / 24) * Math.PI * turn)]);
+    expect(turns(around(1))).toBeCloseTo(1, 6);
+    expect(turns(around(-1))).toBeCloseTo(-1, 6);
+    for (const [x, y] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [-2, -3]]) {
+      expect(Math.abs(turns(range(9).map((step) => [x + step * 5, y + step * 7.5]))), `from ${x}, ${y}`).toBeLessThan(1 / 12);
+    }
+  });
+
   /** Plays from a step while the land glides after the music. In no picture may the wheel jump, nor go against the land. */
   function play(axle: Axle, eye: number, from: number, pictures: number) {
     for (const picture of range(pictures)) {
@@ -300,6 +314,8 @@ describe("What a piece puts in its land", () => {
         for (const counter of COUNTER_ROLES) {
           const piece = { ...everyone(moveTo(start, world)), counter };
           const pitches = (id: string) => perform(piece).sounds.filter(({ part }) => part === id).map(({ midi }) => midi);
+          // Whoever answers waits for a silence, and some melodies have none.
+          if (counter === "answer" && !pitches("counter").length) continue;
           const score = scoreOf(piece);
           const above = ((mean(pitches("counter")) - mean(pitches("melody"))) * 7) / 12;
           const heard = mean(score.melody.map(({ step }) => step)) + above;

@@ -34,16 +34,25 @@ const FAR = {
   shady: [FIVE, FOUR, FLAT_SIX, major(1, 1), major(0, 0)]
 };
 
-/** Every chord within reach, seven from the scale and a few from further away. */
-export function islandsOf(mode: Mode): Island[] {
+/** Every chord within reach: seven from the scale, a few from further away, and those a journey already goes through. */
+export function islandsOf(mode: Mode, visited: Chord[] = []): Island[] {
   const near = Array.from({ length: STEPS }, (_, degree): Chord => ({ degree }));
-  const far = FAR[isShady(mode) ? "shady" : "bright"].filter((chord) => natural(mode, chord).borrowed);
+  const far = [...FAR[isShady(mode) ? "shady" : "bright"], ...visited.map(({ color: _color, ...chord }) => chord)].filter(
+    (chord, index, all) => natural(mode, chord).borrowed && all.findIndex((each) => sameChord(each, chord)) === index
+  );
   return [...near, ...far].map((chord) => ({
     chord,
     light: lightOf(mode, chord),
     tension: tensionOf(mode, chord),
     far: Boolean(chord.borrowed)
   }));
+}
+
+/** The chord the music comes back to: the first of its scale, or its brighter twin when the music prefers it, as the blues does. */
+export function homeAmong(mode: Mode, visited: Chord[]): Chord {
+  const homes = visited.map((chord) => natural(mode, chord)).filter(({ degree }) => degree === 0);
+  const strangers = homes.filter(({ borrowed }) => borrowed);
+  return strangers.length > homes.length / 2 ? strangers[0] : { degree: 0 };
 }
 
 /** Pull of each move of the bass, by steps of the scale: a falling fifth carries the furthest. */

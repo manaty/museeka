@@ -10,6 +10,7 @@
   import Firefly from "../compose/Firefly.svelte";
   import { keepPiece } from "../compose/pieces";
   import { words as composer } from "../compose/words";
+  import Door from "../genres/Door.svelte";
   import { navigate } from "../router";
   import { colorOf, litLessons } from "./progress";
   import { words } from "./words";
@@ -26,6 +27,7 @@
   const player = new Player(() => ({ piece: phrase, performance }));
   const next = LESSONS.find((id) => !lit.has(id));
 
+  let innerWidth = 0;
   let width = 0;
   let height = 0;
   let playing = false;
@@ -33,7 +35,8 @@
   let frame = 0;
   let notice = "";
 
-  $: small = width < 820;
+  /** The same limit as in the styles. */
+  $: small = innerWidth <= 700;
   /** The eight notes of the phrase, from left to right, or from top to bottom on a narrow screen. */
   $: spots = LESSONS.map((id, index) => {
     const [turn, rise] = [index / (LESSONS.length - 1), PHRASE[id] / TOP];
@@ -80,6 +83,8 @@
   }
 </script>
 
+<svelte:window bind:innerWidth />
+
 <div class="kit trail" data-testid="lessons">
   <header>
     <h1>{words.title}</h1>
@@ -99,6 +104,8 @@
       {/if}
     </div>
   </header>
+
+  <Door />
 
   <div class="way" bind:clientWidth={width} bind:clientHeight={height}>
     {#if width && height}

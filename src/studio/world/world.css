@@ -76,7 +76,6 @@
 }
 
 .composer.land .panel {
-  position: relative;
   background: rgba(11, 18, 48, 0.86);
   backdrop-filter: blur(30px) saturate(1.2);
   animation: arrive 420ms cubic-bezier(0.2, 0.8, 0.3, 1);

@@ -2,21 +2,21 @@
   import { onDestroy, tick } from "svelte";
   import { lessonOf, LESSONS, phraseOf, type LessonId } from "../../compose/lessons";
   import { rehearse } from "../../compose/perform";
-  import { newPieceId, type Piece } from "../../compose/piece";
+  import { newPieceId } from "../../compose/piece";
   import { playOnce } from "../../compose/sound/player";
   import { STAR } from "../compose/drawing";
+  import type { Instrument } from "../compose/listening";
   import { keepPiece } from "../compose/pieces";
   import { words as composer } from "../compose/words";
   import Workshop from "../compose/Workshop.svelte";
+  import { glide } from "../glide";
   import { navigate } from "../router";
+  import Goals from "./Goals.svelte";
   import { colorOf, lightLesson, litLessons } from "./progress";
   import { words } from "./words";
   import "./learn.css";
 
   export let id: LessonId;
-
-  /** Milliseconds the goals must stay met: a hand that is still moving has not chosen yet. */
-  const SETTLE = 700;
 
   const texts = words.lessons[id];
   const lesson = lessonOf(id);
@@ -32,26 +32,23 @@
   let scene: Scene = 0;
   let mine = lesson.start;
   let piece = lesson.versions[0];
+  /** The instruments of the wheel that rest, so that the others are heard better. */
+  let resting: Instrument[] = [];
   /** Listening comes first, then the learner takes the piece in hand. */
   let begun = false;
   let learned = false;
   let lit = litLessons();
   let notice = "";
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let hush = () => {};
 
   $: if (scene === "mine") mine = piece;
-  $: marks = Object.entries(lesson.goals).map(([goal, met]) => ({ goal, ok: met(mine) }));
-  $: settle(begun && !learned && marks.every(({ ok }) => ok), mine);
 
-  onDestroy(() => {
-    clearTimeout(timer);
-    hush();
-  });
+  onDestroy(() => hush());
 
   function show(next: Scene) {
-    // Two versions are compared on the spot. A tune everyone knows is heard from its first note.
+    // Two versions are compared on the spot. A tune everyone knows is heard from its first note, with all its instruments.
     const restart = next === "famous" || scene === "famous";
+    if (next === "famous") resting = [];
     scene = next;
     piece = next === "mine" ? mine : next === "famous" ? lesson.famous : lesson.versions[next];
     return restart ? workshop.replay() : workshop.play();
@@ -68,11 +65,6 @@
     workshop.edit(lesson.start);
   }
 
-  function settle(ready: boolean, _mine: Piece) {
-    clearTimeout(timer);
-    if (ready) timer = setTimeout(learn, SETTLE);
-  }
-
   async function learn() {
     learned = true;
     lightLesson(id);
@@ -84,7 +76,7 @@
     hush = stop;
     done.catch(console.error); // the star says enough
     await tick();
-    kept.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    kept.scrollIntoView({ block: "nearest", behavior: glide() });
   }
 
   /** The learner's version becomes a piece like any other. */
@@ -95,7 +87,7 @@
   }
 </script>
 
-<Workshop bind:this={workshop} bind:piece bind:notice bind:playing gesture={lesson.gesture} bare locked={scene !== "mine"}>
+<Workshop bind:this={workshop} bind:piece bind:resting bind:notice bind:playing gesture={lesson.gesture} bare locked={scene !== "mine"}>
   <svelte:fragment slot="top">
     <header>
       <p class="aside">{words.lesson(index + 1)}</p>
@@ -114,14 +106,7 @@
         <p class="aside">{texts.ask}</p>
       </section>
     {:else}
-      <ul class="goals" data-testid="goals">
-        {#each marks as { goal, ok } (goal)}
-          <li class:ok>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={STAR} /></svg>
-            {texts.goals[goal]}
-          </li>
-        {/each}
-      </ul>
+      <Goals goals={lesson.goals} texts={texts.goals} piece={mine} onMet={learn} />
     {/if}
   </svelte:fragment>
 

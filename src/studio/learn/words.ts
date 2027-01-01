@@ -26,6 +26,7 @@ const fr = {
   phraseName: "Ma première phrase",
   path: "Les huit leçons",
   lit: "terminée",
+  met: "c'est fait",
   lesson: (index: number) => `Leçon ${index} sur 8`,
   listen: "Écoute",
   version: (index: number) => `Version ${index}`,
@@ -129,7 +130,7 @@ const fr = {
       name: "Roue",
       title: "Chacun son tour",
       about: "Un rythme est une conversation. Si tout le monde parle en même temps, on n'entend personne.",
-      ask: "Laquelle te fait hocher la tête ?",
+      ask: "Laquelle te fait hocher la tête ? Éteins un instrument, puis un autre : qui répond à qui ?",
       versions: ["Tous ensemble", "Chacun son tour"],
       task: "Tout frappe au même moment. Touche un anneau pour l'ouvrir, puis ses galets pour les retirer ou en poser d'autres.",
       goals: {
@@ -169,6 +170,7 @@ const en: typeof fr = {
   phraseName: "My first phrase",
   path: "The eight lessons",
   lit: "done",
+  met: "done",
   lesson: (index) => `Lesson ${index} of 8`,
   listen: "Listen",
   version: (index) => `Version ${index}`,
@@ -272,7 +274,7 @@ const en: typeof fr = {
       name: "Wheel",
       title: "Take turns",
       about: "A rhythm is a conversation. When everybody talks at once, nobody is heard.",
-      ask: "Which one makes you nod your head?",
+      ask: "Which one makes you nod your head? Switch one instrument off, then another: who answers whom?",
       versions: ["All together", "Taking turns"],
       task: "Everything strikes at the same moment. Tap a ring to open it, then its pebbles to pick them up or lay new ones.",
       goals: {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { barOf, METERS, type Meter } from "./rhythm";
+import { barOf, METERS, type Meter, type Swing } from "./rhythm";
 import { CHORD_COLORS, MODES, type Chord } from "./theory";
 import type { ThemeNote } from "./theme";
 import { PARTS, VOICE_IDS } from "./voices";
@@ -61,7 +61,7 @@ const block = z.object({
 /** One passage of a section. */
 export type Block = z.infer<typeof block>;
 
-export const COUNTER_ROLES = ["thread", "shadow", "echo"] as const;
+export const COUNTER_ROLES = ["thread", "shadow", "echo", "answer"] as const;
 export type CounterRole = (typeof COUNTER_ROLES)[number];
 
 const part = z.object({
@@ -75,6 +75,8 @@ export type Part = z.infer<typeof part>;
 
 export const SLOWEST = 50;
 export const FASTEST = 170;
+
+const swing: z.ZodType<Swing> = z.object({ size: z.union([z.literal(1), z.literal(2)]), late: z.number().min(0).max(1) });
 
 const ring = z.array(z.int().min(0).max(7).nullable());
 const whole = z.object({
@@ -93,6 +95,10 @@ const whole = z.object({
   counter: z.enum(COUNTER_ROLES),
   /** Draws the notes that last towards the chord they sound with. */
   magnet: z.boolean(),
+  /** Notes that go by pairs, long then short. Without it, they all last what is written. */
+  swing: swing.optional(),
+  /** Lowers the third and the seventh of the melody, whatever the chords say. */
+  blue: z.boolean().optional(),
   /** A world this Studio does not know yet must not keep a piece from opening. */
   world: z.enum(WORLDS).optional().catch(undefined),
   updatedAt: z.number()

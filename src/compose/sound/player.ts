@@ -14,12 +14,12 @@ const AHEAD = 0.16;
 /** Browsers wake a hidden page once a second at most. */
 const AHEAD_HIDDEN = 1.6;
 /** Milliseconds the last note is left to ring. */
-const RING = 1500;
+export const RING = 1500;
 /** Milliseconds after which nothing can be heard of a few notes tried in silence, not even their hall. */
 const FADE = 6000;
 
 /** A volume, then a limiter that keeps the loudest moments from cracking. */
-function outlet(context: AudioContext): GainNode {
+export function outlet(context: AudioContext): GainNode {
   const limiter = context.createDynamicsCompressor();
   limiter.threshold.value = -5;
   limiter.knee.value = 4;
@@ -33,7 +33,7 @@ function outlet(context: AudioContext): GainNode {
 }
 
 /** Closes a context gently, taking with it the notes already on their way. */
-function leave(context: AudioContext, volume: GainNode): void {
+export function leave(context: AudioContext, volume: GainNode): void {
   volume.gain.setTargetAtTime(0, context.currentTime, 0.05);
   window.setTimeout(() => void context.close(), 400);
 }

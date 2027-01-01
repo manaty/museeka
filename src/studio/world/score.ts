@@ -80,7 +80,8 @@ export function scoreOf(piece: Piece): Score {
   const bar = barOf(piece.meter);
   const starts = passages(piece);
   const layers = layersOf(piece).map(({ id }) => id);
-  const everyone = perform({ ...piece, tide: piece.tide.map((block) => ({ ...block, level: Math.max(1, layers.length) })) });
+  // Everything stands where it is written, in music that swings too.
+  const everyone = perform({ ...piece, swing: undefined, tide: piece.tide.map((block) => ({ ...block, level: Math.max(1, layers.length) })) });
   const hills = piece.tide.flatMap(({ section }, passage) => {
     const lit = during(piece, passage);
     return piece.sections[section].chords.map((written, index): Hill => {

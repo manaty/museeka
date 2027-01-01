@@ -48,7 +48,7 @@
    * Every note of every part, as if the tide were always high: what the water covers will be heard.
    * A piece has thousands of them, so those that look alike are drawn in one stroke.
    */
-  $: full = perform({ ...piece, tide: tide.map((block) => ({ ...block, level: layers.length })) });
+  $: full = perform({ ...piece, swing: undefined, tide: tide.map((block) => ({ ...block, level: layers.length })) });
   $: marks = () => {
     const strokes = new Map<string, { color: string; opacity: number; path: string }>();
     for (const [layer, { id }] of layers.entries()) {

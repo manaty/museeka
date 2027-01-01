@@ -1,6 +1,7 @@
 <script lang="ts">
   import { instrumentIds, instrumentName } from "../../ui/names";
   import { formatTime, trackInfo } from "../../ui/tracks";
+  import { SONG_FILES } from "../hearing/ear";
   import type { StoredMidi } from "../storage";
   import { firefliesFor, type Recipe } from "./grow";
   import { words } from "./words";
@@ -49,7 +50,7 @@
 
 <p class="adding">
   <label class="link">
-    <input class="visually-hidden" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" multiple on:change={pickFiles} data-testid="add-midi" />{words.addMidi}</label>
+    <input class="visually-hidden" type="file" accept={SONG_FILES} multiple on:change={pickFiles} data-testid="add-midi" />{words.addMidi}</label>
   <span class="drop">{words.dropHint}</span>
 </p>
 

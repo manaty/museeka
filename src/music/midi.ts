@@ -56,11 +56,34 @@ export function instrumentFromGm(program: number, channel: number): InstrumentId
   return "warm_pad";
 }
 
+/** A program for each instrument, which is read back as the same one. */
+export const GM_PROGRAMS: Record<InstrumentId, number> = {
+  piano: 0,
+  glass_bell: 9,
+  pluck: 24,
+  low_pad: 33,
+  violin: 40,
+  cello: 42,
+  crystal: 46,
+  flute: 73,
+  warm_pad: 89,
+  woodblock: 115
+};
+
 /** General MIDI keeps channel 10, counted from 0, for drums. */
 const DRUM_CHANNEL = 9;
 
 export function isDrumTrack({ name, channel }: Pick<MusicTrack, "name" | "channel">): boolean {
   return channel === DRUM_CHANNEL || /drum|perc/i.test(name);
+}
+
+/** The library takes each byte of a name for a letter, but accents need two in most files of today. */
+function inFull(name: string): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(name, (letter) => letter.charCodeAt(0)));
+  } catch {
+    return name; // an older file, where a byte is a letter
+  }
 }
 
 export async function parseMidiFile(file: File): Promise<MusicScore> {
@@ -77,7 +100,7 @@ export function parseMidiArrayBuffer(buffer: ArrayBuffer, name = "Imported MIDI"
     return instrumentFromGm(program, channel);
   });
   const tracks: MusicTrack[] = midi.tracks.map((track, trackIndex) => {
-    const trackName = track.name || `Track ${trackIndex + 1}`;
+    const trackName = inFull(track.name) || `Track ${trackIndex + 1}`;
     const channel = track.channel ?? trackIndex;
     return {
       id: `midi_track_${trackIndex}`,

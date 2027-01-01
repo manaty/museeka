@@ -44,7 +44,23 @@ const VOICES: Record<VoiceId, [trim: number, hall: number, echo: number]> = {
   hands: [2.5, 0.16, 0],
   taiko: [-2, 0.32, 0],
   kit: [1.5, 0.12, 0],
-  retro: [3, 0.03, 0]
+  retro: [3, 0.03, 0],
+  harpsichord: [4.5, 0.3, 0],
+  saloon: [8, 0.2, 0.03],
+  epiano: [-1, 0.2, 0.08],
+  organ: [-3, 0.18, 0],
+  reeds: [3.5, 0.24, 0.08],
+  electric: [7.5, 0.16, 0.05],
+  drive: [-1.5, 0.16, 0.05],
+  muted: [8.5, 0.12, 0.04],
+  upright: [9.5, 0.08, 0],
+  funkbass: [6.5, 0.03, 0],
+  sax: [2.5, 0.28, 0.05],
+  trumpet: [3.5, 0.3, 0.05],
+  brass: [2, 0.26, 0],
+  bell: [1, 0.16, 0],
+  jazz: [2.5, 0.16, 0],
+  club: [-1, 0.05, 0]
 };
 
 type Channel = {
@@ -174,7 +190,7 @@ export class Band {
   }
 
   /** Plays one note of a performance, `at` a moment of the context's clock. */
-  play({ part, midi, velocity, length, nudge }: Sound, at: number, step: number): void {
-    this.channels.get(part)?.play?.({ midi, velocity, at: Math.max(this.context.currentTime, at + nudge), length: length * step });
+  play({ part, midi, velocity, length, nudge, blue }: Sound, at: number, step: number): void {
+    this.channels.get(part)?.play?.({ midi, velocity, at: Math.max(this.context.currentTime, at + nudge), length: length * step, blue });
   }
 }

@@ -5,6 +5,7 @@ Static 3D musical island for `museeka.com`. La musique émerge des rencontres en
 - Démo publique : `/`
 - Studio : `/studio/`
 - Composer une musique : `/studio/#/compose` ou dans un paysage, `/studio/#/world`, et l'apprendre : `/studio/#/learn`
+- Les genres de musique et leur histoire : `/studio/#/learn/genres`
 - Melody Lab : `/studio/#/melody`
 - Corpus & goûts : `/studio/#/corpus`
 - Build : `npm run build`
@@ -42,18 +43,31 @@ Un morceau à plusieurs instruments se joue à plusieurs lucioles, une par instr
 
 ## Le Studio
 
-- **Apprendre** (`/studio/#/learn`) : huit leçons courtes, à l'oreille.
+- **Apprendre** (`/studio/#/learn`) : huit leçons courtes, à l'oreille, puis le fleuve des genres (`#/learn/genres`). Voir plus bas.
 - **Composer** (`#/compose`) : sept gestes pour dessiner une musique et l'emporter dans un jeu. Voir plus bas.
 - **Mondes** (`#/world`) : les sept gestes réunis dans un seul paysage, où tout ce qu'on voit s'entend. Voir plus bas.
-- **Mon île** (`/studio/#/music`) : choisir des morceaux, faire pousser l'île, puis toucher une pierre pour l'écouter, la déplacer ou la transformer. Avec le son du fichier, il y a autant de lucioles que d'instruments ; avec un seul son pour tout, il n'y en a qu'une. L'île s'ouvre ensuite dans le lecteur public (`/?island=mine`).
+- **Mon île** (`/studio/#/music`) : choisir des morceaux ou apporter les siens, en MP3 ou en MIDI, faire pousser l'île, puis toucher une pierre pour l'écouter, la déplacer ou la transformer. Avec le son du fichier, il y a autant de lucioles que d'instruments ; avec un seul son pour tout, il n'y en a qu'une. L'île s'ouvre ensuite dans le lecteur public (`/?island=mine`).
 - **Le terrain** (`#/scene`) : sculpter l'île, choisir sa taille et ses couleurs.
-- **MIDI** (`#/midi`) : ajouter des morceaux, les écouter en entier ou mélodie par mélodie.
+- **MIDI** (`#/midi`) : ajouter des morceaux, en MP3 ou en MIDI, les écouter en entier ou mélodie par mélodie.
 - **Instruments** et **Objets** (`#/instruments`, `#/objects`) : écouter les dix voix, choisir l'objet et la couleur de chacune sur l'île.
 - **Studio classique** (`#/legacy`) : l'ancien éditeur, avec l'analyse détaillée du rendu.
 
 Les petits films des cartes (`public/films/`) sont tournés dans le vrai Studio. Quand une page change d'allure, lancer `npm run film:studio` pour tous les refaire, ou `npm run film:studio -- land stones` pour quelques-uns. Il faut `ffmpeg` avec `libsvtav1`, et le Chromium de Playwright ou le chemin d'un autre dans `CHROMIUM`.
 
 Morceaux, terrain et île restent dans le navigateur (`localStorage`). L'île pousse dans un worker (`src/studio/island/`), la page reste fluide.
+
+## D'un enregistrement aux notes
+
+Un MP3 (ou M4A, WAV, OGG, FLAC) ajouté ou déposé dans **Mon île** ou dans **MIDI** est écouté sur l'appareil, sans rien envoyer. On voit ce qui est entendu, on compare l'original et les notes, on règle le détail, on retire ou on ajoute une note, du doigt ou avec les flèches et Entrée, et on choisit qui joue la mélodie, les accords et la basse. Le morceau est ensuite gardé comme un fichier MIDI, ou téléchargé.
+
+L'oreille est dans `src/hearing/`. Elle travaille dans des workers (`src/studio/hearing/ear.ts`), deux secondes de son à la fois :
+
+1. `spectrum.ts` mesure la force de chaque tiers de demi-ton, 86 fois par seconde.
+2. `network.ts` y cherche les notes. Ses nombres (`weights.ts`) sont ceux de [Basic Pitch](https://github.com/spotify/basic-pitch), de Spotify, sous licence Apache 2.0 : la licence est servie avec le site (`public/licenses/basic-pitch.txt`). Le code est réécrit ici, sans dépendance, et les tests le comparent à l'original.
+3. `judge.ts` sépare les vraies notes de leurs échos. Ce petit réseau est propre à Museeka : il a appris sur douze heures de musique tirée au hasard et jouée par des synthétiseurs, dont les notes sont connues.
+4. `notes.ts`, `voices.ts` et `beat.ts` en tirent les notes, les voix, les battements et les mesures. `write.ts` les écrit en MIDI. Une musique régulière est calée sur ses battements, une musique libre garde ses temps.
+
+Un instrument seul s'entend le mieux. Mesuré sur des enregistrements dont les notes sont connues : au piano, 92 % des notes trouvées sont justes et 79 % des notes jouées sont trouvées ; dans des morceaux entiers, 82 % et 73 %. Les percussions ne sont pas gardées, et la mélodie est la ligne qui chante au-dessus, pas forcément la voix.
 
 ## Apprendre et composer
 
@@ -71,7 +85,18 @@ Chaque geste a son dessin, et la luciole y montre ce qui sonne :
 
 On peut commencer par n'importe lequel : chaque lieu proposé au départ est déjà un morceau. Une note du thème est un degré de la gamme, pas une touche de piano. Elle suit donc la lumière et les accords quand ils changent, et reste juste.
 
-Une leçon fait comparer deux versions à l'oreille, puis donne l'outil lui-même. Elle est apprise quand le morceau le montre (`src/compose/lessons.ts`). Chacune allume une note, et les huit forment une phrase que l'on peut continuer dans le Composer.
+Une leçon fait comparer deux versions à l'oreille, puis donne l'outil lui-même. Elle est apprise quand le morceau le montre (`src/compose/lessons.ts`). Chacune allume une note, et les huit forment une phrase que l'on peut continuer dans le Composer. Dans la leçon de la roue, chaque instrument peut se taire pour que l'on entende mieux les autres.
+
+### Le fleuve des genres
+
+Un seul air, « Ah ! vous dirai-je, maman », descend l'histoire et change d'habits à chaque halte : plain-chant, tambours éwé, baroque, classique, valse, ragtime, blues, jazz swing, rock, bossa nova, funk, reggae, hip-hop, house et chiptune. Les cours d'eau montrent quel genre en nourrit un autre.
+
+- **Descendre** fait entendre toutes les haltes à la suite, sans coupure.
+- **Une halte** montre les quatre habits d'un genre : le rythme, les accords, la mélodie et les instruments. On les éteint un par un pour entendre ce que chacun apporte. On lit d'où vient cette musique et où elle mène. Puis on refait soi-même le geste qui la fait reconnaître, et la halte garde son étoile.
+- **Deviner à l'oreille** : quatre genres s'allument sur la carte, un seul joue.
+- **Mélanger** prend le rythme de l'un, les accords de l'autre. Le mélange s'emporte dans le Composer.
+
+Un genre de plus, c'est ses quatre habits dans `src/compose/genres.ts`, un exercice dans `exercises.ts`, une place sur la carte dans `src/studio/genres/river.ts`, et ses textes. Les tests vérifient que chaque habit s'entend, que l'exercice est faisable et que l'eau ne passe sous aucune autre halte.
 
 ### Les Mondes
 
@@ -118,6 +143,7 @@ Un morceau composé devient aussi une île, comme un fichier MIDI.
 - `ear/` : le rythme tapé et l'air fredonné. Le son du micro est analysé sur place et ne quitte pas la page.
 - `sound/` : les mêmes instruments pour l'écoute et pour l'export. `files/` : MIDI, WAV, zip et lecteur web.
 - `worlds.ts`, `tide.ts` : les instruments de chaque monde, la lumière et la marée de chaque passage.
+- `genres.ts`, `exercises.ts` : les habits de chaque genre et leurs exercices. `sound/parade.ts` joue plusieurs morceaux à la suite.
 
 Les dessins sont dans `src/studio/compose/`, et les textes de chaque page dans son `words.ts`, en français et en anglais.
 

@@ -1,10 +1,12 @@
 import { cellSize, type Cell, type Piece, type Section } from "./piece";
 import { barOf, weightOf, type Meter } from "./rhythm";
-import { climb, inChord, mod, scaleUnder, STEPS, type Chord } from "./theory";
+import { climb, inChord, mod, sameChord, scaleUnder, STEPS, type Chord } from "./theory";
 import type { ThemeNote } from "./theme";
 
-/** A note of the melody as it is heard. `at` counts from the start of the section, `semitones` from home. */
-export type SungNote = ThemeNote & { cell: number; semitones: number };
+/** A note as it is sung: `semitones` from home, and whether the blues has lowered it. */
+type Pitch = { semitones: number; blue?: boolean };
+/** A note of the melody as it is heard. `at` counts from the start of the section. */
+export type SungNote = ThemeNote & Pitch & { cell: number };
 
 /** The nearest step that suits, looking up first when two are as near. */
 function nearest(step: number, suits: (step: number) => boolean): number | null {
@@ -43,6 +45,21 @@ function close(notes: ThemeNote[], ending: Cell["ending"], size: number, meter: 
 
 type Harmony = { chord: Chord; holds: (step: number) => boolean };
 
+/** What sounds under each step of a section. */
+const harmonyIn = ({ mode, meter }: Piece, { chords }: Section) => (at: number): Harmony => {
+  const chord = chords[Math.floor(at / barOf(meter))];
+  return { chord, holds: (step) => inChord(mode, chord, step) };
+};
+
+/** The bright third and the bright seventh, in semitones from home. The blues lowers both by half a step. */
+const BRIGHT = [4, 11];
+
+/** A step of the scale, sung over a chord. */
+export function sung({ mode, blue }: Piece, chord: Chord, step: number): Pitch {
+  const semitones = climb(scaleUnder(mode, chord), step);
+  return blue && BRIGHT.includes(mod(semitones, 12)) ? { semitones: semitones - 1, blue } : { semitones };
+}
+
 /** Notes the ear leans on: they last, or they open a bar. */
 const leans = (meter: Meter, { at, length }: ThemeNote) =>
   at % barOf(meter) === 0 || (length >= 4 && weightOf(meter, at) >= 0.5);
@@ -73,20 +90,40 @@ function settle(notes: ThemeNote[], meter: Meter, harmony: (at: number) => Harmo
 
 /** The melody of a whole section: the theme, turned over by each cell, meeting the chords below. */
 export function melodyOf(piece: Piece, section: Section): SungNote[] {
-  const { mode, meter, magnet } = piece;
+  const { meter, magnet } = piece;
   const size = cellSize(piece, section);
-  const bar = barOf(meter);
+  const under = harmonyIn(piece, section);
   return section.path.flatMap((cell, index) => {
-    const harmony = (at: number): Harmony => {
-      const chord = section.chords[Math.floor((index * size + at) / bar)];
-      return { chord, holds: (step) => inChord(mode, chord, step) };
-    };
+    const harmony = (at: number) => under(index * size + at);
     const closed = close(turned(section, cell, size), cell.ending, size, meter, harmony);
     return (magnet ? settle(closed, meter, harmony) : closed).map((note) => ({
       ...note,
+      ...sung(piece, harmony(note.at).chord, note.step),
       at: index * size + note.at,
-      cell: index,
-      semitones: climb(scaleUnder(mode, harmony(note.at).chord), note.step)
+      cell: index
     }));
+  });
+}
+
+/** What the melody has just said, said again in each of its silences. Over another chord, it is adjusted to it. */
+export function answersOf(piece: Piece, section: Section): Array<ThemeNote & Pitch> {
+  const half = barOf(piece.meter) / 2;
+  const melody = melodyOf(piece, section);
+  const under = harmonyIn(piece, section);
+  let first = 0;
+  return melody.flatMap(({ at, length }, index) => {
+    const from = Math.ceil((at + length) / half) * half;
+    const to = melody[index + 1]?.at ?? section.chords.length * half * 2;
+    if (to - from < half) return [];
+    const late = from - Math.floor(melody[first].at / half) * half;
+    const said = melody.slice(first, index + 1).filter((note) => note.at + late < to);
+    first = index + 1;
+    const again = said.map((note) => ({ at: note.at + late, length: Math.min(note.length, to - note.at - late), step: note.step }));
+    const adjusted = settle(again, piece.meter, under);
+    return again.map((note, each) => {
+      const { chord } = under(note.at);
+      const { step } = sameChord(under(said[each].at).chord, chord) ? note : adjusted[each];
+      return { ...note, step, ...sung(piece, chord, step) };
+    });
   });
 }

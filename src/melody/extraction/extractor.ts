@@ -2,7 +2,7 @@ import type { MusicScore, MusicTrack } from "../../core/types";
 import type { Melody, MelodyNote } from "../types";
 
 export const MELODY_EXTRACTOR_ID = "museeka-track-skyline";
-export const MELODY_EXTRACTOR_VERSION = "0.1.0";
+export const MELODY_EXTRACTOR_VERSION = "0.1.1";
 
 export type MelodyExtractionCandidate = {
   id: string;
@@ -38,9 +38,9 @@ function median(values: number[]): number {
 function nameHint(trackName: string): number {
   const name = trackName.toLowerCase();
   let score = 0;
-  if (/melod|lead|vocal|voice|chant|theme|solo/.test(name)) score += 2;
+  if (/m[eé]lod|lead|vocal|voice|chant|theme|solo/.test(name)) score += 2;
   if (/flute|violin|oboe|clarinet|sax|trumpet/.test(name)) score += 0.5;
-  if (/bass|drum|perc|chord|pad|accomp/.test(name)) score -= 2;
+  if (/bass|drum|perc|chord|accords?(?!\p{L})|pad|accomp/u.test(name)) score -= 2; // an accordion often leads
   return score;
 }
 

@@ -2,15 +2,23 @@ import { createSeededRandom } from "../../generation/random";
 
 const SECONDS = 2.4;
 
+type Walls = [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>];
+/** Built once for each sampling rate: every band sits in the same one. */
+const halls = new Map<number, Walls>();
+
 /**
  * The answer of a large, warm hall to a single clap: a few walls, then a cloud of echoes that darkens as
  * it fades. Both ears hear their own.
  */
-export function hall(rate: number): [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] {
-  return [
+export function hall(rate: number): Walls {
+  const known = halls.get(rate);
+  if (known) return known;
+  const walls: Walls = [
     clap(rate, 11, [0.011, 0.019, 0.029, 0.041, 0.057]),
     clap(rate, 23, [0.014, 0.023, 0.032, 0.046, 0.062])
   ];
+  halls.set(rate, walls);
+  return walls;
 }
 
 function clap(rate: number, seed: number, walls: number[]): Float32Array<ArrayBuffer> {

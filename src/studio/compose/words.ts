@@ -5,6 +5,7 @@ import type { JourneyId } from "../../compose/journeys";
 import type { CounterRole, RingId, WorldId } from "../../compose/piece";
 import type { Meter } from "../../compose/rhythm";
 import type { SceneId } from "../../compose/scenes";
+import type { RecordingId } from "../../compose/sound/samples";
 import type { ChordColor, Mode } from "../../compose/theory";
 import type { PartId, VoiceId } from "../../compose/voices";
 import { locale } from "../../ui/i18n";
@@ -190,6 +191,8 @@ const fr = {
     spans: { 1: "1 mesure", 2: "2 mesures" },
     magnet: "Aimant",
     magnetHint: "Les notes qui durent glissent vers la note la plus proche de l'accord.",
+    blue: "Notes bleues",
+    blueHint: "La troisième et la septième note de la gamme descendent d'un demi-ton, comme dans le blues.",
     apart: (index: number) => `Tu écris la constellation ${index} à part. Le thème ne change pas.`,
     backToTheme: "Revenir au thème"
   },
@@ -251,12 +254,18 @@ const fr = {
       grain: "Les petites cymbales, qui comptent le temps. Au bord, plus fort.",
       wood: "Le bois, qui surprend entre les temps. Au bord, plus fort."
     } satisfies Record<RingId, string>,
+    sound: (instrument: string) => `Son, ${instrument}`,
     pebbles: (count: number) => (count === 0 ? "aucun galet" : count === 1 ? "1 galet" : `${count} galets`),
     step: (ring: string, step: number) => `${ring}, pas ${step}`,
     spread: "Répartir les galets",
     spin: "Tourner",
     spinBack: "Tourner l'anneau en arrière",
     spinOn: "Tourner l'anneau en avant",
+    swing: "Balancement",
+    straight: "Droit",
+    pairs: { 2: "En croches", 1: "En doubles" },
+    late: "Force du balancement",
+    swingHint: "Les notes vont par deux : une longue, une courte. En croches, c'est le swing du jazz. En doubles, celui du hip-hop.",
     grooves: "Des roues qui roulent déjà",
     groove: { lullaby: "Berceuse", stroll: "Balade", dance: "Danse", gallop: "Galop", rain: "Pluie" } satisfies Record<GrooveId, string>
   },
@@ -286,7 +295,23 @@ const fr = {
       hands: "Mains",
       taiko: "Grands tambours",
       kit: "Batterie",
-      retro: "Boîte à rythmes"
+      retro: "Batterie console",
+      harpsichord: "Clavecin",
+      saloon: "Piano de saloon",
+      epiano: "Piano électrique",
+      organ: "Orgue",
+      reeds: "Harmonica",
+      electric: "Guitare électrique",
+      drive: "Guitare saturée",
+      muted: "Guitare étouffée",
+      upright: "Contrebasse",
+      funkbass: "Basse funk",
+      sax: "Saxophone",
+      trumpet: "Trompette",
+      brass: "Cuivres",
+      bell: "Cloche et tambours",
+      jazz: "Batterie de jazz",
+      club: "Boîte à rythmes"
     } satisfies Record<VoiceId, string>,
     passage: (index: number, letter: string) => `Niveau de l'eau, passage ${index}, partie ${letter}`,
     passageName: (index: number) => `Passage ${index}`,
@@ -304,7 +329,8 @@ const fr = {
     roles: {
       thread: ["Fil", "Une ligne lente qui glisse sous la mélodie."],
       shadow: ["Ombre", "La mélodie, doublée quelques notes plus bas."],
-      echo: ["Écho", "La mélodie revient une demi-mesure plus tard."]
+      echo: ["Écho", "La mélodie revient une demi-mesure plus tard."],
+      answer: ["Réponse", "Quelqu'un écoute, et répond à la mélodie dans ses silences."]
     } satisfies Record<CounterRole, [string, string]>
   },
 
@@ -425,6 +451,22 @@ Web     Copie ce dossier dans ton jeu, puis :
 Godot   Un AudioStreamSynchronized (Godot 4.3), une couche par flux, puis set_sync_stream_volume.
 Unity   Une AudioSource par couche avec Loop coché, lancées ensemble par PlayScheduled, puis volume.
 `,
+    /** What was recorded, whatever the Studio makes of it. */
+    recordings: {
+      piano: "piano",
+      harp: "harpe",
+      guitar: "guitare à cordes en nylon",
+      bells: "xylophone",
+      flute: "flûte",
+      violin: "violon",
+      cello: "violoncelle",
+      horn: "cor d'harmonie",
+      bass: "guitare basse",
+      electric: "guitare électrique",
+      sax: "saxophone",
+      trumpet: "trompette",
+      reeds: "harmonium"
+    } satisfies Record<RecordingId, string>,
     credits: (name: string, instruments: string[]) =>
       `Musique : « ${name} », composée avec le Studio Museeka, https://museeka.com\n${
         instruments.length > 0
@@ -616,6 +658,8 @@ const en: typeof fr = {
     spans: { 1: "1 bar", 2: "2 bars" },
     magnet: "Magnet",
     magnetHint: "Notes that last slide to the nearest note of the chord.",
+    blue: "Blue notes",
+    blueHint: "The third and seventh notes of the scale come down half a step, as in the blues.",
     apart: (index) => `You are writing constellation ${index} on its own. The theme does not change.`,
     backToTheme: "Back to the theme"
   },
@@ -677,12 +721,18 @@ const en: typeof fr = {
       grain: "The small cymbals, which count the time. At the edge, louder.",
       wood: "The wood, which surprises between the beats. At the edge, louder."
     },
+    sound: (instrument) => `Sound, ${instrument}`,
     pebbles: (count) => (count === 0 ? "no pebbles" : count === 1 ? "1 pebble" : `${count} pebbles`),
     step: (ring, step) => `${ring}, step ${step}`,
     spread: "Spread the pebbles",
     spin: "Turn",
     spinBack: "Turn the ring backward",
     spinOn: "Turn the ring forward",
+    swing: "Swing",
+    straight: "Straight",
+    pairs: { 2: "In eighths", 1: "In sixteenths" },
+    late: "Amount of swing",
+    swingHint: "Notes go by pairs: a long one, a short one. In eighths, it is the swing of jazz. In sixteenths, that of hip-hop.",
     grooves: "Wheels that already roll",
     groove: { lullaby: "Lullaby", stroll: "Stroll", dance: "Dance", gallop: "Gallop", rain: "Rain" }
   },
@@ -712,7 +762,23 @@ const en: typeof fr = {
       hands: "Hands",
       taiko: "Big drums",
       kit: "Drum kit",
-      retro: "Drum machine"
+      retro: "Console drums",
+      harpsichord: "Harpsichord",
+      saloon: "Saloon piano",
+      epiano: "Electric piano",
+      organ: "Organ",
+      reeds: "Harmonica",
+      electric: "Electric guitar",
+      drive: "Distorted guitar",
+      muted: "Muted guitar",
+      upright: "Double bass",
+      funkbass: "Funk bass",
+      sax: "Saxophone",
+      trumpet: "Trumpet",
+      brass: "Brass",
+      bell: "Bell and drums",
+      jazz: "Jazz drums",
+      club: "Drum machine"
     },
     passage: (index, letter) => `Water level, passage ${index}, part ${letter}`,
     passageName: (index) => `Passage ${index}`,
@@ -730,7 +796,8 @@ const en: typeof fr = {
     roles: {
       thread: ["Thread", "A slow line that glides under the melody."],
       shadow: ["Shadow", "The melody, doubled a few notes lower."],
-      echo: ["Echo", "The melody comes back half a bar later."]
+      echo: ["Echo", "The melody comes back half a bar later."],
+      answer: ["Answer", "Someone listens, and answers the melody in its silences."]
     }
   },
 
@@ -850,6 +917,21 @@ Web     Copy this folder into your game, then:
 Godot   One AudioStreamSynchronized (Godot 4.3), one layer per stream, then set_sync_stream_volume.
 Unity   One AudioSource per layer with Loop checked, started together with PlayScheduled, then volume.
 `,
+    recordings: {
+      piano: "piano",
+      harp: "harp",
+      guitar: "nylon-string guitar",
+      bells: "xylophone",
+      flute: "flute",
+      violin: "violin",
+      cello: "cello",
+      horn: "French horn",
+      bass: "bass guitar",
+      electric: "electric guitar",
+      sax: "saxophone",
+      trumpet: "trumpet",
+      reeds: "harmonium"
+    },
     credits: (name, instruments) =>
       `Music: “${name}”, composed with the Museeka Studio, https://museeka.com\n${
         instruments.length > 0

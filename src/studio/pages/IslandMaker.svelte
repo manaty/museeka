@@ -10,6 +10,9 @@
   import { t } from "../../ui/i18n";
   import { instrumentName } from "../../ui/names";
   import { formatTime, noteLabel, trackInfo } from "../../ui/tracks";
+  import { isSound } from "../hearing/ear";
+  import DropZone from "../hearing/DropZone.svelte";
+  import Recordings from "../hearing/Recordings.svelte";
   import { notesOf, placeOf, type Problem, type SongCheck } from "../island/check";
   import { changeStone, lookAlike, moveStone, removeStone, standAt, voiced } from "../island/edits";
   import { keepCreation, loadCreation, readIsland, writeIsland } from "../island/files";
@@ -67,7 +70,8 @@
   let selectedId: string | null = null;
   let press: Press | null = null;
   let hover: { x: number; y: number; stone: SoundObject } | null = null;
-  let dropping = false;
+  /** Recordings waiting to be heard, the first one first. */
+  let toHear: File[] = [];
 
   $: scene = creation?.scene ?? null;
   $: song = scene?.paths.find(({ id }) => id === songId) ?? null;
@@ -117,7 +121,7 @@
     lastTime = now;
     frame = requestAnimationFrame(loop);
     const snapshot = runtime?.update(dt) ?? AT_REST;
-    renderer?.render(snapshot);
+    if (toHear.length === 0) renderer?.render(snapshot); // nothing to see behind a song being heard
     if (playing && !snapshot.playing && snapshot.time >= snapshot.duration) {
       following = false;
       renderer?.setShot("finale");
@@ -196,7 +200,7 @@
     keepSoon();
     renderer.raiseStones();
     await Promise.all([samples, new Promise((resolve) => setTimeout(resolve, reducedMotion ? 0 : RISE_SECONDS * 1000))]);
-    if (creation === next && phase === "ready" && !following) void play();
+    if (creation === next && phase === "ready" && !following && toHear.length === 0) void play();
   }
 
   // ─── Listening ─────────────────────────────────────────────────────────
@@ -205,6 +209,7 @@
     if (!runtime || !renderer || !song) return;
     clearTimeout(playTimer);
     await runtime.unlockAudio();
+    if (toHear.length > 0) return;
     if (time >= song.duration) rewind();
     const wait = time > 0 || following || reducedMotion ? 0 : LEAD_IN_MS; // let the camera get there first
     follow();
@@ -355,27 +360,34 @@
           keepSoon();
           continue;
         }
+        if (isSound(file)) {
+          stop();
+          toHear = [...toHear, file];
+          continue;
+        }
         const score = await parseMidiFile(file);
         if (score.events.length === 0) {
           notice = words.noNotes(file.name);
           continue;
         }
         const id = makeMidiId();
-        const midi: StoredMidi = { id, fileName: file.name, importedAt: Date.now(), score, melodyCandidates: extractMelodyCandidates(score, id) };
-        library = [...library, midi];
-        recipe = { ...recipe, songs: [id] };
-        phase = "choose";
-        saveMidi(midi);
-      } catch (caught) {
-        notice = caught instanceof MidiStorageQuotaError ? words.noRoomForSong(file.name) : words.badFile(file.name);
+        addSong({ id, fileName: file.name, importedAt: Date.now(), score, melodyCandidates: extractMelodyCandidates(score, id) });
+      } catch {
+        notice = words.badFile(file.name);
       }
     }
   }
 
-  function drop(event: DragEvent) {
-    event.preventDefault();
-    dropping = false;
-    if (phase !== "growing") void takeFiles([...(event.dataTransfer?.files ?? [])]);
+  function addSong(midi: StoredMidi) {
+    library = [...library, midi];
+    recipe = { ...recipe, songs: [midi.id] };
+    phase = "choose";
+    try {
+      saveMidi(midi);
+    } catch (caught) {
+      if (!(caught instanceof MidiStorageQuotaError)) throw caught;
+      notice = words.noRoomForSong(midi.fileName);
+    }
   }
 
   function download() {
@@ -451,12 +463,7 @@
   const names = (notes: string[]) => [...new Set(notes.flatMap((note) => noteLabel(note)?.name ?? []))].join(" ") || words.drum;
 </script>
 
-<svelte:window
-  on:keydown={onKeydown}
-  on:dragover|preventDefault={() => (dropping = phase !== "growing")}
-  on:dragleave={(event) => event.relatedTarget === null && (dropping = false)}
-  on:drop={drop}
-/>
+<svelte:window on:keydown={onKeydown} />
 
 <div class="kit maker" data-phase={phase} data-testid="island-maker">
   <div
@@ -558,5 +565,13 @@
     {/if}
   </aside>
 
-  {#if dropping}<p class="dropping" aria-hidden="true">{words.dropNow}</p>{/if}
+  <DropZone open={phase !== "growing" && toHear.length === 0} onFiles={takeFiles} />
 </div>
+
+<Recordings
+  bind:files={toHear}
+  onKeep={(midi) => {
+    addSong(midi);
+    recipe = { ...recipe, sound: "original" }; // its instruments were just chosen
+  }}
+/>

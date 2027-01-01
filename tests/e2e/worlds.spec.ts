@@ -16,6 +16,7 @@ async function place(locator: Locator): Promise<Point> {
   let before = await read();
   await expect
     .poll(async () => {
+      await locator.page().waitForTimeout(100); // two looks at the same image would say nothing
       const now = await read();
       const moved = now.coming ? Infinity : Math.hypot(now.across - before.across, now.down - before.down);
       before = now;
@@ -25,9 +26,10 @@ async function place(locator: Locator): Promise<Point> {
   return [before.across, before.down];
 }
 
-/** Takes a handle with the mouse and leads it somewhere, in one go. */
-async function drag(page: Page, id: string, by: Point) {
-  const [x, y] = await place(page.getByTestId(id));
+/** Takes a handle with the mouse, by its middle or beside it, and leads it somewhere in one go. */
+async function drag(page: Page, id: string, by: Point, beside: Point = [0, 0]) {
+  const middle = await place(page.getByTestId(id));
+  const [x, y] = [middle[0] + beside[0], middle[1] + beside[1]];
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + by[0], y + by[1], { steps: 8 });
@@ -63,10 +65,16 @@ test("everything in a world is changed where it is, and each change is undone at
   await expect(page).toHaveURL(/#\/world\/.+/);
   const undo = page.getByTestId("undo");
   await expect(undo).toBeDisabled();
-  const moves: Array<[id: string, by: Point]> = [["hill-2", [0, -60]], ["bird-1", [0, -40]], ["land-water", [0, -30]], ["land-wheel", [40, 60]], ["land-sun", [-60, 40]]];
-  for (const [id, by] of moves) {
+  const moves: Array<[id: string, by: Point, beside?: Point]> = [
+    ["hill-2", [0, -60]],
+    ["bird-1", [0, -40]],
+    ["land-water", [0, -30]],
+    ["land-wheel", [-24, 60], [24, 0]], // a wheel is held by its rim
+    ["land-sun", [-60, 40]]
+  ];
+  for (const [id, by, beside] of moves) {
     const before = await spoken(page, id);
-    await drag(page, id, by);
+    await drag(page, id, by, beside);
     expect(await spoken(page, id), id).not.toBe(before);
     expect(await gesture(page), id).toBeNull();
     await undo.click();

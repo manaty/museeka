@@ -8,7 +8,11 @@ const RECORDED = {
   violin: "G3-2 C4-6 E4+2 C5 G5+5",
   cello: "C2 A2 C3 E3-9 A3 C4+1 Ds4-2 A4",
   horn: "D3 A3 C4 D5 F5",
-  bass: "As1-7 Cs2-5 E2-4 G2-4"
+  bass: "As1-7 Cs2-5 E2-4 G2-4",
+  electric: "E2-1 A2-1 Ds3 A3-1 Ds4-1 A4 Ds5+4 A5+1",
+  sax: "F3+1 As3 Ds4 Gs4 Cs5 Fs5",
+  trumpet: "As3 Ds4-4 G4-1 D5+1 A5+1",
+  reeds: "Gs3+6 Ds4+8 Gs4+8 C5+5"
 } as const;
 export type RecordingId = keyof typeof RECORDED;
 
@@ -22,14 +26,19 @@ const FILES = import.meta.glob<string>(
     "../../../node_modules/tonejs-instrument-violin-mp3/{G3,C4,E4,C5,G5}.mp3",
     "../../../node_modules/tonejs-instrument-cello-mp3/{C2,A2,C3,E3,A3,C4,Ds4,A4}.mp3",
     "../../../node_modules/tonejs-instrument-french-horn-mp3/{D3,A3,C4,D5,F5}.mp3",
-    "../../../node_modules/tonejs-instrument-bass-electric-mp3/{As1,Cs2,E2,G2}.mp3"
+    "../../../node_modules/tonejs-instrument-bass-electric-mp3/{As1,Cs2,E2,G2}.mp3",
+    "../../../node_modules/tonejs-instrument-guitar-electric-mp3/{E2,A2,Ds3,A3,Ds4,A4,Ds5,A5}.mp3",
+    "../../../node_modules/tonejs-instrument-saxophone-mp3/{F3,As3,Ds4,Gs4,Cs5,Fs5}.mp3",
+    "../../../node_modules/tonejs-instrument-trumpet-mp3/{As3,Ds4,G4,D5,A5}.mp3",
+    "../../../node_modules/tonejs-instrument-harmonium-mp3/{Gs3,Ds4,Gs4,C5}.mp3"
   ],
   { eager: true, query: "?url", import: "default" }
 );
 
 const FOLDERS: Record<RecordingId, string> = {
   piano: "piano", harp: "harp", guitar: "guitar-nylon", bells: "xylophone", flute: "flute",
-  violin: "violin", cello: "cello", horn: "french-horn", bass: "bass-electric"
+  violin: "violin", cello: "cello", horn: "french-horn", bass: "bass-electric", electric: "guitar-electric",
+  sax: "saxophone", trumpet: "trumpet", reeds: "harmonium"
 };
 
 /** A recording ready to play: `pitch` is the MIDI number it really sounds, fractions included. */

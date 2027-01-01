@@ -406,6 +406,7 @@
     {/if}
 
     <label class="tick"><input type="checkbox" checked={piece.magnet} on:change={() => edit({ ...piece, magnet: !piece.magnet })} data-testid="magnet" /><span>{texts.magnet} <small>{texts.magnetHint}</small></span></label>
+    <label class="tick"><input type="checkbox" checked={piece.blue ?? false} on:change={() => edit({ ...piece, blue: !piece.blue })} data-testid="blue" /><span>{texts.blue} <small>{texts.blueHint}</small></span></label>
   {/if}
   <slot name="bottom" />
 </aside>

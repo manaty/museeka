@@ -9,6 +9,7 @@
   import Stars from "./Stars.svelte";
   import Tide from "./Tide.svelte";
   import Wheel from "./Wheel.svelte";
+  import type { Instrument } from "./listening";
   import type { Edit, Taste } from "./tool";
 
   /** The drawing of one gesture, which fills the stage, and its controls beside it. The page speaks above and below them. */
@@ -35,24 +36,28 @@
   export let quiet: () => void = () => {};
   /** Only the drawing, without the controls that repeat it. */
   export let bare = false;
+  /** Not even those a lesson needs. */
+  export let alone = false;
   /** The music is there to be heard, not changed. */
   export let locked = false;
   /** The land is the drawing: only the controls show. */
   export let landed = false;
   /** What was last touched: a chord, a note, a star or a passage. */
   export let chosen = 0;
+  /** The instruments of the wheel that rest, so that the others are heard better. */
+  export let resting: Instrument[] = [];
 </script>
 
 {#if gesture === "light"}
   <Sky {piece} {section} {at} {edit} {taste} {bare} {landed}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Sky>
 {:else if gesture === "journey"}
-  <SeaChart {piece} {section} {at} {edit} {taste} {bare} {landed} bind:stop={chosen}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></SeaChart>
+  <SeaChart {piece} {section} {at} {edit} {taste} {bare} {alone} {landed} bind:stop={chosen}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></SeaChart>
 {:else if gesture === "theme"}
   <Comets {piece} {section} {at} {edit} {taste} {cell} {onCell} {quiet} {bare} {landed} bind:chosen><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Comets>
 {:else if gesture === "stars"}
-  <Stars {piece} {section} {at} {edit} {taste} {onCell} {bare} {locked} {landed} bind:chosen><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Stars>
+  <Stars {piece} {section} {at} {edit} {taste} {onCell} {bare} {alone} {locked} {landed} bind:chosen><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Stars>
 {:else if gesture === "wheel"}
-  <Wheel {piece} {section} {at} {edit} {taste} {bare}><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Wheel>
+  <Wheel {piece} {section} {at} {edit} {taste} {bare} {locked} bind:resting><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Wheel>
 {:else if gesture === "tide"}
   <Tide {piece} {at} {edit} {taste} {seek} {bare} {landed} bind:chosen><slot name="top" slot="top" /><slot name="bottom" slot="bottom" /></Tide>
 {:else}

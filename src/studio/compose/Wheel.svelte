@@ -1,15 +1,16 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { cubicOut } from "svelte/easing";
   import { tweened } from "svelte/motion";
   import { grooveIn, GROOVES, scatter } from "../../compose/inspire";
-  import { DRUM_RINGS, LANES, RINGS, type Piece, type Ring, type RingId } from "../../compose/piece";
-  import { barOf, beatOf, weightOf, type Meter } from "../../compose/rhythm";
+  import { LANES, RINGS, type Piece, type Ring, type RingId } from "../../compose/piece";
+  import { barOf, beatOf, swung, unswung, weightOf, type Meter } from "../../compose/rhythm";
   import { mod } from "../../compose/theory";
   import { togglePart } from "../../compose/tide";
-  import type { PartId } from "../../compose/voices";
   import { at as point, between, mayDraw, mix, pointerIn, polar, rimIn, RING_HUES, roomIn, smooth, wedge, type Point } from "./drawing";
   import Firefly from "./Firefly.svelte";
-  import { sample } from "./listening";
+  import Lean from "./Lean.svelte";
+  import { partOf, sample, type Instrument } from "./listening";
   import type { Edit, Hand, Taste } from "./tool";
   import { words } from "./words";
 
@@ -19,10 +20,14 @@
   export let edit: Edit;
   export let taste: Taste;
   export let bare = false;
+  /** The music is there to be heard, not changed. */
+  export let locked = false;
+  /** The instruments that rest, so that the others are heard better. */
+  export let resting: Instrument[] = [];
 
   const texts = words.wheel;
+  const PLAYERS: Instrument[] = [...[...RINGS].reverse(), "melody"];
   const colorOf = (ring: RingId, lightness = 0.78) => `oklch(${lightness} 0.13 ${RING_HUES[ring]})`;
-  const partOf = (ring: RingId): PartId => (ring === "bass" || ring === "cascade" ? ring : ring === "chords" ? "pad" : "drums");
 
   let width = 0;
   let height = 0;
@@ -38,6 +43,8 @@
 
   $: ({ meter, wheel } = piece);
   $: bar = barOf(meter);
+  /** Where a step stands on the circle, in turns. When the music swings, the steps come closer two by two. */
+  $: turnOf = (step: number) => swung(meter, piece.swing, step) / bar;
   $: room = roomIn(width, height);
   $: center = { x: (room.left + room.right) / 2, y: (room.top + room.bottom) / 2 };
   $: rim = rimIn(room);
@@ -54,7 +61,7 @@
     const { inner, outer } = bandOf(ring);
     return mix(inner, outer, (lane + 0.5) / LANES[ring]);
   };
-  $: seat = (ring: RingId, step: number, lane: number) => polar(radiusOf(ring, lane), step / bar, center);
+  $: seat = (ring: RingId, step: number, lane: number) => polar(radiusOf(ring, lane), turnOf(step), center);
   $: pebbles = (ring: RingId) => wheel[ring].flatMap((lane, step) => (lane === null ? [] : [{ step, lane, ...seat(ring, step, lane) }]));
 
   /** The figure a ring draws: straight for what strikes, round for what flows. */
@@ -77,10 +84,21 @@
     return next;
   }
 
-  function put(step: number, lane: number | null, hand?: Hand) {
-    if (wheel[active][step] === lane) return;
+  async function put(step: number, lane: number | null, hand?: Hand) {
+    if (locked || wheel[active][step] === lane) return;
     const next = lay(wheel[active].map((each, index) => (index === step ? lane : each)), hand);
-    if (lane !== null) taste(sample(next, section, step, step + 1, [partOf(active)]));
+    if (lane === null) return;
+    const played = sample(next, section, step, step + 1, [partOf(active)]);
+    // Whoever is given something to play wakes up.
+    if (resting.includes(active)) {
+      toggle(active);
+      await tick();
+    }
+    taste(played);
+  }
+
+  function toggle(instrument: Instrument) {
+    resting = resting.includes(instrument) ? resting.filter((each) => each !== instrument) : [...resting, instrument];
   }
 
   function aim(event: PointerEvent): { ring: RingId | null; step: number; lane: number } {
@@ -91,7 +109,7 @@
     const open = bandOf(active);
     return {
       ring: band?.ring ?? null,
-      step: mod(Math.round((Math.atan2(dx, -dy) / 2 / Math.PI) * bar), bar),
+      step: mod(Math.round(unswung(meter, piece.swing, (Math.atan2(dx, -dy) / 2 / Math.PI) * bar)), bar),
       lane: between(Math.floor(((radius - open.inner) / (open.outer - open.inner)) * LANES[active]), 0, LANES[active] - 1)
     };
   }
@@ -155,14 +173,14 @@
         <radialGradient id="wheel-pond"><stop offset="0" stop-color="#2a2f74" /><stop offset="0.75" stop-color="#141c4e" /><stop offset="1" stop-color="#0c1338" /></radialGradient>
       </defs>
       <circle cx={center.x} cy={center.y} r={rim} fill="url(#wheel-pond)" />
-      {#if local !== null}<path class="wake" d={wedge(heart, rim, local / bar - 0.07, local / bar, center)} />{/if}
+      {#if local !== null}<path class="wake" d={wedge(heart, rim, turnOf(local) - 0.07, turnOf(local), center)} />{/if}
 
       {#each bands as { ring, inner, outer }}
         <circle class="track" class:active={ring === active} cx={center.x} cy={center.y} r={(inner + outer) / 2} stroke={colorOf(ring)} stroke-width={Math.max(0, outer - inner - 2)} />
       {/each}
       {#each { length: bar } as _, step}
         {@const weight = weightOf(meter, step)}
-        {@const [from, to] = [polar(heart, step / bar, center), polar(rim, step / bar, center)]}
+        {@const [from, to] = [polar(heart, turnOf(step), center), polar(rim, turnOf(step), center)]}
         {#if weight >= 0.5}<line class="spoke" x1={from.x} y1={from.y} x2={to.x} y2={to.y} opacity={weight * 0.35} />{/if}
         {#if step % beatOf(meter) === 0}
           {@const label = polar(rim + (room.small ? -9 : 15), step / bar, center)}
@@ -171,7 +189,7 @@
       {/each}
 
       {#each bands as { ring } (ring)}
-        <path class="figure-line" class:active={ring === active} d={figure(ring, pebbles(ring))} stroke={colorOf(ring)} fill={colorOf(ring)} />
+        <path class="figure-line" class:active={ring === active} class:resting={resting.includes(ring)} d={figure(ring, pebbles(ring))} stroke={colorOf(ring)} fill={colorOf(ring)} />
       {/each}
 
       {#each { length: bar } as _, step}
@@ -183,8 +201,10 @@
 
       {#each bands as { ring, inner, outer } (ring)}
         {@const size = ring === active ? between((outer - inner) / LANES[ring] / 2.6, 6, 15) : between((outer - inner) * 0.24, 2.6, 7)}
+        {@const rests = resting.includes(ring)}
         {#each pebbles(ring) as { step, lane, x, y } (step)}
-          <circle class="pebble" cx={x} cy={y} r={size * (LANES[ring] === 2 && lane === 0 ? 0.68 : 1) * (1 + glow(step) * 0.5)} fill={colorOf(ring, 0.78 + glow(step) * 0.2)} />
+          {@const shine = rests ? 0 : glow(step)}
+          <circle class="pebble" class:resting={rests} cx={x} cy={y} r={size * (LANES[ring] === 2 && lane === 0 ? 0.68 : 1) * (1 + shine * 0.5)} fill={colorOf(ring, 0.78 + shine * 0.2)} />
         {/each}
       {/each}
 
@@ -203,8 +223,8 @@
         ><circle cx={x} cy={y} r="13" /></g>
       {/each}
       {#if local !== null}
-        {@const hand = polar(rim, local / bar, center)}
-        {@const root = polar(heart, local / bar, center)}
+        {@const hand = polar(rim, turnOf(local), center)}
+        {@const root = polar(heart, turnOf(local), center)}
         <line class="hand" x1={root.x} y1={root.y} x2={hand.x} y2={hand.y} />
         <Firefly x={hand.x} y={hand.y} size={room.small ? 4 : 5} />
       {/if}
@@ -216,11 +236,31 @@
   <slot name="top" />
   <section class="field">
     <h2>{texts.rings[active]} <small>{texts.pebbles(count)}</small></h2>
-    <div class="chips">
-      {#each [...RINGS].reverse() as ring}
-        <button aria-pressed={ring === active} style={`--hue-color: ${colorOf(ring)}`} on:click={() => (active = ring)} data-testid={`ring-${ring}`}><i class="dot"></i>{texts.rings[ring]}</button>
-      {/each}
-    </div>
+    {#if bare}
+      <!-- In a lesson, any of them can rest. In the composer, the tide says who plays. -->
+      <ul class="players">
+        {#each PLAYERS as player}
+          {@const name = player === "melody" ? words.tide.parts.melody : texts.rings[player]}
+          {@const rests = resting.includes(player)}
+          <li class:active={player === active} class:resting={rests} style={player === "melody" ? "" : `--hue-color: ${colorOf(player)}`}>
+            {#if player === "melody"}
+              <label for="sound-melody"><i class="dot"></i>{name}</label>
+            {:else}
+              <button aria-pressed={player === active} on:click={() => (active = player)} data-testid={`ring-${player}`}><i class="dot"></i>{name}</button>
+            {/if}
+            <button class="round" id={`sound-${player}`} aria-pressed={!rests} aria-label={texts.sound(name)} title={texts.sound(name)} on:click={() => toggle(player)} data-testid={`sound-${player}`}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.7v4.6h3l4.3 3.6V6.1L7.5 9.7Z" /><path fill="none" d={rests ? "m16 9.7 4.6 4.6m0-4.6L16 14.3" : "M15.6 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.6 7.6 0 0 1 0 10.8"} /></svg>
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <div class="chips">
+        {#each [...RINGS].reverse() as ring}
+          <button aria-pressed={ring === active} style={`--hue-color: ${colorOf(ring)}`} on:click={() => (active = ring)} data-testid={`ring-${ring}`}><i class="dot"></i>{texts.rings[ring]}</button>
+        {/each}
+      </div>
+    {/if}
     <p class="aside">{texts.lanes[active]}</p>
   </section>
 
@@ -235,6 +275,8 @@
         <button on:click={() => spin(1)} disabled={count === 0} aria-label={texts.spinOn}>{texts.spin} ↻</button>
       </div>
     </div>
+
+    <Lean {piece} {edit} />
 
     <section class="field">
       <h2>{texts.grooves}</h2>

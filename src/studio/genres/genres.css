@@ -1,0 +1,914 @@
+/* The river of genres: a map of streams with a stop for each genre, the page of a stop, and the table where they mix. */
+
+.genres {
+  display: grid;
+  grid-template-rows: minmax(min-content, auto) minmax(450px, 1fr) auto;
+  height: 100%;
+  overflow: hidden auto;
+  background: radial-gradient(110% 100% at 50% 40%, #1d2358, #111741 60%, #080c26);
+}
+
+/* While something plays, the map moves under its title and its buttons, which stay in sight. */
+.genres.busy {
+  grid-template-rows: minmax(min-content, auto) minmax(150px, 1fr) auto;
+}
+
+.genres > header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 48px;
+  min-height: 176px;
+  padding: 24px max(28px, 50% - 640px) 8px;
+}
+
+.genres h1 {
+  margin-bottom: 8px;
+  font-size: clamp(28px, 3.4vw, 40px);
+}
+
+.genres h1:focus {
+  outline: none; /* the keyboard starts from here, but there is nothing to press */
+}
+
+.genres > header > .notice {
+  grid-column: 1 / -1;
+}
+
+.genres header > div:not(.choices, .answers, .ideas) {
+  max-width: 62ch;
+}
+
+.genres header p:has(+ h1) {
+  margin-bottom: 4px;
+}
+
+.genres header a:not(.button) {
+  color: var(--ember);
+  text-underline-offset: 3px;
+}
+
+.genres .choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.genres .choices .main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 26px;
+}
+
+.genres .choices .main small {
+  color: inherit;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+.genres .choices :is(button, .button):not(.main, .round, .link) {
+  display: grid;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 20px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: inherit;
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.genres .choices .button:hover {
+  background: rgba(255, 246, 230, 0.1);
+}
+
+.genres .choices .round {
+  width: 52px;
+  height: 52px;
+  border-color: var(--line);
+}
+
+.genres .choices .link {
+  align-self: center;
+  margin-left: 8px;
+}
+
+.genres .answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  min-width: 330px;
+}
+
+.genres .answers button {
+  min-height: 48px;
+  border-color: var(--water);
+}
+
+.genres button[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.genres [aria-disabled="true"]:hover:enabled:not(.right) {
+  background: none;
+}
+
+.genres .answers button[aria-disabled="true"] {
+  text-decoration: line-through;
+}
+
+.genres .answers button.right[aria-disabled="true"] {
+  background: var(--water);
+  color: #10143a;
+  font-weight: 700;
+  text-decoration: none;
+  opacity: 1;
+}
+
+/* ── The map ─────────────────────────────────────────────────────────── */
+
+.genres .scroller {
+  position: relative;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.genres.busy .scroller {
+  overflow: auto;
+}
+
+.genres .map {
+  position: relative;
+  min-width: 1160px;
+  height: 100%;
+  min-height: 450px;
+}
+
+.genres .map > .waters {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.kit .waters {
+  fill: none;
+  stroke: none;
+}
+
+.waters .stream {
+  stroke-width: calc(var(--radius) * 0.29);
+  opacity: 0.66;
+  transition: opacity 250ms ease;
+}
+
+.waters.narrowed .stream {
+  opacity: 0.25;
+}
+
+.waters .stream.near {
+  opacity: 1;
+}
+
+.glints {
+  position: absolute;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+}
+
+@supports (offset-path: path("M0 0H1")) {
+  .glints {
+    display: block;
+  }
+}
+
+.glints i {
+  --shine: 0.34;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 15px;
+  height: 1.3px;
+  border-radius: 1px;
+  background: #fff6e6;
+  transform: translateY(calc(var(--radius) * var(--aside)));
+  will-change: transform, opacity;
+  animation: drift linear infinite;
+}
+
+.glints.narrowed i:not(.near) {
+  display: none;
+}
+
+.glints .near {
+  --shine: 0.85;
+}
+
+@keyframes drift {
+  from {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+
+  15%,
+  85% {
+    opacity: var(--shine);
+  }
+
+  to {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+.genres .light {
+  position: absolute;
+  top: -30px;
+  left: -30px;
+  width: 60px;
+  height: 60px;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.genres ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A stop is a point. When the map turns to it, its disc and its name have to come along. */
+.genres li {
+  --name: calc(var(--radius) + 58px);
+  --disc: calc(var(--radius) + 12px);
+  position: absolute;
+  width: 0;
+  height: 0;
+  scroll-margin: var(--disc) 0 var(--name);
+}
+
+.genres li.above {
+  scroll-margin: var(--name) 0 var(--disc);
+}
+
+.kit.genres li :is(a, button) {
+  position: absolute;
+  top: calc(-1 * var(--radius));
+  left: -80px;
+  display: grid;
+  justify-items: center;
+  width: 160px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  color: inherit;
+  text-align: center;
+  text-decoration: none;
+  text-shadow: 0 0 6px #0b1034, 0 0 3px #0b1034, 0 0 2px #0b1034;
+  transition: opacity 250ms ease;
+}
+
+/* The stop itself is a point: when the map scrolls, WebKit would not paint it again. */
+.kit.genres li.dimmed :is(a, button) {
+  opacity: 0.28;
+}
+
+/* Only what is drawn can be pressed: beside a name, one touches the stop that lies there. */
+.kit.genres li :is(a, button) {
+  pointer-events: none;
+}
+
+.kit.genres li :is(a, button) > * {
+  pointer-events: auto;
+}
+
+.kit.genres li.above :is(a, button) {
+  top: auto;
+  bottom: calc(-1 * var(--radius));
+}
+
+.genres li.above .disc {
+  order: 1;
+  margin-top: 8px;
+}
+
+.genres li button:hover:enabled {
+  background: none;
+}
+
+/* The drawing does not shine by itself: WebKit cuts the shadow of an SVG along its frame. */
+.genres .disc {
+  display: block;
+  border-radius: 50%;
+  background: #0e143e;
+}
+
+.genres .disc .rosette {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.genres li .disc {
+  width: calc(var(--radius) * 2);
+  height: calc(var(--radius) * 2);
+  box-shadow: 0 0 0 2px var(--water), 0 0 26px -4px var(--water);
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+
+.genres li :is(a, button):hover .disc,
+.genres li.here .disc {
+  box-shadow: 0 0 0 3px var(--water), 0 0 40px 0 var(--water);
+  transform: scale(1.08);
+}
+
+/* Small as they are, the notes and the drums still have to be seen. */
+.genres .rosette .note {
+  stroke-width: 6;
+}
+
+.genres .rosette .note.sounding {
+  stroke-width: 11;
+}
+
+.genres .rosette .thread {
+  stroke-width: 1.6;
+}
+
+.genres .rosette .beat {
+  stroke: rgba(255, 246, 230, 0.7);
+  stroke-width: 2;
+}
+
+.genres li strong {
+  margin-top: 8px;
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.genres li span {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.genres li .found {
+  position: absolute;
+  top: -4px;
+  left: calc(50% + var(--radius) * 0.62);
+  width: 26px;
+  height: 26px;
+  fill: var(--ember);
+  stroke: #0e143e;
+}
+
+.genres .tune {
+  --water: #ffe9c4;
+}
+
+.genres .others {
+  padding: 4px 28px 18px;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .genres > header {
+    grid-template-columns: none;
+    padding: 20px 20px 4px;
+  }
+
+  .genres .answers {
+    min-width: 0;
+  }
+
+  /* The game and the mix fit side by side on a phone. */
+  .genres .choices :is(button, .button):not(.main, .round, .link) {
+    padding: 0 14px;
+  }
+}
+
+/* While something plays, the whole map has to stay in sight wherever it can: what is around it takes less room. */
+@media (max-width: 900px), (max-height: 768px) {
+  .genres.busy .others {
+    display: none;
+  }
+}
+
+@media (max-height: 700px) {
+  .genres.busy > header {
+    gap: 10px 28px;
+    min-height: 0;
+    padding-top: 12px;
+    padding-bottom: 10px;
+  }
+
+  .genres.busy h1 {
+    margin-bottom: 4px;
+    font-size: 24px;
+  }
+
+  .genres.busy header p {
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .genres.busy header p:has(+ h1) {
+    margin-bottom: 0;
+    font-size: 14px;
+  }
+
+  .genres.busy .choices {
+    gap: 8px;
+  }
+
+  .genres.busy .choices :is(.round, .main) {
+    height: 44px;
+    min-height: 0;
+  }
+
+  .genres.busy .choices .round {
+    width: 44px;
+  }
+
+  .genres.busy .choices .main {
+    padding: 0 20px;
+    font-size: 16px;
+  }
+
+  .genres.busy .choices .link {
+    font-size: 14px;
+  }
+
+  .genres.busy .answers {
+    gap: 8px;
+  }
+
+  .genres.busy .answers button {
+    min-height: 44px;
+  }
+
+  .genres.busy .scroller {
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-height: 700px) and (min-width: 640px) {
+  .genres.busy > header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .genres.busy .answers {
+    grid-area: 1 / 2 / span 2;
+    min-width: 330px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glints {
+    display: none;
+  }
+}
+
+/* ── One genre ───────────────────────────────────────────────────────── */
+
+.composer .habits {
+  grid-template-columns: none;
+}
+
+.composer .habits li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border-radius: 18px;
+}
+
+.composer .players.habits button:not(.switch) {
+  display: grid;
+  gap: 1px;
+  min-height: 54px;
+  padding: 6px 0 6px 16px;
+  border-radius: 18px;
+}
+
+.composer .habits small {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.composer .habits strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.composer .habits .resting strong {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.composer .players.habits .switch {
+  flex: none;
+  min-height: 54px;
+  padding: 0 14px;
+  border-radius: 18px;
+}
+
+.composer .switch i {
+  width: 42px;
+  height: 25px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 246, 230, 0.2);
+  transition: background 160ms ease;
+}
+
+.composer .switch i::before {
+  display: block;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--ink-soft);
+  content: "";
+  transition: transform 160ms ease, background 160ms ease;
+}
+
+.composer .switch[aria-checked="true"] i {
+  background: var(--ember);
+}
+
+.composer .switch[aria-checked="true"] i::before {
+  background: #2a1a08;
+  transform: translateX(17px);
+}
+
+.composer .panel a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration-color: var(--water);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.composer .heirs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+
+.composer .works {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  line-height: 1.4;
+  list-style: none;
+}
+
+/* Every stop of the river, as a thread of beads. */
+.composer .rail.stops {
+  justify-content: flex-start;
+  width: max-content;
+  max-width: calc(100% - var(--side) - 40px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.composer .stops a {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 34px;
+  min-height: 42px;
+}
+
+.composer .stops [aria-current],
+.composer .stops [aria-current]:hover {
+  padding: 0 16px 0 13px;
+  background: rgba(255, 246, 230, 0.14);
+  color: var(--ink);
+}
+
+.composer .stops i,
+.composer .stops [aria-current] i {
+  position: static;
+  width: 11px;
+  height: 11px;
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--water);
+}
+
+.composer .stops i.found {
+  background: var(--water);
+}
+
+.composer .stops a:hover i {
+  transform: scale(1.35);
+}
+
+.composer .stops .chart {
+  min-width: 44px;
+  padding: 0 14px 0 11px;
+}
+
+/* The thread is longer than a phone, and than what the panel leaves on a tablet: the way back to the map stays in sight. */
+@media (max-width: 1110px) {
+  .composer .stops .chart {
+    position: sticky;
+    z-index: 1;
+    left: -5px;
+    padding: 0 16px;
+    border-radius: 0;
+    background: linear-gradient(90deg, #0c1232 76%, transparent);
+  }
+}
+
+/* ── The mixing table ────────────────────────────────────────────────── */
+
+.genres.mixer {
+  --radius: 48px;
+  display: block;
+}
+
+.mixer > header {
+  min-height: 0;
+  padding: 22px max(28px, 50% - 680px) 14px;
+}
+
+.mixer h1 {
+  margin: 2px 0 6px;
+}
+
+.mixer .ideas h2 {
+  margin-bottom: 8px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mixer .ideas div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 500px;
+}
+
+.mixer .ideas button {
+  flex: none;
+}
+
+.mixer .ideas [aria-pressed="true"] {
+  border-color: var(--ember);
+  background: rgba(255, 217, 138, 0.18);
+}
+
+.mixer .table {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: var(--side) repeat(4, minmax(0, 1fr)) var(--rosette);
+  column-gap: var(--gap);
+  margin: 0 max(28px, 50% - 680px) 28px;
+}
+
+.mixer .waters {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mixer .waters .stream {
+  opacity: 0.9;
+}
+
+.mixer .table::before {
+  position: absolute;
+  z-index: -1;
+  inset: var(--head) calc(var(--rosette) + var(--gap)) 0 0;
+  background: repeating-linear-gradient(rgba(255, 246, 230, 0.09) 0 1px, transparent 1px var(--row));
+  content: "";
+}
+
+.mixer .column {
+  position: relative;
+  display: grid;
+  grid-template: var(--head) / minmax(0, 1fr);
+  grid-auto-rows: var(--row);
+  align-items: center;
+}
+
+.mixer .column > strong {
+  padding-left: 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mixer .names {
+  grid-template-rows: none;
+  padding-top: var(--head);
+}
+
+.kit.mixer .names button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  font-family: var(--display);
+  font-size: 17px;
+  text-align: left;
+}
+
+.kit.mixer .names button:hover {
+  background: none;
+  color: var(--ember);
+}
+
+.kit.mixer label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: calc(var(--row) - 6px);
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  line-height: 1.12;
+  cursor: pointer;
+}
+
+.kit.mixer label:hover {
+  background: rgba(255, 246, 230, 0.09);
+  color: var(--ink);
+}
+
+.kit.mixer label:has(:checked) {
+  background: var(--water);
+  color: #10143a;
+  font-weight: 600;
+}
+
+.mixer label i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--water);
+}
+
+.mixer label:has(:checked) i {
+  background: #10143a;
+  box-shadow: none;
+}
+
+.mixer .result {
+  position: absolute;
+  right: 0;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: var(--rosette);
+  text-align: center;
+}
+
+.mixer .result .disc {
+  width: 100%;
+  aspect-ratio: 1;
+  box-shadow: 0 0 0 2px var(--ember), 0 0 40px -4px var(--ember);
+}
+
+.mixer .result .round {
+  width: 56px;
+  height: 56px;
+}
+
+.mixer .result .link {
+  align-self: center;
+}
+
+.mixer .result .aside:empty {
+  margin-top: -12px; /* no gap for nothing */
+}
+
+/* Out of its panel, the page is what scrolls. */
+.mixer > .notice {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  margin: 8px max(16px, 50% - 680px) 0;
+  background: #3c2c3c;
+}
+
+/* On a small screen, the music goes to the foot of the page: out of the way, but always at hand. */
+.mixer.small > header {
+  grid-template-columns: none;
+  gap: 12px;
+  padding: 16px 16px 8px;
+}
+
+.mixer.small .ideas {
+  min-width: 0;
+}
+
+.mixer.small .ideas div {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: none;
+  margin: 0 -16px;
+  padding: 0 16px;
+  scrollbar-width: none;
+}
+
+.mixer.small .table {
+  grid-template-columns: var(--side) repeat(4, minmax(0, 1fr));
+  margin: 0 16px;
+}
+
+.mixer.small .table::before {
+  right: 0;
+}
+
+.mixer.small .result {
+  position: sticky;
+  bottom: 0;
+  grid-column: 1 / -1;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: start;
+  gap: 2px 14px;
+  width: auto;
+  margin: 12px -16px 0;
+  padding: 12px 16px 14px;
+  background: rgba(11, 18, 48, 0.9);
+  backdrop-filter: blur(12px);
+  text-align: left;
+}
+
+.mixer.small .result .disc {
+  grid-row: 1 / span 2;
+}
+
+.mixer.small .result h2 {
+  font-size: 18px;
+}
+
+.mixer.small .result .round {
+  grid-area: 1 / 3 / span 2;
+}
+
+.mixer.small .result :is(.link, .aside) {
+  grid-area: 2 / 2;
+  min-height: 24px;
+  margin: 0;
+}
+
+/* On a phone, there is no room for the words of the table: screen readers still say them. */
+.mixer.wordless {
+  --radius: 34px;
+}
+
+/* The longest name is wider than its column. */
+.mixer.wordless .column > strong {
+  justify-self: center;
+  padding: 0;
+  font-size: 11.5px;
+}
+
+.kit.mixer.wordless label {
+  justify-content: center;
+  padding: 0;
+}
+
+.mixer.wordless label i {
+  width: 14px;
+  height: 14px;
+}
+
+.mixer.wordless label span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 359px) {
+  .mixer .column:nth-of-type(odd) > strong {
+    align-self: start;
+  }
+
+  .mixer .column:nth-of-type(even) > strong {
+    align-self: end;
+  }
+
+  .mixer .column:last-of-type > strong {
+    justify-self: end;
+  }
+}

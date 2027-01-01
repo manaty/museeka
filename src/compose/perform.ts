@@ -1,8 +1,8 @@
-import { melodyOf, type SungNote } from "./melody";
+import { answersOf, melodyOf, type SungNote } from "./melody";
 import { DRUM_RINGS, layersOf, type Block, type Part, type Piece, type Ring, type Section } from "./piece";
-import { barOf, beatOf, stepSeconds, weightOf } from "./rhythm";
+import { barOf, beatOf, stepSeconds, swung, weightOf } from "./rhythm";
 import { chordTones, climb, inChord, mod, scaleUnder, type Chord } from "./theory";
-import { homeOf, PARTS, shiftOf, type PartId, type VoiceId } from "./voices";
+import { homeOf, longestOf, PARTS, shiftOf, type PartId, type VoiceId } from "./voices";
 
 /** One note as it is played. `at` and `length` are in steps, `velocity` goes up to 1. */
 export type Sound = {
@@ -14,6 +14,8 @@ export type Sound = {
   velocity: number;
   /** Seconds the player is late, as people are. */
   nudge: number;
+  /** A note of the blues: who can bend a note slides into it. */
+  blue?: boolean;
 };
 /** Sounds come in the order they are heard: who renders them cannot go back in time. */
 export type Performance = { sounds: Sound[]; length: number };
@@ -26,8 +28,9 @@ const fold = (pitch: number, lowest: number) => lowest + mod(pitch - lowest, 12)
 
 /** Home of a line, not lower than `lowest`. */
 const homeIn = (piece: Piece, lowest = 60) => fold(piece.tonic, lowest);
-/** The home a melody is sung from, where its voice sounds best. */
-export const homeOfMelody = (piece: Piece) => homeIn(piece, homeOf(piece.parts.find(({ id }) => id === "melody")!.voice));
+/** The home a part is sung from, where its voice sounds best. */
+const homeOfPart = (piece: Piece, part: PartId) => homeIn(piece, homeOf(piece.parts.find(({ id }) => id === part)!.voice));
+export const homeOfMelody = (piece: Piece) => homeOfPart(piece, "melody");
 
 type Hit = { bar: number; step: number; length: number; lane: number; chord: Chord; next: Chord };
 
@@ -139,13 +142,14 @@ function playMelody(piece: Piece, melody: SungNote[]): Sound[] {
   const home = homeOfMelody(piece);
   const steps = melody.map(({ step }) => step);
   const [low, high] = [Math.min(...steps), Math.max(...steps)];
-  return melody.map(({ at, length, step, semitones }) => ({
+  return melody.map(({ at, length, step, semitones, blue }) => ({
     part: "melody",
     at,
     length: length * 0.98,
     midi: home + semitones,
     velocity: 0.6 + 0.16 * weightOf(piece.meter, at) + (0.16 * (step - low)) / Math.max(1, high - low),
-    nudge: 0
+    nudge: 0,
+    blue
   }));
 }
 
@@ -210,7 +214,17 @@ function echo(piece: Piece, section: Section, melody: SungNote[]): Sound[] {
   });
 }
 
-const COUNTERS = { thread, shadow, echo };
+/** Someone who listens, and says in each silence what the melody has just said, in the octave where they are at ease. */
+function answer(piece: Piece, section: Section): Sound[] {
+  const notes = answersOf(piece, section);
+  const middle = notes.reduce((sum, { semitones }) => sum + semitones, 0) / Math.max(1, notes.length);
+  const home = homeOfPart(piece, "counter") - 12 * Math.round((middle - 5) / 12);
+  return notes.map(({ at, length, semitones, blue }) => ({
+    part: "counter", at, length: length * 0.96, midi: home + semitones, velocity: 0.6 + 0.14 * weightOf(piece.meter, at), nudge: 0, blue
+  }));
+}
+
+const COUNTERS = { thread, shadow, echo, answer };
 
 function playDrums(piece: Piece, section: Section): Sound[] {
   return DRUM_RINGS.flatMap((ring) =>
@@ -226,10 +240,10 @@ function playDrums(piece: Piece, section: Section): Sound[] {
 }
 
 /** Seconds between two fingers of a chord, for the voices that roll them. */
-const ROLL: Partial<Record<VoiceId, number>> = { guitar: 0.016, piano: 0.006 };
+const ROLL: Partial<Record<VoiceId, number>> = { guitar: 0.016, piano: 0.006, saloon: 0.006, epiano: 0.004, harpsichord: 0.022, electric: 0.009, drive: 0.007, muted: 0.005 };
 /** Seconds a player may stray from the beat. Machines never do. */
 const STRAY: Record<PartId, number> = { pad: 0, bass: 0.005, cascade: 0.006, melody: 0.01, counter: 0.012, drums: 0.004 };
-const MACHINES = new Set<VoiceId>(["chip", "chipbass", "retro"]);
+const MACHINES = new Set<VoiceId>(["chip", "chipbass", "retro", "club"]);
 
 /** A number from -1 to 1 that a given note always gets, whatever changes around it. */
 function whim(part: PartId, at: number, midi: number): number {
@@ -240,14 +254,16 @@ function whim(part: PartId, at: number, midi: number): number {
 /** Pitches people hear and files can hold. A line drawn beyond them is played an octave or more away. */
 const heardAs = (midi: number) => (midi < 12 ? fold(midi, 12) : midi > 120 ? fold(midi, 109) : midi);
 
-/** Gives a part the hands of its player: register, rolled chords, tiny delays and accents. */
-function interpret(sounds: Sound[], { voice }: Part): Sound[] {
+/** Gives a part the hands of its player: register, short notes, rolled chords, tiny delays and accents. */
+function interpret({ meter, tempo }: Piece, sounds: Sound[], { voice }: Part): Sound[] {
   const machine = MACHINES.has(voice);
+  const longest = longestOf(voice) / stepSeconds(meter, tempo);
   return sounds.map((sound) => {
-    const { part, at, midi, velocity, nudge } = sound;
+    const { part, at, length, midi, velocity, nudge } = sound;
     const mood = machine ? 0 : whim(part, at, midi);
     return {
       ...sound,
+      length: Math.min(length, longest),
       midi: heardAs(midi + shiftOf(part, voice)),
       velocity: Math.min(1, velocity * (1 + mood * 0.05)),
       nudge: nudge * (ROLL[voice] ?? 0) + (mood + (machine ? 0 : 1)) * STRAY[part]
@@ -265,7 +281,7 @@ function playSection(piece: Piece, section: Section): Map<PartId, Sound[]> {
     counter: () => COUNTERS[piece.counter](piece, section, melody),
     drums: () => playDrums(piece, section)
   };
-  return new Map(layersOf(piece).map((part) => [part.id, interpret(played[part.id](), part)]));
+  return new Map(layersOf(piece).map((part) => [part.id, interpret(piece, played[part.id](), part)]));
 }
 
 /** A roll of drums over the last beat, to announce what comes. It leaves alone the drums already struck: no hand strikes twice at once. */
@@ -279,6 +295,13 @@ function fill(piece: Piece, end: number, struck: Sound[]): Sound[] {
     velocity: 0.4 + (0.4 * index) / beat,
     nudge: 0
   })).filter(({ at, midi }) => !struck.some((sound) => sound.part === "drums" && sound.at === at && sound.midi === midi));
+}
+
+/** Moves every note to the moment it is heard, in music that swings. */
+function dance({ meter, swing }: Piece, sounds: Sound[]): Sound[] {
+  if (!swing) return sounds;
+  const lean = (at: number) => swung(meter, swing, at);
+  return sounds.map((sound) => ({ ...sound, at: lean(sound.at), length: lean(sound.at + sound.length) - lean(sound.at) }));
 }
 
 /** Steps from the start of the piece to each passage of the tide, then to its end. */
@@ -325,7 +348,7 @@ export function perform(piece: Piece): Performance {
     }
     return passage;
   });
-  return { sounds: sounds.sort((a, b) => a.at - b.at), length: starts.at(-1)! };
+  return { sounds: dance(piece, sounds).sort((a, b) => a.at - b.at), length: starts.at(-1)! };
 }
 
 /** One section over and over, with every part, to work on it. */

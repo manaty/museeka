@@ -12,7 +12,7 @@
   import { isWhole, passageAt, presenceIn, sample } from "../compose/listening";
   import type { Approach, Edit, Hand, Taste } from "../compose/tool";
   import { words } from "../compose/words";
-  import { Axle } from "./axle";
+  import { Axle, turnOf } from "./axle";
   import { aim, courseIn, glide, type Shot } from "./camera";
   import { handlesIn, type Handle } from "./handles";
   import { echoOf, move, nudge, sameMusic, shine, sourceOf, type Echo, type Grip, type Nudge } from "./hands";
@@ -242,8 +242,7 @@
     const up = start.y - last.y;
     let by = 0;
     if (grip.kind === "wheel") {
-      const turnOf = ({ x, y }: Point) => Math.atan2(x - shot.wheel.x, shot.wheel.y - y) / 2 / Math.PI;
-      const turned = mod(turnOf(last) - turnOf(before) + 0.5, 1) - 0.5;
+      const turned = turnOf(shot.wheel, before, last);
       drag.turned += turned;
       axle.turn += turned;
       by = Math.round(drag.turned * NOTCHES);

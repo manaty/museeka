@@ -1,6 +1,6 @@
 import type { Gesture } from "../../compose/advice";
-import { excerpt, passages, perform, rehearse, type Sound } from "../../compose/perform";
-import { layersOf, type Piece } from "../../compose/piece";
+import { DRUMS, excerpt, passages, perform, rehearse, type Sound } from "../../compose/perform";
+import { DRUM_RINGS, layersOf, type Piece, type RingId } from "../../compose/piece";
 import type { Programme } from "../../compose/sound/player";
 import { mod } from "../../compose/theory";
 import { during } from "../../compose/tide";
@@ -60,6 +60,24 @@ export function programmeIn(piece: Piece, gesture: Gesture | null, passage: numb
   return { piece: near, performance: rehearse(withParts(near, shaped, wakenIn(piece, passage)), piece.tide[passage].section), focus: inFront(shaped) };
 }
 
+/** Who plays in the wheel: its rings, and the melody that goes with them. */
+export type Instrument = RingId | "melody";
+
+/** The part of the piece an instrument belongs to. */
+export const partOf = (instrument: Instrument): PartId =>
+  instrument === "bass" || instrument === "cascade" || instrument === "melody" ? instrument : instrument === "chords" ? "pad" : "drums";
+
+/** Lets some instruments rest, so that the others are heard better. A fader answers at once, even during a long chord, but all the drums share one: their rings are told apart note by note. */
+export function without({ piece, performance, focus }: Programme, resting: readonly Instrument[]): Programme {
+  const still = DRUM_RINGS.filter((ring) => resting.includes(ring)).map((ring) => DRUMS[ring]);
+  const parts = resting.map(partOf).filter((part) => part !== "drums");
+  return {
+    piece,
+    performance: { ...performance, sounds: performance.sounds.filter(({ part, midi }) => part !== "drums" || !still.includes(midi)) },
+    focus: { ...focus, ...Object.fromEntries(parts.map((part) => [part, 0])) }
+  };
+}
+
 /** How present each part looks in a land: as much as it is heard, and less around the passage a hand works on. */
 export function presenceIn(piece: Piece, gesture: Gesture | null, passage: number, intensity: number | null = null): (part: PartId, at: number) => number {
   const shaped = gesture && SHAPED[gesture];
@@ -86,4 +104,16 @@ export function sameMoment(piece: Piece, step: number, section: number, [from, t
   if (isWhole(to)) return passage < 0 ? 0 : starts[passage] + step;
   const { length } = rehearse(piece, section);
   return mod(step - starts[passageAt(piece, step)], length);
+}
+
+/** Milliseconds before a page says that instruments are on their way: most are here before anyone notices. */
+const PATIENCE = 300;
+
+/** Asked at every image, tells whether what is waited for has been long to come. */
+export function patience(): (waiting: boolean, time: number) => boolean {
+  let ready = 0;
+  return (waiting, time) => {
+    if (!waiting) ready = time;
+    return time - ready > PATIENCE;
+  };
 }

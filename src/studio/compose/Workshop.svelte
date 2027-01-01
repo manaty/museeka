@@ -4,14 +4,14 @@
   import { cueOf, type CueId } from "../../compose/game";
   import { passages, type Sound } from "../../compose/perform";
   import { cellSize, type Piece } from "../../compose/piece";
-  import { barOf } from "../../compose/rhythm";
+  import { barOf, unswung } from "../../compose/rhythm";
   import { Player, playOnce } from "../../compose/sound/player";
   import { mod } from "../../compose/theory";
   import { bringBack, during, firstOf } from "../../compose/tide";
   import { t } from "../../ui/i18n";
   import Land from "../world/Land.svelte";
   import Skyline from "../world/Skyline.svelte";
-  import { isWhole, passageAt, programmeFor, programmeIn, sameMoment } from "./listening";
+  import { isWhole, passageAt, programmeFor, programmeIn, sameMoment, without, type Instrument } from "./listening";
   import Tool from "./Tool.svelte";
   import type { Approach, Hand } from "./tool";
   import { words } from "./words";
@@ -28,8 +28,14 @@
   export let land = false;
   /** Only the drawing, without the controls that repeat it. */
   export let bare = false;
+  /** Not even those a lesson needs. The colours of the wheel still have to be named. */
+  export let alone = false;
+  /** Whatever the gesture, the whole piece is heard, as it is. The drawing follows it from section to section. */
+  export let whole = false;
   /** The music is there to be heard, not changed. */
   export let locked = false;
+  /** The instruments of the wheel that rest, so that the others are heard better. */
+  export let resting: Instrument[] = [];
   export let notice = "";
   export let playing = false;
 
@@ -52,7 +58,7 @@
   /** When the drawing was first seen. */
   let seen = Infinity;
   let tuning = false;
-  /** The step being heard, null in silence. */
+  /** The step being heard, as it is written, null in silence. */
   let at: number | null = null;
   /** The same in the whole piece, and where a land waits for the music. */
   let now: number | null = null;
@@ -89,7 +95,7 @@
   /** In a land, most gestures work on one passage, in its own light. */
   $: near = land && !isWhole(gesture);
   $: lit = near ? during(piece, passage) : piece;
-  $: programme = land ? programmeIn(piece, gesture, passage, intensity) : programmeFor(piece, gesture, section, intensity);
+  $: programme = without(land ? programmeIn(piece, gesture, passage, intensity) : programmeFor(piece, whole ? null : gesture, section, intensity), resting);
   $: if (programme) void player.refresh().catch(noSound);
 
   onMount(() => {
@@ -108,9 +114,14 @@
     seen = Math.min(seen, time);
     playing = player.playing;
     tuning = player.wanted && !playing;
-    at = player.position();
+    const heard = player.position();
+    at = heard === null ? null : unswung(piece.meter, piece.swing, heard);
     now = at === null ? null : at + (near ? starts[passage] : 0);
     if (now !== null) place = now;
+    if (!whole || isWhole(gesture) || at === null) return;
+    const heardIn = passageAt(piece, at);
+    section = piece.tide[heardIn].section;
+    at -= starts[heardIn];
   }
 
   function reopen({ id }: Piece) {
@@ -138,7 +149,7 @@
     const before = passage;
     if (land && isWhole(shown)) passage = shown === "tide" ? chosen : passageAt(piece, place);
     passage = to.passage ?? passage;
-    if (isWhole(shown) !== isWhole(next)) {
+    if (!whole && isWhole(shown) !== isWhole(next)) {
       const there = isWhole(next) ? before : passage;
       player.carry((step) => (land ? sameMoment(piece, step, piece.tide[there].section, [shown, next], there) : sameMoment(piece, step, section, [shown, next])));
     }
@@ -209,6 +220,11 @@
     await player.play(from).catch(noSound);
   }
 
+  /** Goes on on the same beat in a piece that counts otherwise. `there` tells where a step of this one is in the next one. */
+  export function carry(there: (step: number) => number) {
+    player.carry(there);
+  }
+
   /** Starts again from the first note. */
   export function replay() {
     player.stop();
@@ -260,6 +276,7 @@
 
   function write(index: number) {
     section = index;
+    chosen = 0;
     cell = null;
     hand = undefined;
   }
@@ -361,7 +378,7 @@
 <div class="kit maker composer" class:locked class:land class:closer={land && gesture} bind:this={root} on:pointerdown|capture={onPress} on:touchend|capture={onLift} on:click|capture={onClick} on:beforetoggle|capture={() => (turned = true)} data-gesture={gesture} data-testid="composer">
   {#if land}<Land bind:this={ground} {piece} {gesture} {passage} bind:chosen {cell} {now} bind:place {intensity} {edit} {taste} {seek} {approach} bind:held bind:keyed />{/if}
   {#if gesture}
-    <Tool {gesture} piece={lit} {section} {at} edit={editLit} {taste} {seek} {cell} onCell={writeCell} {intensity} onIntensity={setIntensity} {cue} onCue={playCue} {quiet} {bare} {locked} landed={land} bind:chosen>
+    <Tool {gesture} piece={lit} {section} {at} edit={editLit} {taste} {seek} {cell} onCell={writeCell} {intensity} onIntensity={setIntensity} {cue} onCue={playCue} {quiet} {bare} {alone} {locked} landed={land} bind:chosen bind:resting>
       <svelte:fragment slot="top">
         {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
         <slot name="top" {lit} {section} {passage} {cell} />
@@ -384,7 +401,7 @@
     <div class="where">
       {#if land}
         <Skyline {piece} passage={near || gesture === "tide" ? passage : passageAt(piece, now ?? place)} at={now ?? place} onPassage={goTo} />
-      {:else if !isWhole(gesture) && piece.sections.length > 1}
+      {:else if !whole && !isWhole(gesture) && piece.sections.length > 1}
         <div class="segments" role="radiogroup">
           {#each piece.sections as _, index}
             <label><input class="visually-hidden" type="radio" name="section" value={index} checked={index === section} on:change={() => write(index)} aria-label={words.section("ABC"[index])} />{"ABC"[index]}</label>

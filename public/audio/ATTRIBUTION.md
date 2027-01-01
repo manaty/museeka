@@ -19,9 +19,13 @@ Instrument playback uses selected MP3 samples from the `tonejs-instruments` fami
 - `tonejs-instrument-cello-mp3`
 - `tonejs-instrument-guitar-nylon-mp3`
 - `tonejs-instrument-french-horn-mp3`
+- `tonejs-instrument-guitar-electric-mp3`
+- `tonejs-instrument-saxophone-mp3`
+- `tonejs-instrument-trumpet-mp3`
+- `tonejs-instrument-harmonium-mp3`
 
 Package code is MIT licensed. The samples are credited by the upstream [`tonejs-instruments`](https://github.com/Makefully-Studios/tonejs-instruments) project as CC BY 3.0. Music taken away from the Studio comes with a `CREDITS.txt` that names the recordings it uses.
 
-The other voices of the composer (mist, choir, music box, ocarina, synthesizers and drums) are made by `src/compose/sound/`, without any recording.
+The other voices of the composer (mist, choir, music box, ocarina, harpsichord, electric piano, organ, synthesizers and drums) are made by `src/compose/sound/`, without any recording.
 
-The lessons quote famous tunes in the public domain. They are listed in `src/compose/lessons.ts`.
+The lessons quote famous tunes in the public domain. They are listed in `src/compose/lessons.ts`. The chapter on genres dresses one of them, "Ah ! vous dirai-je, maman" (1761), in fifteen ways of its own (`src/compose/genres.ts`): no recent work is quoted.

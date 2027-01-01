@@ -2,6 +2,8 @@
 
 .trail {
   position: relative;
+  display: grid;
+  grid-template: minmax(660px, 1fr) / minmax(0, 1fr);
   height: 100%;
   overflow: hidden auto;
   background: radial-gradient(120% 90% at 50% 25%, #2b2768, #141a4a 55%, #090e28);
@@ -39,10 +41,55 @@
   min-height: 52px;
 }
 
+/* The other chapter: the river of genres, in small, at the foot of the way and never on it. */
+.trail .door {
+  z-index: 1;
+  grid-area: 1 / 1;
+  place-self: end;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: min(30vw, clamp(290px, 44vh, 460px));
+  margin: 0 max(28px, 50% - 566px) 30px;
+  color: inherit;
+  text-align: center;
+  text-decoration: none;
+}
+
+.trail .door:hover {
+  filter: brightness(1.2);
+}
+
+.trail .door .waters {
+  width: 100%;
+  height: auto;
+}
+
+.trail .door circle {
+  fill: #141a4a;
+  stroke: var(--water);
+  stroke-width: 6;
+}
+
+.trail .door .found {
+  fill: var(--water);
+}
+
+.trail .door strong {
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 400;
+}
+
+.trail .door span {
+  color: var(--ink-soft);
+  font-size: 14px;
+  text-wrap: balance;
+}
+
 .trail .way {
   position: relative;
-  height: 100%;
-  min-height: 560px;
+  grid-area: 1 / 1;
 }
 
 .trail .way > svg {
@@ -246,11 +293,39 @@
   fill: currentColor;
 }
 
-@media (max-width: 820px) {
+@media (max-width: 700px) {
+  .trail {
+    display: block;
+  }
+
   .trail > header {
     position: static;
     width: auto;
     padding: 28px 20px 0;
+  }
+
+  .trail .door {
+    grid-template: auto auto / 128px minmax(0, 1fr);
+    align-items: end;
+    justify-items: start;
+    gap: 2px 18px;
+    width: auto;
+    margin: 26px 20px 6px;
+    text-align: left;
+  }
+
+  .trail .door .waters {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .trail .door strong {
+    font-size: 21px;
+    line-height: 1.2;
+  }
+
+  .trail .door span {
+    align-self: start;
   }
 
   .trail .way {
@@ -265,7 +340,7 @@
     grid-template-columns: 56px auto;
     justify-items: start;
     align-items: center;
-    width: 236px;
+    width: min(236px, 100vw - 116px); /* the highest note leaves less room */
     text-align: left;
   }
 

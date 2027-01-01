@@ -19,7 +19,7 @@ async function visit(language = "en-US") {
 }
 
 const ids = (invitations: Array<{ id: string }>) => invitations.map(({ id }) => id);
-const ROUND = ["island", "world", "compose", "land", "midi", "learn", "stones", "objects", "melody", "corpus"];
+const ROUND = ["island", "world", "compose", "genres", "land", "midi", "learn", "stones", "objects", "melody", "corpus"];
 
 describe("the invitations to the Studio", () => {
   beforeEach(() => window.localStorage.clear());
@@ -34,7 +34,7 @@ describe("the invitations to the Studio", () => {
     (await visit()).pauses(2);
     const { nextInvitation, pauses } = await visit();
     expect([nextInvitation().id, nextInvitation().id]).toEqual(["compose", "compose"]);
-    expect(ids(pauses(2))).toEqual(["compose", "land"]);
+    expect(ids(pauses(2))).toEqual(["compose", "genres"]);
   });
 
   it("do not ask for a first island from someone who has one", async () => {

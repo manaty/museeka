@@ -21,6 +21,7 @@
   export let taste: Taste;
   export let onCell: (cell: number | null) => void = () => {};
   export let bare = false;
+  export let alone = false;
   export let locked = false;
   /** The land is the drawing: only the controls show. */
   export let landed = false;
@@ -63,6 +64,8 @@
   $: x = (figure: Figure, step: number) => mix(figure.left + inner.x, figure.left + frame.width - inner.x, step / size);
   $: y = (figure: Figure, step: number) => mix(figure.top + frame.height - inner.bottom, figure.top + inner.top, (step - low) / Math.max(1, high - low));
   $: trace = (figure: Figure, notes: ThemeNote[]) => smooth(notes.map(({ at, step }) => ({ x: x(figure, at), y: y(figure, step) })));
+  /** At seven pixels a letter, a description that would run into the next figure is left out. */
+  $: caption = (index: number, about: string) => (`${index}. ${about}`.length * 7 < frame.width - inner.x ? `${index}. ${about}` : index);
   $: star = (length: number) => (room.small ? 0.62 : 1) * (6 + 5 * Math.sqrt(length / beatOf(meter)));
 
   $: turn = at === null ? -1 : Math.floor(at / size);
@@ -204,7 +207,7 @@
               <path class="mark" d="M-7 0V-7L0-13 7-7V0Z" transform={`translate(${x(figure, last.at) + (room.small ? 14 : 26)} ${y(figure, last.step) + 3})`} />
             {/if}
           {/if}
-          <text class="edge" x={figure.left + inner.x} y={figure.top + frame.height - (room.small ? 9 : 16)}>{index + 1}{#if !room.small || columns < 4}. {describe(figure.cell)}{/if}</text>
+          <text class="edge" x={figure.left + inner.x} y={figure.top + frame.height - (room.small ? 9 : 16)}>{caption(index + 1, describe(figure.cell))}</text>
         </g>
       {/each}
       {#if turn >= 0 && figures[turn]?.notes.length}
@@ -217,18 +220,20 @@
 
 <aside class="panel">
   <slot name="top" />
-  <section class="field">
-    <h2>{texts.cellName(chosen + 1)} <small>{describe(cell)}</small></h2>
-    <div class="turns">
-      {#each turns as { id, on, act, ...rest }}
-        <button aria-pressed={id === "up" || id === "down" ? undefined : on} disabled={locked || ("off" in rest && rest.off)} on:click={act} data-testid={`turn-${id}`}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={GLYPHS[id]} /></svg>
-          {id === "own" && on ? texts.follow : texts.turns[id]}
-        </button>
-      {/each}
-    </div>
-    {#if cell.own && !locked && !bare}<button class="link" on:click={() => onCell(chosen)}>{texts.edit}</button>{/if}
-  </section>
+  {#if !alone}
+    <section class="field">
+      <h2>{texts.cellName(chosen + 1)} <small>{describe(cell)}</small></h2>
+      <div class="turns">
+        {#each turns as { id, on, act, ...rest }}
+          <button aria-pressed={id === "up" || id === "down" ? undefined : on} disabled={locked || ("off" in rest && rest.off)} on:click={act} data-testid={`turn-${id}`}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={GLYPHS[id]} /></svg>
+            {id === "own" && on ? texts.follow : texts.turns[id]}
+          </button>
+        {/each}
+      </div>
+      {#if cell.own && !locked && !bare}<button class="link" on:click={() => onCell(chosen)}>{texts.edit}</button>{/if}
+    </section>
+  {/if}
 
   {#if !bare}
     <section class="field">
