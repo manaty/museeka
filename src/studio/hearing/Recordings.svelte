@@ -2,27 +2,28 @@
   import { tick } from "svelte";
   import type { StoredMidi } from "../storage";
   import Listening from "./Listening.svelte";
+  import type { Tape } from "./tape";
 
-  /** Recordings waiting to be heard, the first one first. */
-  export let files: File[];
+  /** Songs waiting to be heard, the first one first: files, or tapes that are still being recorded. */
+  export let songs: Array<File | Tape>;
   export let onKeep: (midi: StoredMidi) => void;
 
   /** What had the focus before the first one. */
   let opener: Element | null = null;
-  $: if (files.length > 0) opener ??= document.activeElement;
+  $: if (songs.length > 0) opener ??= document.activeElement;
 
   async function next() {
-    files = files.slice(1);
-    if (files.length > 0) return;
+    songs = songs.slice(1);
+    if (songs.length > 0) return;
     await tick();
     if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
     opener = null;
   }
 </script>
 
-{#each files.slice(0, 1) as file (file)}
+{#each songs.slice(0, 1) as song (song)}
   <Listening
-    {file}
+    {song}
     onKeep={(midi) => {
       void next();
       onKeep(midi);

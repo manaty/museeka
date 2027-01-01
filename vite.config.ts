@@ -8,7 +8,8 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
-        main: resolve(__dirname, "index.html"),
+        home: resolve(__dirname, "index.html"),
+        island: resolve(__dirname, "island/index.html"),
         studio: resolve(__dirname, "studio/index.html")
       }
     }

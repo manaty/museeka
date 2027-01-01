@@ -6,7 +6,6 @@
   import { findRecurringMotifs } from "../../melody/analysis/motifs";
   import { collapseRepeatedAttacks, transposeFinalRun } from "../../melody/transform";
   import { midiToNoteName, sortMelodyNotes, type Melody } from "../../melody/types";
-  import { navigate } from "../router";
 
   const PPQ = 480;
   const STEP_TICKS = PPQ / 2;
@@ -257,7 +256,7 @@
     </div>
   </section>
 
-  <button class="back" on:click={() => navigate("home")}>{t("studio_back_to_home")}</button>
+  <a class="back" href="../">{t("studio_back_to_home")}</a>
 </section>
 
 <style>
@@ -300,7 +299,6 @@
   .ab-grid article { background: #22231f; border-radius: .65rem; padding: 1rem; display: grid; gap: .55rem; }
   .ab-grid h3 { margin: 0; font-size: .95rem; }
   .ab-grid span { color: #92938b; font-size: .82rem; }
-  .back { margin-top: 1.4rem; }
   @media (max-width: 800px) {
     .melody-lab { padding: 1rem; }
     .lab-header { display: grid; }

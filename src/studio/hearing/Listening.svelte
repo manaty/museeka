@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import { Recording } from "../../audio/Recording";
   import type { InstrumentId } from "../../core/types";
   import { usualLook } from "../../generation/stones";
-  import { LOWEST } from "../../hearing/heard";
-  import type { Understood } from "../../hearing/listen";
+  import { LOWEST, type Heard } from "../../hearing/heard";
   import { pickNotes, type HeardNote } from "../../hearing/notes";
+  import type { Understood } from "../../hearing/understood";
   import { voicesOf, type Voice } from "../../hearing/voices";
   import { writeHeard } from "../../hearing/write";
   import { extractMelodyCandidates } from "../../melody/extraction/extractor";
@@ -18,35 +18,50 @@
   import { loadLooks } from "../instruments/looks";
   import "../kit.css";
   import { download, makeMidiId, type StoredMidi } from "../storage";
-  import { lengthOf, listenTo, LONGEST, soundOf, together, type Listening } from "./ear";
+  import { bufferOf, HEAVIEST, listenTo, LONGEST, makeSense, soundOf, together, trackOf, type Work } from "./ear";
   import "./hearing.css";
-  import { glowOf, HIGHEST, paintGlow, paintMoments, paintRing, paintStars, prepared, starAt, starFrom, TURN, type Star, type View } from "./sky";
+  import { glowOf, HIGHEST, paintGlow, paintMoments, paintReading, paintRing, paintShade, paintStars, paintWave, prepared, starAt, starFrom, TURN, type Star, type View } from "./sky";
+  import { Tape } from "./tape";
   import { words } from "./words";
 
-  export let file: File;
+  /** A file, or a tape that is still being recorded. */
+  export let song: File | Tape;
   export let onKeep: (midi: StoredMidi) => void;
   export let onClose: () => void;
 
   type Phase = "opening" | "hearing" | "heard" | "failed";
   const MODES = ["original", "both", "notes"] as const;
   const VOICES: Voice[] = ["melody", "chords", "bass"];
+  const EDGES = ["from", "to"] as const;
+  type Edge = (typeof EDGES)[number];
   const PLAYERS = instrumentIds.filter((id) => id !== "woodblock");
   const LICENSE = `${import.meta.env.BASE_URL}licenses/basic-pitch.txt`;
 
   /** Pixels in a second of music, and how many seconds are in sight at most. */
   const PACE = 90;
   const MOST_SECONDS = 14;
-  /** Where the music is read in the view, from its left edge. */
+  /** Seconds in sight of a tape that is being recorded, at least: its sound is heard a few seconds later. */
+  const LEAST_SECONDS = 9;
+  /** Where the music is read in the view, from its left edge, and where it ends. */
   const READ_AT = 0.35;
+  const ENDS_AT = 0.96;
   const WAITING = "#8f9fff";
   /** Likelihood a note needs, from the most detail to the least. */
   const [ALL, FEW] = [0.3, 0.9];
   const needed = (detail: number) => FEW + (ALL - FEW) * detail;
   /** Seconds after which a note is missed, rather than played late: nobody follows the music while the page is out of sight. */
   const MISSED = 0.2;
+  /** Seconds after which a tape that hears nothing says so, and those its whole line shows at first. */
+  const HOPE = 8;
+  const SECOND_THOUGHTS = 6;
+  const FIRST_LINE = 60;
+  /** The shortest song that can be cut out, and how far an edge goes with one key. In seconds. */
+  const SHORTEST = 1;
+  const NUDGE = 0.1;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
-  const title = file.name.replace(/\.[^.]+$/, "").replace(/_/g, " ");
+  const live = song instanceof Tape;
+  let title = song instanceof File ? song.name.replace(/\.[^.]+$/, "").replace(/_/g, " ") : "";
   const listener = createListener();
   const looks = loadLooks();
   const colorOf = (instrument: InstrumentId) => (looks[instrument] ?? usualLook(instrument)).color;
@@ -55,16 +70,32 @@
   let heading: HTMLHeadingElement;
   let sky: HTMLCanvasElement;
   let strip: HTMLCanvasElement;
+  /** Its width changes when a phone is turned, and a phone held flat only has room for it once all is heard. */
+  let stripWidth = 0;
   let phase: Phase = "opening";
   let notice = "";
   let closed = false;
 
-  let listening: Listening | null = null;
+  let listening: Work<unknown> | null = null;
   let recording: Recording | null = null;
+  /** What is listened to, until all of it is heard. */
+  let tape: Tape | null = null;
+  /** Nothing more comes in: what is left of it is being heard. And whether the visitor decided so. */
+  let over = false;
+  let stopped = false;
   let glows: HTMLCanvasElement[] = [];
+  /** How far the sound is seen turning into notes. */
+  let reading = 0;
   let share = 0;
   let duration = 0;
+  let heard: Heard | null = null;
   let understood: Understood | null = null;
+  /** The part of it that is the song: an advertisement or some applause may be around. */
+  let kept: Record<Edge, number> = { from: 0, to: 0 };
+  let pulling: { edge: Edge; shift: number } | null = null;
+  let settling: ReturnType<typeof setTimeout> | undefined;
+  /** Whoever closes a tape loses it, so they are asked twice. */
+  let leaving = false;
 
   let detail = 0.65;
   let players: Record<Voice, InstrumentId> = { melody: "violin", chords: "piano", bass: "cello" };
@@ -78,7 +109,8 @@
   /** How many times instruments are being waited for. */
   let loading = 0;
   let frame = 0;
-  let before = performance.now();
+  const opening = performance.now();
+  let before = opening;
   let view: View = { from: 0, seconds: MOST_SECONDS, low: LOWEST, high: HIGHEST };
   let shine = { glow: 1, stars: 0 };
   let press: { x: number; y: number; time: number; moving: boolean } | null = null;
@@ -89,7 +121,9 @@
 
   const nameOf = ({ start, midi }: Pick<HeardNote, "start" | "midi">) => `${start.toFixed(3)} ${midi}`;
 
-  $: possible = (understood?.notes ?? []).map((note) => (nameOf(note) in decided ? { ...note, sure: decided[nameOf(note)] ? 1 : 0 } : note));
+  const inSong = (moment: number, { from, to }: typeof kept) => moment >= from && moment < to;
+
+  $: possible = (understood?.notes ?? []).filter(({ start }) => inSong(start, kept)).map((note) => (nameOf(note) in decided ? { ...note, sure: decided[nameOf(note)] ? 1 : 0 } : note));
   $: notes = pickNotes(possible, needed(detail));
   $: voices = voicesOf(notes);
   $: counts = VOICES.map((voice) => ({ voice, count: voices.filter((other) => other === voice).length })).filter(({ count }) => count > 0);
@@ -101,25 +135,34 @@
   ];
   $: pitches = phase === "heard" && notes.length > 0 ? notes.map(({ midi }) => midi) : [LOWEST + 2, HIGHEST - 2];
   $: range = { low: pitches.reduce((a, b) => Math.min(a, b)) - 2, high: pitches.reduce((a, b) => Math.max(a, b)) + 2 };
-  $: bars = understood ? understood.pulse.beats.filter((_, index) => (index - understood!.pulse.first) % understood!.pulse.bar === 0) : [];
+  $: bars = understood ? understood.pulse.beats.filter((beat, index) => (index - understood!.pulse.first) % understood!.pulse.bar === 0 && inSong(beat, kept)) : [];
   $: tempo = understood ? (understood.pulse.steady ? words.steady(Math.round(60 / (understood.pulse.beats[1] - understood.pulse.beats[0]))) : words.free) : "";
-  $: status = phase === "opening" ? words.opening : phase === "hearing" ? words.hearing : phase === "heard" ? `${words.heard(notes.length)}, ${tempo}` : "";
+  $: status = phase === "opening" ? words.opening : phase === "hearing" ? (over ? words.ending : duration > 0 ? words.hearing : words.waiting) : phase === "heard" ? `${words.heard(notes.length)}, ${tempo}` : "";
+  $: progress = phase !== "hearing" || duration === 0 ? "" : live ? words.lasting(formatTime(duration)) : words.percent(Math.floor(share * 100));
   $: waiting = loading > 0 && !playing;
+  /** How much the window of the video hides, as long as it plays. */
+  $: hidden = song instanceof Tape && (phase === "opening" || phase === "hearing") ? song.hidden : 0;
   $: recording?.setVolume(mode === "notes" ? 0 : mode === "both" ? 0.6 : 1);
   $: listener.hush(!playing || mode === "original");
-  $: if (strip && phase === "heard") paintStrip(stars, range);
+  $: if (stripWidth > 0 && phase === "heard") paintStrip(stars, range, kept);
 
   onMount(() => {
-    dialog.showModal();
-    heading.focus();
+    show();
     void listen();
     frame = requestAnimationFrame(draw);
   });
 
+  function show() {
+    dialog.showModal();
+    heading.focus();
+  }
+
   onDestroy(() => {
     closed = true;
     cancelAnimationFrame(frame);
+    clearTimeout(settling);
     listening?.dismiss();
+    tape?.end();
     recording?.dispose();
     listener.dispose();
   });
@@ -127,40 +170,59 @@
   // ─── Hearing ───────────────────────────────────────────────────────────
 
   async function listen() {
-    const isTooLong = (seconds = 0) => Math.floor(seconds) > LONGEST;
-    let buffer: AudioBuffer;
-    try {
-      if (isTooLong(await lengthOf(file))) return fail(words.tooLong(file.name, LONGEST / 60));
-      buffer = await soundOf(file);
-    } catch {
-      return fail(words.unreadable(file.name));
+    const file = song instanceof File ? song : null;
+    const buffer = file && (await opened(file));
+    if (closed || phase === "failed") return;
+    if (song instanceof Tape) tape = song;
+    else {
+      tape = new Tape(together(buffer!));
+      tape.end();
+      duration = buffer!.duration;
     }
-    if (closed) return;
-    if (isTooLong(buffer.duration)) return fail(words.tooLong(file.name, LONGEST / 60));
-    duration = buffer.duration;
     phase = "hearing";
     let turns = 0;
     try {
-      listening = listenTo(together(buffer), (turn, { held }) => {
+      const work = listenTo(tape, (turn, { held }) => {
         glows[turn] = glowOf(held);
         turns++;
         share = Math.min(1, (turns * TURN) / duration);
         paintStrip([], range);
       });
-      understood = await listening.done;
+      listening = work;
+      ({ heard, understood } = await work.done);
     } catch (caught) {
       console.error(caught);
-      return fail(words.failed(file.name));
+      tape.end();
+      return fail(words.failed(file?.name));
     }
     const surest = understood.notes.reduce((most, { sure }) => Math.max(most, sure), 0);
-    if (surest < ALL) return fail(words.silent(file.name));
-    if (surest < needed(detail)) {
-      detail = 1;
-      notice = words.unsure;
-    }
-    recording = new Recording(buffer);
+    if (surest < ALL) return fail(words.silent(file?.name));
+    const isFull = live && tape.seconds >= LONGEST;
+    const isUnsure = surest < needed(detail);
+    if (isUnsure) detail = 1;
+    notice = [isFull ? words.full(LONGEST / 60) : "", isUnsure ? words.unsure : "", tape.hidden > 0 && (isFull || stopped) ? words.stillPlays : ""].filter(Boolean).join(" ");
+    recording = new Recording(buffer ?? bufferOf(tape));
+    if (live) duration = tape.seconds;
+    kept = { from: 0, to: duration };
+    tape = null;
     phase = "heard";
     void listener.load(Object.values(players)).catch(console.error); // said again if it still fails when playing
+    await tick();
+    if (!dialog?.contains(document.activeElement)) heading?.focus(); // the button that ended it is gone
+  }
+
+  /** Reads a file, or says why it cannot be heard. */
+  async function opened(file: File): Promise<AudioBuffer | null> {
+    const isTooLong = (seconds = 0) => Math.floor(seconds) > LONGEST;
+    try {
+      const track = await trackOf(file);
+      const buffer = !track || isTooLong(track.seconds) ? null : await soundOf(await track.sound());
+      if (buffer && !isTooLong(buffer.duration)) return buffer;
+      fail(track ? words.tooLong(file.name, LONGEST / 60) : words.tooHeavy(file.name, HEAVIEST));
+    } catch {
+      fail(words.unreadable(file.name));
+    }
+    return null;
   }
 
   function fail(reason: string) {
@@ -168,40 +230,134 @@
     phase = "failed";
   }
 
+  /** Nothing may be playing, or not the page that is shared. */
+  function despair(now: number) {
+    if (duration === 0 && now - opening > 1000 * HOPE) notice = words.nothingComes;
+    else if (duration > 0 && notice === words.nothingComes) notice = "";
+  }
+
+  function finish() {
+    if (over) return;
+    over = stopped = true;
+    leaving = false;
+    notice = "";
+    tape?.end();
+  }
+
+  function leave() {
+    if (!live || duration === 0 || phase === "failed" || leaving) return onClose();
+    leaving = true;
+    notice = words.leaving;
+    setTimeout(() => {
+      leaving = false;
+      if (notice === words.leaving) notice = "";
+    }, 1000 * SECOND_THOUGHTS);
+  }
+
+  // ─── Cutting ───────────────────────────────────────────────────────────
+
+  /** Moves an edge of the song, and shows what is there. */
+  function pull(edge: Edge, to: number) {
+    if (playing) pause();
+    letGo();
+    kept = { ...kept, [edge]: edge === "from" ? Math.max(0, Math.min(kept.to - SHORTEST, to)) : Math.min(duration, Math.max(kept.from + SHORTEST, to)) };
+    time = kept[edge];
+  }
+
+  /** Once the edges rest, makes sense of what is left: what was cut no longer counts for the beat. */
+  function settle(after = 0) {
+    clearTimeout(settling);
+    settling = setTimeout(async () => {
+      listening?.dismiss();
+      const work = makeSense(heard!, kept.from, kept.to);
+      listening = work;
+      try {
+        understood = await work.done;
+      } catch (caught) {
+        console.error(caught); // the notes are still there, and so is their beat
+      }
+    }, after);
+  }
+
+  function grab(event: PointerEvent & { currentTarget: HTMLElement }, edge: Edge) {
+    if (!event.isPrimary || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pulling = { edge, shift: event.clientX - placeOf(kept[edge]) };
+  }
+
+  const placeOf = (moment: number) => strip.getBoundingClientRect().left + (moment / duration) * strip.clientWidth;
+
+  function drag(event: PointerEvent) {
+    if (!pulling) return;
+    pull(pulling.edge, ((event.clientX - pulling.shift - strip.getBoundingClientRect().left) / strip.clientWidth) * duration);
+  }
+
+  function release() {
+    if (pulling) settle();
+    pulling = null;
+  }
+
+  function nudge(event: KeyboardEvent, edge: Edge) {
+    const way = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10, Home: -Infinity, End: Infinity }[event.key];
+    if (!way) return;
+    event.preventDefault();
+    pull(edge, kept[edge] + way * NUDGE);
+    settle(500);
+  }
+
   // ─── Drawing ───────────────────────────────────────────────────────────
 
   function draw(now: number) {
+    if (phase === "failed") return;
     frame = requestAnimationFrame(draw);
     const seconds = Math.min(0.1, (now - before) / 1000);
     before = now;
     if (playing) follow();
     const { context, size } = prepared(sky);
-    const inSight = Math.min(MOST_SECONDS, size.width / PACE);
+    const recorded = live && phase === "hearing";
+    if (recorded) {
+      duration = tape?.seconds ?? 0;
+      over = tape?.ended ?? false;
+      despair(now);
+    }
+    const inSight = Math.min(MOST_SECONDS, Math.max(recorded ? LEAST_SECONDS : 0, size.width / PACE));
     const heardUntil = glows.length * TURN;
-    const wanted = phase === "heard" ? time - READ_AT * inSight : heardUntil - 0.9 * inSight;
+    // At the pace of the music, or faster when it is late.
+    reading = Math.min(heardUntil, reading + seconds * Math.max(1, 1 + 4 * (heardUntil - reading - TURN)));
+    // The sound of a video comes out of the window that plays it.
+    const endsAt = hidden > 0 ? Math.max(0.5, Math.min(ENDS_AT, ((innerWidth + size.width) / 2 - hidden) / size.width)) : ENDS_AT;
+    const wanted = phase === "heard" ? time - READ_AT * inSight : recorded ? duration - endsAt * inSight : reading - 0.7 * inSight;
     const ease = (from: number, to: number) => (reducedMotion ? to : from + (to - from) * (1 - Math.exp(-7 * seconds)));
     view = {
       seconds: inSight,
-      from: ease(view.from, Math.max(0, Math.min(wanted, Math.max(duration, heardUntil) - inSight))),
+      from: ease(view.from, Math.max(0, Math.min(wanted, duration - endsAt * inSight))),
       low: ease(view.low, range.low),
       high: ease(view.high, range.high)
     };
     shine = { glow: ease(shine.glow, phase === "heard" ? 0.3 : 1), stars: ease(shine.stars, phase === "heard" ? 1 : 0) };
-    paintGlow(context, size, view, glows, shine.glow);
-    if (phase !== "heard") return;
+    paintGlow(context, size, view, glows, shine.glow, phase === "heard" ? Infinity : reading);
+    if (phase !== "heard") {
+      if (!tape) return;
+      paintWave(context, size, view, tape.sound, reading);
+      if (duration > 0) paintReading(context, size, view, reading);
+      return;
+    }
     paintMoments(context, size, view, bars, "rgba(255, 246, 230, 0.09)");
     paintStars(context, size, view, stars, playing ? time : -1, shine.stars);
+    paintShade(context, size, view, kept);
     paintMoments(context, size, view, [time], "#fff6e6");
     const held = inHand && stars.find((star) => nameOf(star) === inHand);
     if (held) paintRing(context, size, view, held);
   }
 
   /** The whole song on one line. */
-  function paintStrip(stars: Star[], range: Pick<View, "low" | "high">) {
+  function paintStrip(stars: Star[], range: Pick<View, "low" | "high">, song?: typeof kept) {
     const { context, size } = prepared(strip);
-    const whole = { from: 0, seconds: duration, ...range };
-    paintGlow(context, size, whole, glows, stars.length > 0 ? 0.35 : 1);
+    const whole = { from: 0, seconds: song ? duration : Math.max(duration, live ? FIRST_LINE : 0), ...range };
+    paintGlow(context, size, whole, glows, song ? 0.35 : 1);
+    if (tape) paintWave(context, size, whole, tape.sound, glows.length * TURN);
     paintStars(context, size, whole, stars.filter(({ faint }) => !faint), -1, 1);
+    if (song) paintShade(context, size, whole, song);
   }
 
   // ─── Listening to it ───────────────────────────────────────────────────
@@ -228,7 +384,7 @@
   async function play() {
     letGo();
     if (!recording || !(await gather(heardNow())) || playing) return;
-    if (time >= duration - 0.1) time = 0;
+    if (time >= kept.to - 0.1) time = kept.from;
     playing = true;
     recording.play(time);
   }
@@ -254,12 +410,18 @@
         listener.sound({ generator: "note", instrument, baseNote: midiToNoteName(midi), duration: end - start, velocity }, time - start);
       }
     }
-    if (time >= duration) pause();
+    if (time >= kept.to) pause();
+  }
+
+  /** Follows the hand along the strip, or one key after another, without leaving the song. */
+  function slide({ currentTarget }: { currentTarget: HTMLInputElement }) {
+    seek(Number(currentTarget.value));
+    currentTarget.value = String(time);
   }
 
   function seek(to: number) {
     letGo();
-    time = Math.max(0, Math.min(duration, to));
+    time = Math.max(kept.from, Math.min(kept.to, to));
     if (playing) recording?.play(time);
   }
 
@@ -301,7 +463,7 @@
     said = "";
   }
 
-  const tell = ({ start, midi, faint }: Star) => (said = words.note(`${noteLabel(midiToNoteName(midi))!.name} ${Math.floor(midi / 12) - 1}`, formatTime(start), !faint));
+  const tell = ({ start, midi, faint }: Star) => (said = words.note(`${noteLabel(midiToNoteName(midi))!.name} ${Math.floor(midi / 12) - 1}`, formatTime(start - kept.from), !faint));
 
   /** From one note to another with the arrows: the music waits at each of them. */
   function walk(event: KeyboardEvent) {
@@ -334,35 +496,41 @@
       const sung = counts.flatMap(({ voice }) => (players[voice] === instrument && !resting[voice] ? [voice] : []));
       return { name: sung.length === 1 ? words.voices[sung[0]] : instrumentName(instrument), program: GM_PROGRAMS[instrument], voices: sung };
     });
-    return writeHeard(title, played, played.map(({ voice }) => voice), understood!.pulse, band);
+    return writeHeard(nameIt(), played, played.map(({ voice }) => voice), understood!.pulse, band);
   }
+
+  const nameIt = () => title.trim() || words.untitled;
 
   function keep() {
     const id = makeMidiId();
-    const score = parseMidiArrayBuffer(written().buffer, title);
-    onKeep({ id, fileName: `${title}.mid`, importedAt: Date.now(), score, melodyCandidates: extractMelodyCandidates(score, id) });
+    const score = parseMidiArrayBuffer(written().buffer, nameIt());
+    onKeep({ id, fileName: `${nameIt()}.mid`, importedAt: Date.now(), score, melodyCandidates: extractMelodyCandidates(score, id) });
   }
 
-  const take = () => download(`${title}.mid`, new Blob([written()], { type: "audio/midi" }));
+  const take = () => download(`${nameIt()}.mid`, new Blob([written()], { type: "audio/midi" }));
 
   /** Keys are for this song, not for the page underneath. */
   function onKeydown(event: KeyboardEvent) {
     event.stopPropagation();
-    if (event.key !== " " || (event.target as HTMLElement).closest("button, select, input:not([type=range]), a")) return;
+    if (event.key !== " " || (event.target as HTMLElement).closest("button:not(.edge), select, input:not([type=range]), a")) return;
     event.preventDefault();
     if (playing) pause();
     else void play();
   }
 </script>
 
+<svelte:window on:pagehide={pause} />
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<dialog class="kit hearing" bind:this={dialog} aria-labelledby="hearing-title" data-phase={phase} data-testid="hearing" on:cancel|preventDefault={onClose} on:keydown={onKeydown}>
+<dialog class="kit hearing" style={`--hidden: ${hidden}px`} bind:this={dialog} aria-labelledby="hearing-title" data-phase={phase} data-testid="hearing" on:cancel|preventDefault={leave} on:close={() => closed || show()} on:keydown={onKeydown}>
   <header>
     <div>
-      <h1 id="hearing-title" tabindex="-1" bind:this={heading}>{title}</h1>
-      <p aria-live="polite" data-testid="hearing-status">{status}{#if phase === "hearing"}<span aria-hidden="true">{words.percent(Math.floor(share * 100))}</span>{/if}</p>
+      <h1 id="hearing-title" tabindex="-1" bind:this={heading}>
+        {#if phase === "failed"}{title || words.untitled}{:else}<input bind:value={title} placeholder={words.nameIt} aria-label={words.name} maxlength="120" autocomplete="off" data-testid="hearing-name" />{/if}
+      </h1>
+      <p aria-live="polite" data-testid="hearing-status">{status}<span aria-hidden="true">{progress}</span></p>
     </div>
-    <button class="round" on:click={onClose} aria-label={words.close} data-testid="hearing-close">
+    <button class="round" on:click={leave} aria-label={words.close} data-testid="hearing-close">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
     </button>
   </header>
@@ -386,22 +554,43 @@
     on:blur={leaveSky}
   ></canvas>
   <p class="visually-hidden" aria-live="polite" data-testid="hearing-note">{waiting ? words.loading : said}</p>
-  <div class="strip" hidden={phase === "failed"}>
+  <div class="strip" hidden={phase === "failed"} bind:clientWidth={stripWidth}>
     <canvas bind:this={strip} aria-hidden="true"></canvas>
     {#if phase === "heard"}
       <span style={`left: ${(view.from / duration) * 100}%; width: ${Math.min(1, view.seconds / duration) * 100}%`} aria-hidden="true"></span>
-      <input type="range" min="0" max={duration} step="0.05" value={time} aria-label={words.place} aria-valuetext={formatTime(time)} on:input={(event) => seek(Number(event.currentTarget.value))} data-testid="hearing-seek" />
+      <input type="range" min="0" max={duration} step="0.05" value={time} aria-label={words.place} aria-valuetext={formatTime(time - kept.from)} on:input={slide} data-testid="hearing-seek" />
+      {#each EDGES as edge (edge)}
+        <button
+          class="edge {edge}"
+          role="slider"
+          style={`left: ${(kept[edge] / duration) * 100}%`}
+          aria-label={words.edges[edge]}
+          aria-valuemin="0"
+          aria-valuemax={duration}
+          aria-valuenow={kept[edge]}
+          aria-valuetext={formatTime(kept[edge])}
+          on:pointerdown={(event) => grab(event, edge)}
+          on:pointermove={drag}
+          on:pointerup={release}
+          on:pointercancel={release}
+          on:keydown={(event) => nudge(event, edge)}
+          data-testid={`hearing-${edge}`}
+        ></button>
+      {/each}
     {/if}
   </div>
 
   {#if phase === "opening" || phase === "hearing"}
-    <p class="aside">{words.alone}</p>
+    <div class="player">
+      {#if live}<button class="main" on:click={finish} aria-disabled={over} data-testid="hearing-end">{words.end}</button>{/if}
+      <p class="aside">{live ? words.untilSilence : ""} {words.alone}</p>
+    </div>
   {:else if phase === "heard"}
     <div class="player">
       <button class="round solid" on:click={playing ? pause : play} aria-label={playing ? t("pause") : t("play")} aria-busy={waiting} data-testid="hearing-play">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d={playing ? "M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" : "M8 4.8v14.4L19.5 12Z"} /></svg>
       </button>
-      <time>{waiting ? words.loading : `${formatTime(time)} / ${formatTime(duration)}`}</time>
+      <time>{waiting ? words.loading : `${formatTime(time - kept.from)} / ${formatTime(kept.to - kept.from)}`}</time>
       <div class="segments" role="radiogroup" aria-label={words.listenTo}>
         {#each MODES as choice}
           <label><input class="visually-hidden" type="radio" name="hearing-mode" value={choice} checked={mode === choice} on:change={() => changeMode(choice)} />{words.modes[choice]}</label>

@@ -1,10 +1,8 @@
-import { HOP, KEYS, LOWEST, RATE, type Heard } from "./heard";
+import { KEYS, LOWEST, secondsOf, type Heard } from "./heard";
 import type { Strike } from "./judge";
 
 /** A note that was heard: when it starts and ends, in seconds, then how strong it is and how sure the ear is, from 0 to 1. */
 export type HeardNote = { start: number; end: number; midi: number; velocity: number; sure: number };
-
-const secondsOf = (frame: number) => (frame * HOP) / RATE;
 
 /** A note goes on while it is held at least this much, and this share of how much it was at first. It may be lost for a few frames. */
 const HELD = 0.3;

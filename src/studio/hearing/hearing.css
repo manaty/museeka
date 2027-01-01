@@ -14,20 +14,56 @@
   pointer-events: none;
 }
 
+/* A video to listen to: its link, then how to connect it. */
+
+.kit .from-video {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.kit .from-video [type="url"] {
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(3, 6, 22, 0.35);
+  color: inherit;
+  font-size: 16px; /* a smaller one makes a phone zoom in */
+}
+
+.kit .from-video [type="url"]::placeholder {
+  color: var(--ink-soft);
+}
+
+.kit .from-video [type="url"][aria-invalid="true"] {
+  border-color: #ff9a7a;
+}
+
+.kit .from-video :is(.link, .notice) {
+  grid-column: 1 / -1;
+}
+
+.kit .from-video .link {
+  justify-self: start;
+}
+
 /* A song being heard: a night sky where each note is a light. It covers the page it was called from. */
 
 .hearing {
+  --sky: minmax(200px, 1fr);
   position: fixed;
   inset: 0;
   display: none;
-  grid-template-rows: auto minmax(200px, 1fr);
+  grid-template-rows: auto var(--sky);
   gap: 18px;
   width: 100%;
   max-width: none;
   height: 100%;
   max-height: none;
   margin: 0;
-  overflow-y: auto;
+  overflow: hidden auto; /* the edges of the song are wider than they look */
   overscroll-behavior: contain;
   padding: max(26px, env(safe-area-inset-top)) max(clamp(18px, 4vw, 56px), env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(clamp(18px, 4vw, 56px), env(safe-area-inset-left));
   border: 0;
@@ -36,6 +72,11 @@
 
 .hearing[open] {
   display: grid;
+}
+
+/* The page underneath waits where it is. */
+:root:has(.hearing[open]) {
+  overflow: hidden;
 }
 
 .hearing [hidden] {
@@ -49,8 +90,35 @@
   gap: 20px;
 }
 
+.hearing > header > div {
+  flex: 1;
+  min-width: 0;
+}
+
 .hearing h1:focus {
   outline: none;
+}
+
+.kit.hearing h1 input {
+  width: 100%;
+  max-width: 24em;
+  padding: 0 0 2px;
+  border: 0;
+  border-bottom: 1px dashed var(--line);
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.kit.hearing h1 input::placeholder {
+  color: var(--ink-soft);
+}
+
+.kit.hearing h1 input:focus {
+  outline: none;
+  border-bottom: 1px solid var(--ember);
 }
 
 .hearing > header p {
@@ -59,8 +127,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.hearing > .notice {
-  align-self: start;
+.hearing:has(> .notice) {
+  grid-template-rows: auto auto var(--sky);
 }
 
 .hearing .sky {
@@ -86,11 +154,11 @@
 .hearing .strip {
   position: relative;
   height: 54px;
-  border-radius: 10px;
+  margin-inline: 14px; /* for the edges of the song */
   background: rgba(3, 6, 22, 0.55);
 }
 
-.hearing :is(.sky:focus-visible, .strip:has(:focus-visible)) {
+.hearing :is(.sky:focus-visible, .strip:has(input:focus-visible)) {
   outline: 2px solid var(--ember);
   outline-offset: 2px;
 }
@@ -118,6 +186,41 @@
   opacity: 0;
 }
 
+/* The edges of the song, outside of what is kept. */
+.hearing .strip .edge {
+  position: absolute;
+  top: 0;
+  width: 14px;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0 8px 8px 0;
+  background: linear-gradient(rgba(42, 26, 8, 0.75) 0 0) center / 2px 18px no-repeat var(--ember);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.hearing .strip .edge.from {
+  border-radius: 8px 0 0 8px;
+  transform: translateX(-100%);
+}
+
+.hearing .strip .edge:hover {
+  background-color: #ffe7b0;
+}
+
+/* Wide enough for a finger, away from the song. */
+.hearing .strip .edge::after {
+  content: "";
+  position: absolute;
+  inset: 0 -26px 0 0;
+}
+
+.hearing .strip .edge.from::after {
+  inset: 0 0 0 -26px;
+}
+
 /* ── What to do with it ──────────────────────────────────────────────── */
 
 .hearing .player {
@@ -125,6 +228,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 18px;
+}
+
+.hearing .player .aside {
+  flex: 1 1 320px;
 }
 
 .hearing .player time {
@@ -208,11 +315,20 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 16px;
+  animation: arrive 1s;
 }
 
 .hearing footer button {
   min-height: 52px;
   padding: 0 28px;
+}
+
+/* It comes where another button was: whoever was still pressing that one did not mean this one. */
+@keyframes arrive {
+  from,
+  to {
+    pointer-events: none;
+  }
 }
 
 .hearing footer p {
@@ -223,9 +339,166 @@
   color: var(--ember);
 }
 
+/* ── Connecting a video ──────────────────────────────────────────────── */
+
+.hearing.joining {
+  grid-template-rows: auto 1fr;
+}
+
+.hearing.joining > header {
+  justify-content: flex-end;
+}
+
+.hearing.joining > div {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 18px;
+  width: min(560px, 100%);
+  margin: 0 auto;
+  padding-bottom: 6vh;
+  text-align: center;
+}
+
+/* The window of a video is in a corner of this one: there is nothing to read behind it. */
+@media (min-width: 960px) {
+  .hearing:not(.joining) .player {
+    padding-right: var(--hidden);
+  }
+
+  .hearing.joining > div {
+    width: min(560px + var(--hidden), 100%);
+    padding-right: var(--hidden);
+  }
+}
+
+.hearing.joining h1 {
+  font-size: clamp(28px, 4.4vw, 35px);
+}
+
+.hearing.joining #joining-hint {
+  font-size: 18px;
+  text-wrap: balance;
+}
+
+.hearing.joining .main {
+  margin-top: 8px;
+  padding: 0 34px;
+}
+
+.hearing.joining .link {
+  align-self: center;
+  line-height: 32px;
+}
+
+.hearing.joining .aside {
+  max-width: 54ch;
+  text-wrap: balance;
+}
+
+.hearing .link-drawn {
+  width: 100%;
+  height: auto;
+  max-height: 22vh;
+  fill: none;
+  stroke: var(--ink-soft);
+  overflow: visible;
+}
+
+.hearing .link-drawn .screen {
+  fill: rgba(3, 6, 22, 0.55);
+}
+
+.hearing .link-drawn .golden {
+  fill: rgba(255, 217, 138, 0.16);
+  stroke: var(--ember);
+}
+
+.hearing .link-drawn .screen path:not(.play) {
+  stroke-width: 4;
+  stroke: var(--line);
+}
+
+.hearing .link-drawn .play {
+  fill: var(--ember);
+  stroke: var(--ember);
+}
+
+.hearing .link-drawn .arch {
+  fill: rgba(91, 71, 168, 0.35);
+  stroke: var(--ember);
+}
+
+.hearing .link-drawn .ground {
+  stroke-width: 4;
+}
+
+.hearing .link-drawn .thread {
+  stroke: var(--ember);
+  stroke-width: 2;
+  stroke-dasharray: 1 8;
+}
+
+.hearing .link-drawn .note {
+  fill: hsl(calc(200 + 60 * var(--turn)) 90% 78%);
+  stroke: none;
+  offset-path: path("M220 112C290 46 330 178 412 112");
+  animation: along 3.6s linear calc(-1.2s * var(--turn)) infinite;
+}
+
+.hearing .link-drawn .wave {
+  stroke: var(--ember);
+  stroke-width: 3;
+  animation: glimmer 2.4s ease-in-out calc(0.3s * var(--turn)) infinite;
+}
+
+.hearing .link-drawn .heard {
+  fill: hsl(calc(190 + 50 * var(--turn)) 88% 76%);
+  stroke: none;
+  animation: glimmer 3s ease-in-out calc(0.37s * var(--turn)) infinite;
+}
+
+@keyframes along {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+
+  15%,
+  85% {
+    opacity: 1;
+  }
+
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes glimmer {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hearing .link-drawn * {
+    animation: none;
+  }
+
+  .hearing .link-drawn .note {
+    offset-distance: calc(25% + 25% * var(--turn));
+  }
+}
+
 @media (max-width: 760px) {
   .hearing {
-    grid-template-rows: auto minmax(220px, 38vh);
+    --sky: minmax(220px, 38vh);
     align-content: start;
     gap: 14px;
   }
@@ -243,15 +516,32 @@
     padding-inline: 4px;
   }
 
-  .hearing .player p {
-    flex: 1;
-  }
-
   .hearing .choices {
     grid-template-columns: none;
   }
 
   .hearing footer button {
     flex: 1 1 200px;
+  }
+}
+
+/* A phone held flat: what has to be pressed stays in sight. */
+@media (max-height: 520px) {
+  .hearing:not([data-phase="heard"]) {
+    --sky: minmax(110px, 1fr);
+    gap: 10px;
+    padding-block: 12px;
+  }
+
+  .hearing:not([data-phase="heard"]) .sky {
+    min-height: 110px;
+  }
+
+  .hearing:not([data-phase="heard"]) :is(.strip, .link-drawn) {
+    display: none;
+  }
+
+  .hearing.joining > div {
+    padding-bottom: 0;
   }
 }

@@ -52,7 +52,7 @@
     <img src={`${invitation.film}.jpg`} alt="" />
   </picture>
   <div class="words">
-    <p class="from">{t("studio_title")}</p>
+    <p class="from">{t("invitation_from")}</p>
     <h3 id="invitation-title">{invitation.title}</h3>
     <p class="about">{invitation.text}</p>
     <a href={invitation.href} data-testid="invitation-link">{invitation.action}</a>

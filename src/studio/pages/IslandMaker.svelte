@@ -13,6 +13,7 @@
   import { isSound } from "../hearing/ear";
   import DropZone from "../hearing/DropZone.svelte";
   import Recordings from "../hearing/Recordings.svelte";
+  import { Tape } from "../hearing/tape";
   import { notesOf, placeOf, type Problem, type SongCheck } from "../island/check";
   import { changeStone, lookAlike, moveStone, removeStone, standAt, voiced } from "../island/edits";
   import { keepCreation, loadCreation, readIsland, writeIsland } from "../island/files";
@@ -71,7 +72,7 @@
   let press: Press | null = null;
   let hover: { x: number; y: number; stone: SoundObject } | null = null;
   /** Recordings waiting to be heard, the first one first. */
-  let toHear: File[] = [];
+  let toHear: Array<File | Tape> = [];
 
   $: scene = creation?.scene ?? null;
   $: song = scene?.paths.find(({ id }) => id === songId) ?? null;
@@ -108,8 +109,7 @@
 
   onDestroy(() => {
     cancelAnimationFrame(frame);
-    clearTimeout(playTimer);
-    if (keepTimer) keepNow();
+    rest();
     growth?.cancel();
     checking?.cancel();
     runtime?.dispose();
@@ -225,6 +225,12 @@
     clearTimeout(playTimer);
     runtime?.setPlaying(false);
     following = false;
+  }
+
+  /** Leaves everything in order: nobody may come back, and whoever does finds the page as it was. */
+  function rest() {
+    stop();
+    if (keepTimer) keepNow();
   }
 
   function togglePlay() {
@@ -361,8 +367,7 @@
           continue;
         }
         if (isSound(file)) {
-          stop();
-          toHear = [...toHear, file];
+          toListen(file);
           continue;
         }
         const score = await parseMidiFile(file);
@@ -376,6 +381,12 @@
         notice = words.badFile(file.name);
       }
     }
+  }
+
+  function toListen(song: File | Tape) {
+    stop();
+    if (song instanceof Tape && toHear.length > 0) return song.end(); // nobody would see it listen, behind another song
+    toHear = [...toHear, song];
   }
 
   function addSong(midi: StoredMidi) {
@@ -463,7 +474,7 @@
   const names = (notes: string[]) => [...new Set(notes.flatMap((note) => noteLabel(note)?.name ?? []))].join(" ") || words.drum;
 </script>
 
-<svelte:window on:keydown={onKeydown} />
+<svelte:window on:keydown={onKeydown} on:pagehide={rest} />
 
 <div class="kit maker" data-phase={phase} data-testid="island-maker">
   <div
@@ -506,7 +517,7 @@
       <div class="growth" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin="0" aria-valuemax="100"><span style={`transform: scaleX(${progress})`}></span></div>
       <div class="actions"><button on:click={stopGrowing}>{words.cancel}</button></div>
     {:else if phase === "choose"}
-      <SongPicker {library} bind:recipe ownLand={ownLand && { chosen: onOwnLand, toggle: toggleLand }} onGrow={grow} onFiles={takeFiles} onBack={creation ? () => (phase = "ready") : null} />
+      <SongPicker {library} bind:recipe ownLand={ownLand && { chosen: onOwnLand, toggle: toggleLand }} onGrow={grow} onFiles={takeFiles} onTape={toListen} onBack={creation ? () => (phase = "ready") : null} />
     {:else if scene && song}
       <h1>{trackInfo(song).title}</h1>
       {#if scene.paths.length > 1}
@@ -555,7 +566,7 @@
       {/if}
 
       <div class="actions">
-        <a class="main" href="../?island=mine" on:click={keepNow} data-testid="watch">{words.watch}</a>
+        <a class="main" href="../island/?island=mine" on:click={keepNow} data-testid="watch">{words.watch}</a>
         <div class="pair">
           <button on:click={() => { stop(); phase = "choose"; }} data-testid="change-songs">{words.changeSongs}</button>
           <button on:click={growAnother} disabled={recipe.songs.length === 0}>{words.another}</button>
@@ -569,7 +580,7 @@
 </div>
 
 <Recordings
-  bind:files={toHear}
+  bind:songs={toHear}
   onKeep={(midi) => {
     addSong(midi);
     recipe = { ...recipe, sound: "original" }; // its instruments were just chosen

@@ -107,15 +107,6 @@
   border-color: var(--water);
 }
 
-.genres button[aria-disabled="true"] {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.genres [aria-disabled="true"]:hover:enabled:not(.right) {
-  background: none;
-}
-
 .genres .answers button[aria-disabled="true"] {
   text-decoration: line-through;
 }

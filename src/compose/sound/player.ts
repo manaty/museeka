@@ -83,6 +83,11 @@ export class Player {
     return this.asked;
   }
 
+  /** Whether the browser keeps quiet, until someone clicks. */
+  get hushed(): boolean {
+    return this.context !== null && this.context.state !== "running";
+  }
+
   /** The first call must come from a click or a key, or the browser keeps quiet. */
   private open(): Band {
     if (!this.context) {

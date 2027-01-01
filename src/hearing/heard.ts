@@ -25,13 +25,19 @@ export const EDGE = 15;
 export const KEPT = 142;
 
 const framesOf = (samples: number) => Math.floor(samples / HOP);
+export const secondsOf = (frame: number) => (frame * HOP) / RATE;
+export const frameOf = (seconds: number) => Math.round((seconds * RATE) / HOP);
 /** How many times one has to listen to hear a whole piece. */
 export const turnsFor = (samples: number) => Math.ceil(framesOf(samples) / KEPT);
+
+const startOf = (turn: number) => (turn * KEPT - EDGE) * HOP;
+/** Samples there have to be before one can listen this time. */
+export const samplesFor = (turn: number) => startOf(turn) + WINDOW;
 
 /** Two seconds of sound, with silence before and after the piece. */
 export function windowOf(sound: Float32Array, turn: number): Float32Array<ArrayBuffer> {
   const window = new Float32Array(WINDOW);
-  const start = (turn * KEPT - EDGE) * HOP;
+  const start = startOf(turn);
   window.set(sound.subarray(Math.max(0, start), Math.max(0, start + WINDOW)), Math.max(0, -start));
   return window;
 }
@@ -41,6 +47,20 @@ export function nothingYet(samples: number): Heard {
   const frames = framesOf(samples);
   return { held: new Float32Array(frames * KEYS), starts: new Float32Array(frames * KEYS), levels: new Float32Array(frames * BINS) };
 }
+
+/** What was heard of the first samples, in the same memory. */
+export function upTo({ held, starts, levels }: Heard, samples: number): Heard {
+  const frames = framesOf(samples);
+  return { held: held.subarray(0, frames * KEYS), starts: starts.subarray(0, frames * KEYS), levels: levels.subarray(0, frames * BINS) };
+}
+
+/** What was heard between two frames, on its own. */
+export function between({ held, starts, levels }: Heard, from: number, to: number): Heard {
+  return { held: held.slice(from * KEYS, to * KEYS), starts: starts.slice(from * KEYS, to * KEYS), levels: levels.slice(from * BINS, to * BINS) };
+}
+
+/** The memory it takes, to be handed over rather than copied: there can be a lot of it. */
+export const memoryOf = ({ held, starts, levels }: Heard): Transferable[] => [held.buffer, starts.buffer, levels.buffer];
 
 /** Puts what was heard at one time in its place. The last time may go past the end of the piece. */
 export function remember(whole: Heard, turn: number, heard: Heard): void {

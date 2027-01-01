@@ -42,8 +42,15 @@ function rowsOf({ low, high }: View, { height }: Size) {
   return { row, middle: (midi: number) => (high - midi + 0.5) * row, thick: Math.min(16, Math.max(2, row * 0.72)) };
 }
 
-export function paintGlow(context: CanvasRenderingContext2D, size: Size, view: View, glows: Array<HTMLCanvasElement | undefined>, strength: number): void {
+/** What was heard, up to a moment. */
+export function paintGlow(context: CanvasRenderingContext2D, size: Size, view: View, glows: Array<HTMLCanvasElement | undefined>, strength: number, until = Infinity): void {
   const { row, middle } = rowsOf(view, size);
+  context.save();
+  if (until < Infinity) {
+    context.beginPath();
+    context.rect(0, 0, Math.max(0, ((until - view.from) / view.seconds) * size.width), size.height);
+    context.clip();
+  }
   /** On whole points of the screen, or a seam would show between two glows. */
   const sharp = context.getTransform().a;
   const edgeOf = (turn: number) => Math.round(((turn * TURN - view.from) / view.seconds) * size.width * sharp) / sharp;
@@ -52,7 +59,45 @@ export function paintGlow(context: CanvasRenderingContext2D, size: Size, view: V
     const glow = glows[turn];
     if (glow) context.drawImage(glow, edgeOf(turn), middle(HIGHEST) - row / 2, edgeOf(turn + 1) - edgeOf(turn), KEYS * row);
   }
-  context.globalAlpha = 1;
+  context.restore();
+}
+
+/** Pixels from one stroke of the sound to the next, and how many samples are looked at for each, at most. */
+const STROKE = 5;
+const LOOKED_AT = 256;
+
+/** A sound nobody has listened to yet, from a moment on: the louder, the taller. */
+export function paintWave(context: CanvasRenderingContext2D, { width, height }: Size, view: View, sound: Float32Array, from: number): void {
+  const each = (STROKE * view.seconds) / width;
+  context.fillStyle = "rgba(255, 246, 230, 0.75)";
+  for (let stroke = Math.ceil(Math.max(from, view.from) / each); stroke * each < view.from + view.seconds; stroke++) {
+    const [first, last] = [stroke * each * RATE, (stroke + 1) * each * RATE].map(Math.round);
+    if (first >= sound.length) return;
+    let loud = 0;
+    for (let at = first; at < Math.min(last, sound.length); at += Math.ceil((last - first) / LOOKED_AT)) loud = Math.max(loud, Math.abs(sound[at]));
+    const tall = Math.max(2, Math.sqrt(Math.min(1, loud)) * height * 0.72);
+    context.fillRect(((stroke * each - view.from) / view.seconds) * width, (height - tall) / 2, STROKE / 2, tall);
+  }
+}
+
+/** The moment being listened to, where the sound turns into notes. */
+export function paintReading(context: CanvasRenderingContext2D, { width, height }: Size, view: View, moment: number): void {
+  const x = ((moment - view.from) / view.seconds) * width;
+  const light = context.createLinearGradient(x - 46, 0, x, 0);
+  light.addColorStop(0, "rgba(255, 217, 138, 0)");
+  light.addColorStop(1, "rgba(255, 217, 138, 0.3)");
+  context.fillStyle = light;
+  context.fillRect(x - 46, 0, 46, height);
+  context.fillStyle = "#ffd98a";
+  context.fillRect(x - 1, 0, 2, height);
+}
+
+/** Puts what is left out of the song in the shade. */
+export function paintShade(context: CanvasRenderingContext2D, { width, height }: Size, view: View, kept: { from: number; to: number }): void {
+  const [from, to] = [kept.from, kept.to].map((moment) => Math.min(width, Math.max(0, ((moment - view.from) / view.seconds) * width)));
+  context.fillStyle = "rgba(6, 9, 27, 0.78)";
+  context.fillRect(0, 0, from, height);
+  context.fillRect(to, 0, width - to, height);
 }
 
 /** The shape of a note, from its left edge and the middle of its height. */

@@ -3,6 +3,12 @@ import { loudnessOf, pitchOf, type Heard } from "./voice";
 /** Some browsers have no microphone to offer, or keep it from pages that are not safe. */
 export const canListen = () => Boolean(globalThis.navigator?.mediaDevices?.getUserMedia);
 
+/** The filters made for speech take a steady hum for a noise, and remove it. */
+export const AS_PLAYED = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+
+/** Asks for the microphone. Must be called from a click or a key. */
+export const openMicrophone = () => navigator.mediaDevices.getUserMedia({ audio: AS_PLAYED });
+
 /** Seconds between two moments listened to, on screens faster than the others. */
 const EVERY = 0.013;
 
@@ -20,8 +26,7 @@ export async function listenTo(onHeard: (heard: Heard) => void): Promise<() => v
     void context.close();
   };
   try {
-    // The filters made for speech take a steady hum for a noise, and remove it.
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    stream = await openMicrophone();
     await context.resume();
     const analyser = context.createAnalyser();
     analyser.fftSize = context.sampleRate > 60_000 ? 4096 : 2048;

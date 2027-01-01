@@ -1,12 +1,10 @@
-import { pulseOf, type Pulse } from "./beat";
+import { pulseOf } from "./beat";
 import { EDGE, FRAMES, KEPT, type Heard } from "./heard";
 import { strikesIn } from "./judge";
 import { glimpse } from "./network";
-import { notesIn, type HeardNote } from "./notes";
+import { notesIn } from "./notes";
 import { spectrumOf } from "./spectrum";
-
-/** What is understood of a piece: every note there may be, and its pulse. */
-export type Understood = { notes: HeardNote[]; pulse: Pulse };
+import type { Understood } from "./understood";
 
 /** Listens to two seconds of sound, and tells what is in the middle of them. */
 export function hear(window: Float32Array): Heard {

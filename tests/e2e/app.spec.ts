@@ -37,7 +37,7 @@ async function expectCanvasHasVariedPixels(page: Page, hostTestId: string) {
 }
 
 async function startDemo(page: Page) {
-  await page.goto("/");
+  await page.goto("/island/");
   const startButton = page.getByTestId("start-button");
   await expect(startButton).toBeEnabled({ timeout: 45_000 });
   await startButton.click();
@@ -67,11 +67,51 @@ async function draw(page: Page, start: Point, ...points: Point[]) {
   await page.mouse.up();
 }
 
-test("public demo plays, and stones sing", async ({ page }) => {
+/** Leaves the page, as far as it can tell. A browser may keep it in its memory, and show it again as it was. */
+const leave = (page: Page) => page.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+
+test("public demo plays, and stones sing until one leaves", async ({ page }) => {
   await startDemo(page);
-  await expect(page.getByTestId("play-toggle")).toHaveAccessibleName(/pause/i, { timeout: 10_000 });
+  const play = page.getByTestId("play-toggle");
+  await expect(play).toHaveAccessibleName(/pause/i, { timeout: 10_000 });
   await expect(page.locator(".sung span").first()).toBeAttached({ timeout: 20_000 });
   await expectCanvasHasVariedPixels(page, "demo-canvas-host");
+  await leave(page);
+  await expect(play).toHaveAccessibleName(/play/i);
+});
+
+test("an island that cannot be drawn leaves the way out in sight", async ({ page }) => {
+  await page.addInitScript(() => (HTMLCanvasElement.prototype.getContext = () => null));
+  await page.goto("/island/");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.getByTestId("to-home").click();
+  await expect(page.getByTestId("listen")).toBeVisible();
+});
+
+test("whatever plays in the Studio falls silent when one leaves, and waits for whoever comes back", async ({ page }) => {
+  for (const [address, button] of [["learn/light", "play"], ["learn/mix", "play"], ["midi", "midi-play"]]) {
+    await page.goto(`/studio/#/${address}`);
+    const play = page.getByTestId(button);
+    await play.click();
+    await expect(play, address).toHaveAccessibleName("Pause");
+    await leave(page);
+    await expect(play, address).toHaveAccessibleName("Play");
+  }
+
+  await page.goto("/studio/#/learn/genres");
+  await page.getByTestId("descend").click();
+  await expect(page.locator("li.here")).toHaveCount(1);
+  await leave(page);
+  await expect(page.locator("li.here")).toHaveCount(0);
+
+  await page.evaluate(() => localStorage.setItem("museeka.studio.lessons.v1", '["light"]'));
+  await page.goto("/studio/#/learn");
+  const phrase = page.getByTestId("hear-phrase");
+  const atRest = await phrase.innerText();
+  await phrase.click();
+  await expect(phrase).not.toHaveText(atRest);
+  await leave(page);
+  await expect(phrase).toHaveText(atRest);
 });
 
 test("public demo offers every piece and switches between them", async ({ page }) => {
@@ -90,7 +130,7 @@ test("the end of a piece opens the finale, which leads to the next one", async (
   await expect(page.getByTestId("track-button")).toContainText("Canon");
 });
 
-test("between two pieces, an invitation to the Studio comes, gets in nobody's way and leaves; the next pause brings another", async ({ page }) => {
+test("between two pieces, an invitation to another tool comes, gets in nobody's way and leaves; the next pause brings another", async ({ page }) => {
   test.slow(); // two pauses, left to run their course
   await startDemo(page);
   await playToTheEnd(page);
@@ -113,21 +153,22 @@ test("between two pieces, an invitation to the Studio comes, gets in nobody's wa
   await expect(page.getByTestId("finale")).toBeVisible();
 });
 
-test("the way to the Studio stays in sight while the music plays, even when nobody moves", async ({ page }) => {
-  await page.goto("/");
+test("the ways out of the island stay in sight while the music plays, even when nobody moves", async ({ page }) => {
+  await page.goto("/island/");
   const way = page.getByTestId("to-studio");
   await expect(page.getByTestId("start-button")).toBeEnabled({ timeout: 45_000 });
   await expect(way).toBeHidden();
   await page.getByTestId("start-button").click();
   await expect(page.locator(".demo")).toHaveClass(/idle/, { timeout: 20_000 });
   await expect(page.getByTestId("player")).toHaveCSS("opacity", "0");
-  expect(await way.evaluate((element) => Number(getComputedStyle(element).opacity))).toBeGreaterThan(0.5);
+  expect(await page.locator(".ways").evaluate((element) => Number(getComputedStyle(element).opacity))).toBeGreaterThan(0.5);
+  await expect(page.getByTestId("to-home")).toHaveAttribute("href", "/");
   await way.click();
   await expect(page).toHaveURL(/\/studio\/#\/music$/);
   await expect(page.getByTestId("grow")).toBeVisible();
 });
 
-test("an invitation leads to its page of the Studio", async ({ page }) => {
+test("an invitation leads to its tool", async ({ page }) => {
   await startDemo(page);
   await playToTheEnd(page);
   await page.getByTestId("invitation-link").click({ timeout: 20_000 });
@@ -199,11 +240,22 @@ test("studio imports MIDI, edits objects and keeps export available", async ({ p
 });
 
 test("the Studio grows an island that sings every note, keeps it, and opens it in the public player", async ({ page }) => {
-  await page.goto("/studio/");
-  await page.getByTestId("open-island-maker").click();
+  await page.goto("/");
+  await page.getByTestId("grow-island").click();
   await expect(page.getByTestId("song-choices").locator("input:checked")).toHaveCount(1);
+  // It is kept even for someone who leaves as soon as they see it.
+  await page.evaluate(() => {
+    const maker = document.querySelector<HTMLElement>("[data-testid=island-maker]")!;
+    new MutationObserver((_, watch) => {
+      if (maker.dataset.phase !== "ready") return;
+      watch.disconnect();
+      dispatchEvent(new PageTransitionEvent("pagehide"));
+      maker.dataset.kept = String(localStorage.getItem("museeka.studio.island.v1") !== null);
+    }).observe(maker, { attributes: true });
+  });
   await page.getByTestId("grow").click();
   await expect(page.getByTestId("verdict")).toHaveAttribute("data-state", "good", { timeout: 60_000 });
+  await expect(page.getByTestId("island-maker")).toHaveAttribute("data-kept", "true");
   await expectCanvasHasVariedPixels(page, "island-maker");
 
   await page.reload();
@@ -503,24 +555,4 @@ test("sounds that failed to load can be asked for again", async ({ page }) => {
   await page.getByTestId("listen-cello").click();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect.poll(() => fetched).toBe(10);
-});
-
-test("on a phone, every Studio page opens at its top, fits the screen and leads back to the same place", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/studio/");
-  const scrolled = () => page.evaluate(() => window.scrollY);
-  const cards = page.locator("[data-testid^=studio-card-]");
-  await expect(cards).toHaveCount(10);
-  for (const id of await cards.evaluateAll((all) => all.map((card) => card.getAttribute("data-testid")!))) {
-    const card = page.getByTestId(id);
-    await card.scrollIntoViewIfNeeded();
-    const place = await scrolled();
-    await card.click();
-    await expect(card).toHaveCount(0);
-    await expect.poll(scrolled, id).toBe(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth), id).toBeLessThanOrEqual(390);
-    await page.goBack();
-    await expect(card).toBeVisible();
-    await expect.poll(scrolled, id).toBe(place);
-  }
 });

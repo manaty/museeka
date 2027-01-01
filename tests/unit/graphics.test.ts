@@ -8,7 +8,8 @@ import type { ParticleSystem } from "../../src/graphics/effects";
 import { Firefly } from "../../src/graphics/firefly";
 import { InstancedField } from "../../src/graphics/InstancedField";
 import { modelGeometry, type ModelId } from "../../src/graphics/models";
-import { createMood, duskMood, lightOf, pitchClassHue, pitchClassOf } from "../../src/graphics/palette";
+import { pitchClassHue, pitchClassOf } from "../../src/graphics/hues";
+import { createMood, duskMood, lightOf } from "../../src/graphics/palette";
 import { SCULPTURES } from "../../src/graphics/sculptures";
 
 const scene = JSON.parse(readFileSync("public/data/museeka_demo_scene.json", "utf8")) as IslandScene;

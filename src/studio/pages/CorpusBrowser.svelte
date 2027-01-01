@@ -392,7 +392,7 @@
     {/if}
   </div>
 
-  <button class="back" on:click={() => navigate("home")}>{t("studio_back_to_home")}</button>
+  <a class="back" href="../">{t("studio_back_to_home")}</a>
 </section>
 
 <style>
@@ -439,6 +439,5 @@
   .locked { color:#8d8f87; font-style:italic; }
   .meta { display:flex; gap:1rem; flex-wrap:wrap; color:#73756d; font-size:.78rem; padding:0 .2rem; }
   .muted { color:#85877e; padding:1rem; }
-  .back { margin-top:1.2rem; }
   @media (max-width: 860px) { .page-header{display:block}.header-actions{justify-content:flex-start;margin-top:1rem}.corpus-grid{grid-template-columns:1fr}.library{max-height:280px}.sliders{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.filters{grid-template-columns:1fr}.identity-card{align-items:flex-start}.progress-card{grid-template-columns:auto auto}.progress-track{grid-column:1/-1} }
 </style>
