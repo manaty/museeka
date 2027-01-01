@@ -1,5 +1,5 @@
 import type { Path3D } from "../core/types";
-import { pitchClassHue, pitchClassOf } from "../graphics/palette";
+import { pitchClassHue, pitchClassOf } from "../graphics/hues";
 import { locale, type Locale } from "./i18n";
 
 type TrackInfo = { title: string; composer: string };

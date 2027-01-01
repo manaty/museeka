@@ -1,4 +1,4 @@
-import { oklchToLinear, pitchClassHue } from "../../graphics/palette";
+import { oklchToLinear, pitchClassHue } from "../../graphics/hues";
 import { mix } from "../compose/drawing";
 
 /** A colour that can be mixed and lit: red, green and blue, from 0 to 1. */

@@ -1,5 +1,5 @@
 import type { RingId } from "../../compose/piece";
-import { pitchClassHue } from "../../graphics/palette";
+import { pitchClassHue } from "../../graphics/hues";
 
 /** Colour of a pitch class, the one its stones glow in on the island. */
 export const tint = (pitchClass: number, lightness = 0.78, chroma = 0.15) => `oklch(${lightness} ${chroma} ${pitchClassHue(pitchClass)})`;
