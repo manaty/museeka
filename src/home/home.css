@@ -88,6 +88,7 @@ body:has(.home) {
   padding: 8px 24px 0;
   color: rgba(255, 246, 230, 0.84);
   font-size: clamp(16px, 1.3vw, 19px);
+  overflow-wrap: anywhere; /* a piece may have a name without a space */
   text-wrap: balance;
 }
 
@@ -226,7 +227,7 @@ body:has(.home) {
   filter: brightness(1.13);
 }
 
-.kit.home .door > a:focus-visible {
+.kit.home .door > a:first-child:focus-visible {
   outline: none;
 }
 
@@ -263,17 +264,30 @@ body:has(.home) {
   color: rgba(255, 246, 230, 0.82);
   font-size: 14px;
   line-height: 1.38;
+  overflow-wrap: anywhere;
   text-wrap: balance;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
 
 .home .door .second {
-  display: inline-block;
-  margin-top: 4px;
+  display: table;
+  margin: 0 auto;
+  padding: 3px 4px;
   color: var(--ember);
   font-size: 14px;
   text-underline-offset: 3px;
+}
+
+/* What cannot be kept is said where the visitor is. */
+.home .notice {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  width: min(460px, 100% - 32px);
+  transform: translateX(-50%);
+  background: #3c2c3c;
+  box-shadow: 0 8px 32px rgba(5, 9, 28, 0.6);
 }
 
 /* ─── The other tools ──────────────────────────────────────────────────── */
@@ -430,6 +444,22 @@ body:has(.home) {
 
   .home footer {
     width: calc(100% - 40px);
+  }
+}
+
+@media (max-width: 359px) {
+  .home .line {
+    column-gap: 6px;
+  }
+
+  .kit.home .line button,
+  .kit.home .line .main {
+    gap: 4px;
+    padding: 0 13px 0 7px;
+  }
+
+  .home .line button span {
+    font-size: 15px;
   }
 }
 

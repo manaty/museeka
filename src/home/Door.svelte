@@ -9,8 +9,6 @@
   export let about: string;
   export let hue: number;
   export let picture: Picture;
-  /** Called when someone goes in, in this page or in another tab. */
-  export let onEnter: () => void = () => {};
   /** Called when someone comes near, then when they leave. */
   export let onNear: (near: boolean) => void = () => {};
 
@@ -34,9 +32,6 @@
 <li class="door" style={`--hue: ${hue}`}>
   <a
     {href}
-    on:click={onEnter}
-    on:auxclick={onEnter}
-    on:contextmenu={onEnter}
     on:pointerenter={(event) => event.pointerType === "mouse" && onNear(true)}
     on:pointerleave={() => onNear(false)}
     on:focus={() => onNear(true)}

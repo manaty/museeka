@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { dream, FIRST, grow } from "../../src/home/tune";
 import { onInstruments } from "./instruments";
 
 type Point = [x: number, y: number];
@@ -11,6 +12,11 @@ const nameOf = async (page: Page) => {
   return page.getByTestId("piece-name").inputValue();
 };
 const kept = (page: Page) => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("museeka.studio.pieces.v1") ?? "{}")));
+/** A piece, as the Composer keeps it. */
+const pieceOf = (name: string) => ({ ...grow(FIRST, dream(FIRST)), name });
+const keepPiece = (piece: ReturnType<typeof pieceOf>) => localStorage.setItem("museeka.studio.pieces.v1", JSON.stringify({ [piece.id]: piece }));
+/** As when a browser shows again a page it had kept in its memory. */
+const comeBack = (page: Page) => page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
 
 /** Points of the sky, from shares of the line's own room. */
 async function inSky(page: Page, ...shares: Point[]): Promise<Point[]> {
@@ -101,7 +107,27 @@ test("a browser that wants a click before any sound gets a button that asks for 
   await expect(listen(page)).toHaveText("Listen");
   await listen(page).click();
   await expect(listen(page)).toHaveText("Pause");
-  await expect(page.getByRole("status")).toContainText("follows you");
+  await expect(page.getByRole("status")).toContainText("step into it");
+});
+
+test("a browser that is slow to let the sound out is not taken for one that refuses it, even by someone in a hurry", async ({ page }) => {
+  await page.addInitScript(() => {
+    const born = new WeakMap<BaseAudioContext, number>();
+    const { get } = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "state")!;
+    Object.defineProperty(BaseAudioContext.prototype, "state", {
+      get(this: BaseAudioContext) {
+        if (!born.has(this)) born.set(this, performance.now());
+        return performance.now() - born.get(this)! < 500 ? "suspended" : get!.call(this);
+      }
+    });
+  });
+  await page.goto("/");
+  await page.getByTestId("another").click();
+  await page.waitForTimeout(400);
+  await page.getByTestId("another").click();
+  await page.waitForTimeout(1500);
+  await expect(listen(page)).toHaveText("Pause");
+  await expect(page.getByRole("status")).toContainText("step into it");
 });
 
 test("a door opened in another tab keeps the line too, and the page comes back to it", async ({ page, context }) => {
@@ -112,9 +138,97 @@ test("a door opened in another tab keeps the line too, and the page comes back t
   const opened = context.waitForEvent("page");
   await door(page, "compose").click({ button: "middle" });
   expect(await nameOf(await opened)).toBe("My line");
-  // As when a browser shows again a page it had kept in memory.
-  await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await comeBack(page);
   await expect(page.getByRole("status")).toContainText("“My line”");
+});
+
+test("a line follows through the links of the other tools too, and stays in the sky of whoever comes back without it", async ({ page }) => {
+  await page.goto("/");
+  await draw(page, [0.12, 0.2], [0.9, 0.8]);
+  const drawn = await door(page, "compose").getAttribute("href");
+  await comeBack(page);
+  await expect(door(page, "compose")).toHaveAttribute("href", drawn!);
+  expect(await kept(page)).toEqual([]);
+  await page.getByTestId("tool-music").click();
+  await expect(page.getByTestId("song-choices")).toContainText("My line");
+});
+
+test("where nothing can be kept, a door says that the line will not follow, and opens the second time", async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("", "QuotaExceededError");
+    };
+  });
+  await page.goto("/");
+  await draw(page, [0.12, 0.2], [0.9, 0.8]);
+  await door(page, "world").click();
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("no room to keep your line");
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await expect(alert).toHaveCSS("background-color", /^rgb\(/); // the doors under it do not show through
+  await expect(page.getByRole("status")).not.toContainText("Carry on with it");
+  await expect(door(page, "world")).toHaveAttribute("href", "/studio/#/world");
+
+  // Another line deserves another try.
+  await page.getByTestId("another").click();
+  await expect(alert).toHaveCount(0);
+  await page.getByTestId("tool-instruments").click();
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await door(page, "learn").click();
+  await expect(page.getByTestId("lessons")).toBeVisible();
+});
+
+test("what is done in another window shows in the sky, unless its visitor is busy there", async ({ page, context }) => {
+  const [first, second] = ["Morning", "Evening"].map(pieceOf);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const other = await context.newPage();
+  await other.goto("/");
+  await other.evaluate(keepPiece, first);
+  await expect(page.getByRole("status")).toContainText("“Morning”");
+  const lessons = () => door(page, "learn").locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  const before = await lessons();
+  await other.evaluate(() => localStorage.setItem("museeka.studio.lessons.v1", '["light", "journey"]'));
+  await expect.poll(lessons).not.toBe(before);
+
+  await listen(page).click();
+  await expect(listen(page)).toHaveText("Pause");
+  await other.evaluate(keepPiece, second);
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("status")).toContainText("“Morning”");
+});
+
+test("whoever has an island finds it behind its door, and ours beside it", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("public-island")).toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem("museeka.studio.island.v1", "{}"));
+  await page.reload();
+  await expect(door(page, "island")).toHaveAttribute("href", "/island/?island=mine");
+  await expect(page.getByTestId("grow-island")).toHaveCount(0);
+  await expect(page.getByTestId("public-island")).toHaveAttribute("href", "/island/");
+  await page.getByTestId("another").click();
+  await expect(page.getByTestId("grow-island")).toHaveAttribute("href", /#\/music\/piece_/);
+});
+
+test("a palm beside the pen does not take the line away", async ({ page }) => {
+  await page.goto("/");
+  const [start, middle, end] = await inSky(page, [0.12, 0.9], [0.5, 0.1], [0.9, 0.7]);
+  await page.mouse.move(...start);
+  await page.mouse.down();
+  await page.mouse.move(...middle, { steps: 14 });
+  await page.getByTestId("line").dispatchEvent("pointercancel", { pointerId: 99, pointerType: "touch" });
+  await page.mouse.move(...end, { steps: 14 });
+  await page.mouse.up();
+  await expect(page.getByRole("status")).toContainText("step into it");
+});
+
+test("whoever zooms in sees better", async ({ page }) => {
+  await page.goto("/");
+  const dots = () => page.locator(".sky").evaluate((canvas: HTMLCanvasElement) => Math.round((10 * canvas.width) / canvas.clientWidth) / 10);
+  await expect.poll(dots).toBe(1);
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1.5, mobile: false });
+  await expect.poll(dots).toBe(1.5);
 });
 
 test("the old addresses of the island and of the Studio still lead somewhere", async ({ page }) => {
@@ -133,11 +247,14 @@ test("with a keyboard alone, one listens, asks for another line and goes through
   await expect(listen(page)).toHaveText("Pause");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Space");
-  await expect(page.getByRole("status")).toContainText("follows you");
+  await expect(page.getByRole("status")).toContainText("step into it");
   for (const id of ["learn", "genres", "compose"]) {
     await page.keyboard.press("Tab");
     await expect(door(page, id)).toBeFocused();
   }
+  for (const id of ["door-world", "door-midi", "door-island", "grow-island"]) await page.keyboard.press("Tab").then(() => expect(page.getByTestId(id)).toBeFocused());
+  await expect(page.getByTestId("grow-island")).toHaveCSS("outline-style", "solid"); // one sees where one is
+  await door(page, "compose").focus();
   await page.keyboard.press("Enter");
   expect(await nameOf(page)).toBe("My line");
 });
@@ -207,10 +324,56 @@ test.describe("on a phone", () => {
     };
     // Straight up, as if to scroll.
     await finger(...Array.from({ length: 12 }, (_, step): Point => [0.3 + step * 0.01, 0.95 - step * 0.08]));
-    await expect(page.getByRole("status")).toContainText("follows you");
+    await expect(page.getByRole("status")).toContainText("step into it");
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     const before = await door(page, "compose").getAttribute("href");
     await finger([0.8, 0.1]);
     await expect(door(page, "compose")).not.toHaveAttribute("href", before!);
+  });
+
+  test("a piece whose name has no space keeps its line, its buttons and its doors on the screen", async ({ page }) => {
+    await page.addInitScript(keepPiece, pieceOf("M".repeat(80)));
+    await page.goto("/");
+    const about = page.getByRole("status");
+    await expect(about).toContainText("MMM");
+    expect(await about.evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)).toBe(0);
+    await expect(page.getByTestId("another")).toBeInViewport({ ratio: 1 });
+    expect((await page.getByTestId("line").boundingBox())!.width).toBe(390);
+    await expect(door(page, "learn").locator("canvas")).toBeInViewport();
+  });
+});
+
+test.describe("on the smallest phone, in French", () => {
+  test.use({ hasTouch: true, isMobile: true, locale: "fr-FR", viewport: { width: 320, height: 568 } });
+
+  test("both buttons stand whole in the middle of the screen", async ({ page }) => {
+    await page.goto("/");
+    const [left, right] = [(await listen(page).boundingBox())!.x, await page.getByTestId("another").boundingBox().then((box) => 320 - box!.x - box!.width)];
+    expect(Math.min(left, right)).toBeGreaterThan(4);
+    expect(Math.abs(left - right)).toBeLessThan(2);
+  });
+});
+
+test.describe("on a screen with many dots", () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+
+  test("no picture has to be set up again each time it is painted", async ({ page }) => {
+    await page.addInitScript(() => {
+      const counter = Object.assign(window, { set: 0 });
+      const height = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "height")!;
+      Object.defineProperty(HTMLCanvasElement.prototype, "height", {
+        ...height,
+        set(value) {
+          counter.set++;
+          height.set!.call(this, value);
+        }
+      });
+    });
+    await page.goto("/");
+    await page.waitForTimeout(1500);
+    const count = () => page.evaluate(() => (window as unknown as { set: number }).set);
+    const before = await count();
+    await page.waitForTimeout(1500);
+    expect((await count()) - before).toBeLessThan(20); // all of them may change once, for a slow machine
   });
 });

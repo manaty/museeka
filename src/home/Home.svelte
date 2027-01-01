@@ -10,7 +10,7 @@
   import { hasKeptIsland } from "../data/keptIsland";
   import { between, mayDraw, pointerIn, type Point } from "../studio/compose/drawing";
   import { patience } from "../studio/compose/listening";
-  import { keepPiece, listPieces } from "../studio/compose/pieces";
+  import { findPiece, keepPiece, listPieces } from "../studio/compose/pieces";
   import { Pace } from "../studio/world/pace";
   import { locale } from "../ui/i18n";
   import Door from "./Door.svelte";
@@ -34,20 +34,25 @@
   const STUDIO = `${HOME}studio/#/`;
 
   type DoorId = keyof typeof words.doors;
-  /** The doors, where they lead, the hue of their light, and the part of the music that makes it pulse. */
-  const DOORS: Array<{ id: DoorId; href: string; hue: number; part: PartId; picture: Picture }> = [
-    { id: "learn", href: `${STUDIO}learn`, hue: 78, part: "melody", picture: lights() },
-    { id: "genres", href: `${STUDIO}learn/genres`, hue: 205, part: "drums", picture: river() },
-    { id: "compose", href: `${STUDIO}compose`, hue: 312, part: "cascade", picture: rose() },
-    { id: "world", href: `${STUDIO}world`, hue: 48, part: "pad", picture: land() },
-    { id: "midi", href: `${STUDIO}midi`, hue: 180, part: "counter", picture: fall() },
-    { id: "island", href: `${HOME}island/`, hue: 262, part: "bass", picture: stones() }
+  /** The doors, where they lead, the hue of their light, the part of the music that makes it pulse, and who draws what is behind. */
+  const DOORS: Array<{ id: DoorId; href: string; hue: number; part: PartId; scene: () => Picture }> = [
+    { id: "learn", href: `${STUDIO}learn`, hue: 78, part: "melody", scene: lights },
+    { id: "genres", href: `${STUDIO}learn/genres`, hue: 205, part: "drums", scene: river },
+    { id: "compose", href: `${STUDIO}compose`, hue: 312, part: "cascade", scene: rose },
+    { id: "world", href: `${STUDIO}world`, hue: 48, part: "pad", scene: land },
+    { id: "midi", href: `${STUDIO}midi`, hue: 180, part: "counter", scene: fall },
+    { id: "island", href: `${HOME}island/`, hue: 262, part: "bass", scene: stones }
   ];
+  /** Milliseconds a browser may take before it lets the sound out. */
+  const HUSH = 1000;
 
   /** The music of the sky: ours, the last piece the visitor kept, or the one they have just drawn. */
   let piece: Piece = FIRST;
   let origin: "first" | "kept" | "drawn" = "first";
+  /** The browser has no room for what was drawn. */
+  let lost = false;
   let ownIsland = false;
+  let pictures: Picture[] = [];
 
   let sky: HTMLCanvasElement;
   let band: HTMLDivElement;
@@ -63,13 +68,16 @@
   let near: PartId | null = null;
   let playing = false;
   let tuning = false;
+  /** When the music was last asked for. */
+  let asked = 0;
   /** The browser waits for a real click before it lets the music out. */
   let calling = false;
   let trouble = false;
 
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const garland = new Garland();
-  const pace = new Pace(Math.min(2, window.devicePixelRatio || 1));
+  let ratio = 0;
+  let pace: Pace;
   const late = patience();
   let frame = 0;
   let before = 0;
@@ -83,14 +91,16 @@
   $: about =
     trouble ? words.trouble
     : calling ? words.about.calling
-    : origin === "drawn" ? words.about.drawn
+    : origin === "drawn" && !lost ? words.about.drawn
     : origin === "kept" && name ? words.about.kept(name)
     : words.about.first;
+  /** The piece that goes through the doors with the visitor. */
+  $: carried = origin === "first" || lost ? null : piece.id;
   /** The doors that lead to something of the visitor's, and what they say then. */
   $: signs = {
-    ...(origin !== "first" && {
-      compose: { href: `${STUDIO}compose/${piece.id}`, about: words.carried.compose(name) },
-      world: { href: `${STUDIO}world/${piece.id}`, about: words.carried.world(name) }
+    ...(carried && {
+      compose: { href: `${STUDIO}compose/${carried}`, about: words.carried.compose(name) },
+      world: { href: `${STUDIO}world/${carried}`, about: words.carried.world(name) }
     }),
     ...(ownIsland && { island: { href: `${HOME}island/?island=mine`, about: words.mine } })
   } as Partial<Record<DoorId, { href: string; about: string }>>;
@@ -105,12 +115,15 @@
     player.stop();
   });
 
-  /** Takes up the last piece of the visitor, if there is one with a tune. */
+  /** Takes up the last piece of the visitor, if there is one with a tune. What was drawn and never kept stays in the sky. */
   function arrive() {
-    const last = listPieces().find((each) => read(each).verses[0].stars.length > 1);
-    [piece, origin] = last ? [last, "kept"] : [FIRST, "first"];
+    if (origin !== "drawn" || findPiece(piece.id)) {
+      const last = listPieces().find((each) => read(each).verses[0].stars.length > 1);
+      [piece, origin] = last ? [last, "kept"] : [FIRST, "first"];
+    }
     trouble = calling = false;
     ownIsland = hasKeptIsland();
+    pictures = DOORS.map(({ scene }) => scene());
   }
 
   function bandIn(): Band {
@@ -136,6 +149,15 @@
     frame = requestAnimationFrame(loop);
     playing = player.wanted;
     tuning = late(playing && !player.playing, time);
+    // A finger that has drawn is not a click for every browser: the button then has to ask for one.
+    if (playing && player.hushed && time - asked > HUSH) {
+      player.stop();
+      calling = true;
+    }
+    if (ratio !== window.devicePixelRatio) {
+      ratio = window.devicePixelRatio;
+      pace = new Pace(Math.min(2, ratio || 1));
+    }
     const heard = player.position();
     const seconds = Math.min(0.1, (time - before) / 1000);
     // At rest, the evening moves slowly: half the pictures do.
@@ -175,18 +197,8 @@
 
   async function play() {
     trouble = calling = false;
-    try {
-      await player.play(0);
-    } catch {
-      trouble = true;
-      return;
-    }
-    // A finger that has drawn is not a click for every browser: the button then has to ask for one.
-    setTimeout(() => {
-      if (!player.hushed) return;
-      player.stop();
-      calling = true;
-    }, 700);
+    asked = performance.now();
+    await player.play(0).catch(() => (trouble = true));
   }
 
   function toggle() {
@@ -203,12 +215,15 @@
     while (names.has(words.tune(number))) number++;
     piece = { ...grow(piece, line), name: words.tune(number) };
     origin = "drawn";
+    lost = false;
     void play();
   }
 
-  /** What was drawn is kept as it goes through a door, and not before. */
-  function keep() {
-    if (origin === "drawn") keepPiece(piece);
+  /** What was drawn is kept when its visitor follows a link, in this page or in another tab, and not before. Without room for it, the link only works the second time: they know by then. */
+  function keep(event: MouseEvent) {
+    if (origin !== "drawn" || !(event.target as Element).closest("a") || keepPiece(piece)) return;
+    if (!lost) event.preventDefault();
+    lost = true;
   }
 
   function press(event: PointerEvent) {
@@ -251,6 +266,7 @@
   }
 
   function leave(event: PointerEvent) {
+    if (drag && drag.finger !== event.pointerId) return;
     drag = null;
     if (event.type !== "pointerup" || event.pointerType !== "mouse") hand = null;
   }
@@ -260,7 +276,14 @@
   <title>{words.page}</title>
 </svelte:head>
 
-<svelte:window on:pageshow={(event) => event.persisted && arrive()} on:pagehide={() => player.stop()} />
+<svelte:window
+  on:click={keep}
+  on:auxclick={keep}
+  on:contextmenu={keep}
+  on:pageshow={(event) => event.persisted && arrive()}
+  on:pagehide={() => player.stop()}
+  on:storage={() => playing || drag || arrive()}
+/>
 
 <div class="kit home">
   <main class="scene">
@@ -295,12 +318,15 @@
     </div>
 
     <ul class="doors">
-      {#each DOORS as { id, href, hue, part, picture }, index (id)}
-        <Door {id} {href} about={words.doors[id][1]} {...signs[id]} {picture} {hue} name={words.doors[id][0]} onEnter={keep} onNear={(here) => (near = here ? part : near === part ? null : near)} bind:this={doors[index]}>
+      {#each DOORS as { id, href, hue, part }, index (id)}
+        <Door {id} {href} about={words.doors[id][1]} {...signs[id]} picture={pictures[index]} {hue} name={words.doors[id][0]} onNear={(here) => (near = here ? part : near === part ? null : near)} bind:this={doors[index]}>
           {#if id === "island"}
-            <a class="second" href={`${STUDIO}music${origin === "first" ? "" : `/${piece.id}`}`} on:click={keep} on:auxclick={keep} on:contextmenu={keep} data-testid="grow-island">
-              {origin === "first" ? words.grow : words.plant}
-            </a>
+            {#if carried}
+              <a class="second" href={`${STUDIO}music/${carried}`} data-testid="grow-island">{words.plant}</a>
+            {:else if !ownIsland}
+              <a class="second" href={`${STUDIO}music`} data-testid="grow-island">{words.grow}</a>
+            {/if}
+            {#if ownIsland}<a class="second" href={`${HOME}island/`} data-testid="public-island">{words.ours}</a>{/if}
           {/if}
         </Door>
       {/each}
@@ -308,4 +334,5 @@
   </main>
 
   <Shelves />
+  {#if lost}<p class="notice" role="alert">{words.lost}</p>{/if}
 </div>

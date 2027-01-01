@@ -14,9 +14,9 @@ const BARS = 1.9;
 export function land(): Picture {
   let landscape: Landscape | null = null;
   const presence = onceFor(({ piece }) => presenceIn(piece, null, 0));
-  return ({ ctx: { canvas }, tall }, music, { now, clock, seconds, still }) => {
+  return ({ ctx: { canvas } }, music, { now, clock, seconds, still }) => {
     const { piece, score } = music;
-    const [width, height] = [PAGE, (PAGE * tall) / 100];
+    const [width, height] = [PAGE, (PAGE * canvas.height) / canvas.width];
     landscape ??= new Landscape(canvas);
     landscape.resize(width, height, canvas.width / width);
     // In silence, one walks where the most can be seen.

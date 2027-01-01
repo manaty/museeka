@@ -9,7 +9,7 @@ const fr = {
   title: ["Dessine une ligne.", "C'est déjà une musique."],
   about: {
     first: "Apprends, compose, transforme : six portes sur la même musique.",
-    drawn: "C'est ta musique. Pousse une porte, elle te suit.",
+    drawn: "C'est ta musique. Continue-la, entre dedans, ou fais-en une île.",
     /** To a browser that lets no sound out before a real click. */
     calling: "C'est ta musique. Touche «\u00a0Écouter\u00a0» pour l'entendre.",
     kept: (name: string) => `Ton dernier morceau : ${name}. Dessine, et c'en est un autre.`
@@ -19,6 +19,7 @@ const fr = {
   pause: "Pause",
   another: "Une autre ligne",
   trouble: "Le son n'a pas pu venir. Vérifie ta connexion, puis réessaie.",
+  lost: "Ce navigateur n'a pas la place de garder ta ligne : elle ne te suivra pas. Pour continuer sans elle, choisis encore une fois où aller.",
   doors: {
     learn: ["Apprendre", "Huit leçons courtes, à l'oreille"],
     genres: ["Les genres", "Un air, quinze genres, mille ans d'histoire"],
@@ -33,6 +34,7 @@ const fr = {
     world: (name: string) => (name ? `Entre dans ${name}` : "Entre dans ta musique")
   },
   mine: "Ton île t'attend",
+  ours: "L'île de Museeka",
   grow: "Créer la mienne",
   plant: "En faire une île",
   quoted: (name: string) => `«\u00a0${name}\u00a0»`,
@@ -44,7 +46,7 @@ const en: typeof fr = {
   title: ["Draw a line.", "It's already music."],
   about: {
     first: "Learn, compose, transform: six doors onto the same music.",
-    drawn: "This is your music. Push a door, and it follows you.",
+    drawn: "This is your music. Carry on with it, step into it, or grow it into an island.",
     calling: "This is your music. Tap “Listen” to hear it.",
     kept: (name) => `Your last piece: ${name}. Draw, and it becomes another.`
   },
@@ -53,6 +55,7 @@ const en: typeof fr = {
   pause: "Pause",
   another: "Another line",
   trouble: "The sound could not come. Check your connection, then try again.",
+  lost: "This browser has no room to keep your line, so it will not follow you. To go on without it, choose once more where to go.",
   doors: {
     learn: ["Learn", "Eight short lessons, by ear"],
     genres: ["Genres", "One tune, fifteen genres, a thousand years of history"],
@@ -66,6 +69,7 @@ const en: typeof fr = {
     world: (name) => (name ? `Step into ${name}` : "Step into your music")
   },
   mine: "Your island is waiting",
+  ours: "Museeka's island",
   grow: "Create my own",
   plant: "Grow it into an island",
   quoted: (name) => `“${name}”`,

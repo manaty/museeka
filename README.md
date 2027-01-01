@@ -22,7 +22,7 @@ L'import MIDI calcule désormais des candidats mélodiques compacts avant suppre
 
 Dans un ciel du soir, une ligne est une mélodie : une étoile par note. On la redessine du doigt ou à la souris, et tout le morceau la suit (`src/home/tune.ts`) : il garde son rythme, et ses accords vont où va la ligne. Dessous, six portes, une par outil. Chacune montre en direct ce que son outil fait de cette musique (`src/home/pictures/`).
 
-- Une musique dessinée ici n'est gardée que lorsqu'on passe une porte avec elle. Quand on revient, le ciel joue le dernier morceau.
+- Une musique dessinée ici n'est gardée que lorsqu'on suit un lien avec elle, une porte ou un outil du bas. Quand on revient, le ciel joue le dernier morceau.
 - La page s'ouvre vite : elle ne charge ni la 3D, ni les leçons, ni aucun son enregistré. Des tests y veillent.
 - Une porte de plus, c'est une ligne dans `DOORS` (`src/home/Home.svelte`), un dessin dans `pictures/` et ses textes dans `words.ts`.
 
@@ -71,7 +71,7 @@ Morceaux, terrain et île restent dans le navigateur (`localStorage`). L'île po
 
 ## D'un enregistrement aux notes
 
-Un MP3 (ou M4A, WAV, OGG, FLAC) ajouté ou déposé dans **Mon île** ou dans **MIDI** est écouté sur l'appareil, sans rien envoyer. On voit ce qui est entendu, on compare l'original et les notes, on règle le détail, on retire ou on ajoute une note, du doigt ou avec les flèches et Entrée, on coupe ce qui précède ou suit le morceau, et on choisit qui joue la mélodie, les accords et la basse. Le morceau est ensuite gardé comme un fichier MIDI, ou téléchargé. Un film (MP4, MOV, WebM) s'ajoute de la même façon : `movie.ts` en sort le son sans lire les images.
+Un MP3 (ou M4A, WAV, OGG, FLAC) ajouté ou déposé dans **Mon île** ou dans **MIDI** est écouté sur l'appareil, sans rien envoyer. On voit ce qui est entendu, on compare l'original et les notes, on règle le détail, on retire ou on ajoute une note, du doigt ou avec les flèches et Entrée, on coupe ce qui précède ou suit le morceau, et on choisit qui joue la mélodie, les accords et la basse. Le morceau est ensuite gardé comme un fichier MIDI, ou téléchargé. Un film (MP4, MOV, WebM) s'ajoute de la même façon : `movie.ts` en sort le son et laisse les images.
 
 L'oreille est dans `src/hearing/`. Elle travaille dans des workers (`src/studio/hearing/ear.ts`), deux secondes de son à la fois :
 
@@ -85,7 +85,7 @@ L'oreille est dans `src/hearing/`. Elle travaille dans des workers (`src/studio/
 Un site ne peut pas aller chercher le son d'une vidéo YouTube : YouTube le bloque, et ses conditions l'interdisent. Museeka l'écoute donc pendant qu'elle joue (`src/studio/hearing/VideoLink.svelte`) :
 
 1. Le lien collé ouvre une petite fenêtre dorée, encore vide. La personne la partage avec son audio, et la vidéo n'y démarre qu'à ce moment : rien n'est perdu du début (`page.ts`).
-2. Le son arrive sur une bande (`recorder.ts`, `tape.ts`), et les mêmes oreilles en écrivent les notes au fur et à mesure. L'écoute s'arrête après cinq secondes de silence, avec « C'est fini », ou au bout de dix minutes.
+2. Le son arrive sur une bande (`recorder.ts`, `tape.ts`), et les mêmes oreilles en écrivent les notes au fur et à mesure. « C'est fini » arrête l'écoute. Sinon elle s'arrête seule, après cinq secondes de silence, ou trente si l'on n'a pas encore entendu une minute de musique : ce n'était peut-être qu'une publicité. Une bande dure dix minutes au plus.
 3. Une publicité ou des applaudissements se coupent en tirant les bords de la bande.
 
 Seuls Chrome, Edge et leurs cousins, sur un ordinateur, partagent le son d'une page. Ailleurs, le micro écoute : sur un ordinateur, la vidéo joue dans la petite fenêtre, haut-parleurs allumés ; sur une tablette ou un téléphone, elle joue sur un autre appareil. Le son reste dans la mémoire de la page et n'est envoyé nulle part.
