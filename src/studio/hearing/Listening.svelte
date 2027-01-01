@@ -69,6 +69,8 @@
   let heading: HTMLHeadingElement;
   let sky: HTMLCanvasElement;
   let strip: HTMLCanvasElement;
+  /** Its width changes when a phone is turned, and a phone held flat only has room for it once all is heard. */
+  let stripWidth = 0;
   let phase: Phase = "opening";
   let notice = "";
   let closed = false;
@@ -136,7 +138,7 @@
   $: waiting = loading > 0 && !playing;
   $: recording?.setVolume(mode === "notes" ? 0 : mode === "both" ? 0.6 : 1);
   $: listener.hush(!playing || mode === "original");
-  $: if (strip && phase === "heard") paintStrip(stars, range, kept);
+  $: if (stripWidth > 0 && phase === "heard") paintStrip(stars, range, kept);
 
   onMount(() => {
     dialog.showModal();
@@ -522,7 +524,7 @@
     on:blur={leaveSky}
   ></canvas>
   <p class="visually-hidden" aria-live="polite" data-testid="hearing-note">{waiting ? words.loading : said}</p>
-  <div class="strip" hidden={phase === "failed"}>
+  <div class="strip" hidden={phase === "failed"} bind:clientWidth={stripWidth}>
     <canvas bind:this={strip} aria-hidden="true"></canvas>
     {#if phase === "heard"}
       <span style={`left: ${(view.from / duration) * 100}%; width: ${Math.min(1, view.seconds / duration) * 100}%`} aria-hidden="true"></span>

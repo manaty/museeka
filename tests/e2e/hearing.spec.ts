@@ -226,6 +226,16 @@ test("the song of a film is heard too", async ({ page }) => {
   await expect(melody(page)).toContainText(`${TUNE.melody.length} notes`);
 });
 
+test("a phone held flat has room for the whole song on one line, once it is heard", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/studio/#/midi");
+  await page.getByTestId("midi-file").setInputFiles("tests/e2e/band.mov");
+  await expect(page.getByTestId("hearing")).toHaveAttribute("data-phase", "heard", { timeout: 60_000 });
+  const painted = () =>
+    page.locator(".hearing .strip canvas").evaluate((canvas: HTMLCanvasElement) => canvas.width > 0 && canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data.some((value, at) => at % 4 === 3 && value > 0));
+  await expect.poll(painted).toBe(true);
+});
+
 test("a sound where nothing stands out shows every note there may be, and says so", async ({ page }) => {
   // A noise like rain, in which the ear has a doubt four times.
   let last = 9;
