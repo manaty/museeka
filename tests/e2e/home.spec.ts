@@ -75,8 +75,9 @@ test("nothing has to come from the network before the sky sings", async ({ page 
   await expect(listen(page)).toHaveText("Listen");
 });
 
-test("a browser that wants a click before any sound gets a button that asks for it", async ({ page }) => {
-  await page.addInitScript(() => {
+/** Makes a browser that lets no sound out before a click, as on a tablet where a line was only drawn. */
+const hush = (page: Page) =>
+  page.addInitScript(() => {
     let clicked = false;
     addEventListener("click", () => (clicked = true), true);
     const { resume } = AudioContext.prototype;
@@ -91,6 +92,9 @@ test("a browser that wants a click before any sound gets a button that asks for 
       }
     };
   });
+
+test("a browser that wants a click before any sound gets a button that asks for it", async ({ page }) => {
+  await hush(page);
   await page.goto("/");
   await draw(page, [0.12, 0.2], [0.9, 0.8]);
   await expect(page.getByRole("status")).toContainText("Tap “Listen”");
@@ -98,6 +102,19 @@ test("a browser that wants a click before any sound gets a button that asks for 
   await listen(page).click();
   await expect(listen(page)).toHaveText("Pause");
   await expect(page.getByRole("status")).toContainText("follows you");
+});
+
+test("a door opened in another tab keeps the line too, and the page comes back to it", async ({ page, context }) => {
+  await hush(page);
+  await page.goto("/");
+  await draw(page, [0.12, 0.2], [0.9, 0.8]);
+  await expect(page.getByRole("status")).toContainText("Tap “Listen”");
+  const opened = context.waitForEvent("page");
+  await door(page, "compose").click({ button: "middle" });
+  expect(await nameOf(await opened)).toBe("My line");
+  // As when a browser shows again a page it had kept in memory.
+  await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(page.getByRole("status")).toContainText("“My line”");
 });
 
 test("the old addresses of the island and of the Studio still lead somewhere", async ({ page }) => {

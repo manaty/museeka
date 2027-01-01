@@ -112,6 +112,7 @@
   function arrive() {
     const last = listPieces().find((each) => read(each).verses[0].stars.length > 1);
     [piece, origin] = last ? [last, "kept"] : [FIRST, "first"];
+    trouble = calling = false;
     ownIsland = hasKeptIsland();
   }
 
