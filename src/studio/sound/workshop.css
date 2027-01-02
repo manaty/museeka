@@ -1,0 +1,238 @@
+.workshop {
+  --blue: #9de2e0;
+  --panel: #101938;
+}
+.workshop header,
+.workshop .actions,
+.workshop .identity {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.workshop header {
+  justify-content: space-between;
+  gap: 16px;
+}
+.workshop .feedback {
+  min-height: 30px;
+  color: var(--blue);
+  padding-top: 6px;
+}
+.workshop .layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 36px;
+}
+.workshop aside,
+.workshop article {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.workshop aside {
+  border-right: 1px solid var(--line);
+  padding-right: 22px;
+}
+.workshop input:not([type="range"]),
+.workshop select {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 12px;
+  min-width: 0;
+  font-size: 15px;
+}
+.workshop .identity input {
+  flex: 1;
+  font: 26px var(--display);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding-left: 0;
+}
+.workshop .collection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 660px;
+  overflow: auto;
+}
+.workshop .collection button {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  min-height: 64px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border-color: transparent;
+  overflow-wrap: anywhere;
+}
+.workshop .collection span {
+  font-size: 16px;
+  font-weight: 600;
+}
+.workshop button.active {
+  color: var(--blue);
+  border-color: #9de2e06b;
+  background: #9de2e010;
+}
+.workshop .scope {
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #080f29;
+}
+.kit.workshop .scope svg {
+  width: 100%;
+  height: 108px;
+  color: var(--blue);
+  background: repeating-linear-gradient(to right, #ffffff0c 0 1px, transparent 1px 10%);
+}
+.workshop .transport,
+.workshop .controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 24px;
+  align-items: center;
+  margin-top: 14px;
+}
+.workshop .mix {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 0 8px;
+}
+.workshop .keyboard {
+  display: flex;
+  isolation: isolate;
+}
+.workshop .keyboard button {
+  border-radius: 4px 4px 9px 9px;
+  color: #27304d;
+  flex: 1;
+  padding: 0 0 6px;
+  height: 82px;
+  display: grid;
+  align-items: end;
+  background: #f6efde;
+  border: 1px solid #101938;
+  touch-action: none;
+}
+.workshop .keyboard .black {
+  margin: 0 -4%;
+  flex: none;
+  width: 8%;
+  height: 50px;
+  color: #ffffffb5;
+  background: #1a2447;
+  z-index: 1;
+}
+.workshop .keyboard button:hover,
+.workshop .keyboard button:active {
+  background: var(--blue);
+  color: #101938;
+}
+.workshop .layers {
+  padding: 16px 0 8px;
+  border-block: 1px solid var(--line);
+}
+.workshop .layers .link {
+  font-size: 13px;
+}
+.workshop button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.workshop .actions button {
+  min-height: 38px;
+  font-size: 14px;
+  padding: 0 13px;
+}
+@media (max-width: 920px) {
+  .workshop .layout {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .workshop aside {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: none;
+    padding: 0;
+    gap: 10px;
+  }
+  .workshop aside h2 {
+    display: none;
+  }
+  .workshop .collection {
+    grid-column: 1/-1;
+    flex-direction: row;
+    padding-bottom: 6px;
+  }
+  .workshop .collection button {
+    flex: none;
+    min-width: 126px;
+    max-width: 200px;
+  }
+}
+@media (max-width: 650px) {
+  .workshop .controls,
+  .workshop .transport {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .workshop .identity input,
+  .workshop .identity select {
+    flex: 1;
+  }
+  .workshop .identity input {
+    flex-basis: 100%;
+  }
+  .workshop .transport button {
+    grid-column: 1/-1;
+  }
+  .workshop .scope {
+    padding: 12px;
+  }
+  .kit.workshop .scope svg {
+    height: 70px;
+  }
+  .workshop .actions button {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+}
+.workshop .identity select {
+  width: auto;
+}
+.workshop .identity input {
+  width: auto;
+}
+.workshop input[hidden] {
+  display: none;
+}
+.workshop summary {
+  color: var(--blue);
+  cursor: pointer;
+}
+.workshop details p {
+  margin-top: 8px;
+  color: var(--ink-soft);
+}
+.workshop .source-controls {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.workshop .source-controls label {
+  display: grid;
+  gap: 5px;
+}
+.workshop .source-controls small {
+  flex: 1 1 200px;
+}
+.workshop .source-controls a {
+  color: var(--blue);
+}

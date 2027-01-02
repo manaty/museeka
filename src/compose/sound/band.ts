@@ -1,8 +1,10 @@
+import { Singers } from "../singing/synth";
 import type { Performance, Sound } from "../perform";
 import type { Part, Piece } from "../piece";
 import { stepSeconds } from "../rhythm";
 import { PARTS, type PartId, type VoiceId } from "../voices";
 import { createInstrument, type Play } from "./instruments";
+import { workshopVoice } from "./workshop";
 import { hall } from "./space";
 
 const gainOf = (decibels: number) => 10 ** (decibels / 20);
@@ -22,6 +24,7 @@ const PLACES: Record<PartId, { level: number; pan: number; floor: number }> = {
  * the echo.
  */
 const VOICES: Record<VoiceId, [trim: number, hall: number, echo: number]> = {
+  viola: [2, 0.36, 0.04], oboe: [0, 0.27, 0], clarinet: [1, 0.35, 0], bassoon: [2, 0.24, 0], trombone: [1, 0.32, 0],
   mist: [-2, 0.4, 0],
   strings: [-1.5, 0.42, 0],
   choir: [1, 0.5, 0],
@@ -68,6 +71,7 @@ type Channel = {
   hall: GainNode;
   echo: GainNode;
   voice?: VoiceId;
+  recipe?: Part["recipe"];
   /** Settles once that voice can play. */
   ready?: Promise<void>;
   play?: Play;
@@ -78,6 +82,7 @@ const GLIDE = 0.06;
 
 /** The players of a piece, the hall they sit in, and the faders between them and the listener. */
 export class Band {
+  readonly singers: Singers;
   private readonly channels: Map<PartId, Channel>;
   private readonly echoes: DelayNode[];
 
@@ -98,6 +103,7 @@ export class Band {
     walls.forEach((wall, ear) => answer.copyToChannel(wall, ear));
     room.buffer = answer;
     room.connect(out);
+    this.singers = new Singers(context, out, room);
     const echo = this.pingPong(out, room);
     this.echoes = echo.delays;
     this.channels = new Map(PARTS.map((id) => [id, this.channel(id, out, room, echo.input)]));
@@ -161,23 +167,25 @@ export class Band {
     await Promise.all([...parts].map((id) => this.channels.get(id)!.ready));
   }
 
-  private seat({ id, voice, volume }: Part, focus: number): void {
+  private seat({ id, voice, volume, recipe }: Part, focus: number): void {
     const channel = this.channels.get(id)!;
     this.move(channel, channel.fader.gain, volume * focus);
-    if (channel.voice === voice) return;
+    if (channel.voice === voice && channel.recipe === recipe) return;
+    channel.recipe = recipe;
     channel.voice = voice;
-    channel.ready = this.hire(channel, voice).catch((error) => {
-      if (channel.voice === voice) channel.voice = undefined; // the network may do better next time
+    channel.ready = this.hire(channel, voice, recipe).catch((error) => {
+      if (channel.voice === voice && channel.recipe === recipe) channel.voice = undefined; // the network may do better next time
       throw error;
     });
     channel.ready.catch(() => {}); // nobody may be waiting for a part that is silent
   }
 
-  private async hire(channel: Channel, voice: VoiceId): Promise<void> {
-    const [trim, room, echo] = VOICES[voice];
-    const play = await createInstrument(this.context, voice, this.gain(gainOf(trim), channel.fader));
+  private async hire(channel: Channel, voice: VoiceId, recipe: Part["recipe"]): Promise<void> {
+    const [trim, room, echo] = recipe ? [0, 0.15, 0] : VOICES[voice];
+    const out = this.gain(gainOf(trim), channel.fader);
+    const play = recipe ? workshopVoice(this.context, out, recipe) : await createInstrument(this.context, voice, out);
     // Someone may have asked for another voice in the meantime.
-    if (channel.voice !== voice) return channel.ready;
+    if (channel.voice !== voice || channel.recipe !== recipe) return channel.ready;
     this.move(channel, channel.hall.gain, room);
     this.move(channel, channel.echo.gain, echo);
     channel.play = play;
@@ -190,7 +198,7 @@ export class Band {
   }
 
   /** Plays one note of a performance, `at` a moment of the context's clock. */
-  play({ part, midi, velocity, length, nudge, blue }: Sound, at: number, step: number): void {
-    this.channels.get(part)?.play?.({ midi, velocity, at: Math.max(this.context.currentTime, at + nudge), length: length * step, blue });
+  play({ part, midi, velocity, length, nudge, blue, stroke }: Sound, at: number, step: number): void {
+    this.channels.get(part)?.play?.({ midi, velocity, at: Math.max(this.context.currentTime, at + nudge), length: length * step, blue, stroke });
   }
 }

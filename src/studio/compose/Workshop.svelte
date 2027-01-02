@@ -241,6 +241,12 @@
     if (!player.wanted && !locked) void player.taste(sounds).catch(noSound);
   }
 
+  export function selectedPassage() {
+    if (land) return gesture==="tide" ? chosen : passage;
+    if (gesture==="tide") return chosen;
+    if (isWhole(gesture)) return passageAt(piece,now??place);
+    return Math.max(0,firstOf(piece,section));
+  }
   export function quiet() {
     player.stop();
     hushCue();
@@ -337,7 +343,10 @@
     echo = turned && time - last.time < 500 && Math.hypot(x - last.x, y - last.y) < 30;
     last = { x, y, time };
     turned = false;
-    if (!echo && !isNew(event) && !event.defaultPrevented) return;
+    // The rhythm pad opens only after a deliberate click in the panel.
+    // Its first beat can already arrive while the drawing is settling.
+    const beat = event.target instanceof Element && event.target.closest(".ear .pad");
+    if (!echo && (!isNew(event) || beat) && !event.defaultPrevented) return;
     event.stopPropagation();
     event.preventDefault(); // a slider or a list would answer all the same
   }
@@ -356,6 +365,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (event.target instanceof Element && event.target.closest("dialog")) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target?.closest("input:not([type=range], [type=radio], [type=checkbox]), select")) return;
     const key = event.key.toLowerCase();

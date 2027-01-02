@@ -1,6 +1,6 @@
 import type { Gesture } from "../../compose/advice";
 import { cellSize, layersOf, type Piece } from "../../compose/piece";
-import { chordName, climb, inChord, mod, MODES, scaleUnder, STEPS, stepName } from "../../compose/theory";
+import { pitchName, chordName, climb, inChord, mod, MODES, scaleUnder, STEPS, stepName } from "../../compose/theory";
 import { HIGHEST, LOWEST } from "../../compose/theme";
 import { during } from "../../compose/tide";
 import { locale } from "../../ui/i18n";
@@ -23,6 +23,7 @@ export const RUNG = 18;
 /** What there is to say about a picture. */
 export type Scene = {
   easel: Easel;
+  showNames?: boolean;
   /** The part of the page nothing covers. */
   frame: Frame;
   piece: Piece;
@@ -222,7 +223,7 @@ export class Signs {
   }
 
   /** The heights a theme is drawn on. Those of each chord are lit over its bar. */
-  private heights({ easel, piece, score, shot, gesture, passage, cell }: Scene) {
+  private heights({ easel, showNames, piece, score, shot, gesture, passage, cell }: Scene) {
     const alpha = this.shade("heights", gesture === "theme");
     if (!alpha) return;
     const lit = during(piece, passage);
@@ -243,14 +244,14 @@ export class Signs {
         line(easel, { x: start.x + 6, y: start.y }, { x: end.x - 6, y: end.y }, home ? 2.5 : holds ? 1.6 : 1, css(color, alpha * (holds ? 0.6 : 0.22)));
         // Halfway between the edge and the first note, as many names as fit above one another: at least that of home.
         const beside = [1, STEPS - 1].includes(mod(step, STEPS));
-        if (bar > 0 || (crowded && !home && (!holds || beside || spacing < 7))) continue;
+        if (showNames === false || bar > 0 || (crowded && !home && (!holds || beside || spacing < 7))) continue;
         write(easel, stepName(lit, step, locale), { x: Math.max(24, start.x / 2), y: start.y }, { size: 12, color: home ? EMBER : INK, weight: home ? 700 : 500, alpha: alpha * (home || holds ? 1 : 0.65) });
       }
     }
   }
 
   /** The note a hand holds, or the last one written. */
-  private note({ easel, piece, score, shot, gesture, passage, chosen, cell, grip, held, near }: Scene) {
+  private note({ easel, showNames, piece, score, shot, gesture, passage, chosen, cell, grip, held, near }: Scene) {
     const written = (index: number, apart: number | null) => (bird: Flyer) => bird.passage === passage && bird.cell === (apart ?? 0) && bird.note === index;
     const same = ({ passage, cell, note }: Flyer) => (bird: Flyer) => bird.passage === passage && bird.cell === cell && bird.note === note;
     const wanted = grip?.kind === "bird" ? same(grip.bird) : grip?.kind === "note" ? written(grip.index, grip.apart) : gesture === "theme" ? written(chosen, cell) : null;
@@ -259,7 +260,7 @@ export class Signs {
     const { x, y } = seen(shot.lens, beside(grip?.kind === "bird" ? near : shot.lens.step, bird.at, score.total), lift(bird.step));
     const radius = between(easel.unit * 6, 15, 30);
     ring(easel, { x, y }, radius, css(EMBER, 0.95));
-    if (held || gesture === "theme") write(easel, stepName(during(piece, bird.passage), bird.step, locale), { x, y: y - radius - 14 }, { size: 18, weight: 700, color: EMBER });
+    if (showNames !== false && (held || gesture === "theme")) write(easel, pitchName(during(piece, bird.passage), bird.pitch, locale), { x, y: y - radius - 14 }, { size: 18, weight: 700, color: EMBER });
   }
 
   /** What each group of birds does to the theme. */

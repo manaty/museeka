@@ -9,6 +9,7 @@
   import CorpusBrowser from "./pages/CorpusBrowser.svelte";
   import CloudSync from "./pages/CloudSync.svelte";
   import SceneEditor from "./pages/SceneEditor.svelte";
+  import SoundWorkshop from "./pages/SoundWorkshop.svelte";
   import InstrumentsEditor from "./pages/InstrumentsEditor.svelte";
   import ObjectsEditor from "./pages/ObjectsEditor.svelte";
   import IslandMaker from "./pages/IslandMaker.svelte";
@@ -44,6 +45,7 @@
     corpus: CorpusBrowser,
     cloud: CloudSync,
     scene: SceneEditor,
+    sounds: SoundWorkshop,
     instruments: InstrumentsEditor,
     objects: ObjectsEditor,
     music: IslandMaker,
@@ -59,6 +61,7 @@
     corpus: "studio_corpus_title",
     cloud: "studio_cloud_title",
     scene: "studio_scene_title",
+    sounds: "studio_sounds_title",
     instruments: "studio_instruments_title",
     objects: "studio_objects_title",
     music: "studio_music_title",

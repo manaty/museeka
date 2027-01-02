@@ -10,18 +10,25 @@
   import { findPiece, keepPiece } from "../compose/pieces";
   import Start from "../compose/Start.svelte";
   import { words } from "../compose/words";
+  import { provideNotes } from "../compose/notes";
+  import Choir from "../compose/Choir.svelte";
+  import Interpretation from "../compose/Interpretation.svelte";
+  import { tr } from "../compose/interpret";
   import Workshop from "../compose/Workshop.svelte";
   import Overhead from "../world/Overhead.svelte";
   import { navigate, readRoute, readSubject } from "../router";
 
   /** The same piece is a land at one address, and seven drawings at the other. */
   let land = false;
+  provideNotes();
   let piece: Piece | null = null;
   /** The piece as this browser holds it. */
   let kept: Piece | null = null;
   /** A land may be seen whole, when no gesture is being made. */
   let gesture: Gesture | null = null;
   let workshop: Workshop;
+  let choir: number | null = null;
+  let interpreting: number | null = null;
   let notice = "";
   let keepTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -33,6 +40,8 @@
 
   /** The address names the piece on the table, so that the browser's arrows go from one to the other. */
   function openAddress() {
+    choir = null;
+    interpreting = null;
     const route = readRoute();
     if (route !== "compose" && route !== "world") return;
     const id = readSubject();
@@ -152,6 +161,20 @@
           {#if done.length > 0 && done.every(({ ok }) => ok)}<i aria-hidden="true"></i>{/if}
         </button>
       {/each}
+      <button data-testid="interpret" on:click={()=>{interpreting=workshop.selectedPassage();workshop.quiet()}} title={tr("Interpréter","Interpret")}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 15Q8 1 13 12T22 6M3 20h18"/><circle cx="8" cy="8" r="2"/></svg>
+        <span>{tr("Interpréter","Interpret")}</span>
+      </button>
+      <button data-testid="choir" on:click={()=>{choir=workshop.selectedPassage();workshop.quiet()}} title={tr("Voix et chœur","Voices and choir")}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3"/><circle cx="4.5" cy="9" r="2"/><circle cx="19.5" cy="9" r="2"/><path d="M6 20v-3a6 6 0 0 1 12 0v3M1 18v-2q1-4 6-3m10 0q5-1 6 3v2M10 16l2 1 2-1"/></svg>
+        <span>{tr("Chœur","Choir")}</span>
+      </button>
     </nav>
   </Workshop>
+  {#if choir!==null}
+    <Choir {piece} passage={choir} close={()=>choir=null} apply={next=>{workshop.edit(next);choir=null}}/>
+  {/if}
+  {#if interpreting!==null}
+    <Interpretation {piece} passage={interpreting} close={()=>interpreting=null} apply={next=>{workshop.edit(next);interpreting=null}}/>
+  {/if}
 {/if}

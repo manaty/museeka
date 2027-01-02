@@ -57,7 +57,7 @@ export function programmeIn(piece: Piece, gesture: Gesture | null, passage: numb
   const shaped = gesture && SHAPED[gesture];
   if (!shaped) return programmeFor(piece, gesture, 0, intensity);
   const near = during(piece, passage);
-  return { piece: near, performance: rehearse(withParts(near, shaped, wakenIn(piece, passage)), piece.tide[passage].section), focus: inFront(shaped) };
+  return { piece: near, performance: rehearse(withParts(near, shaped, wakenIn(piece, passage)), piece.tide[passage].section, passage), focus: inFront(shaped) };
 }
 
 /** Who plays in the wheel: its rings, and the melody that goes with them. */

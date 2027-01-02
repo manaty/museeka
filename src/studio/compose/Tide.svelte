@@ -1,9 +1,13 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import NoteSwitch from "./NoteSwitch.svelte";
+  import { noteDisplay, byBar, inPassage } from "./notes";
+  import { library, type Entry } from "../sound/library";
+  import { t } from "../../ui/i18n";
+  import { onMount, tick } from "svelte";
   import { contrast } from "../../compose/inspire";
   import { passages, perform } from "../../compose/perform";
   import { COUNTER_ROLES, editSection, fit, layersOf, type Part, type Piece } from "../../compose/piece";
-  import { barOf } from "../../compose/rhythm";
+  import { barOf, swung } from "../../compose/rhythm";
   import { LONGEST, movePart, removePassage, repeatPassage, setPassage, togglePart } from "../../compose/tide";
   import { CHOICES, type PartId, type VoiceId } from "../../compose/voices";
   import { between, mayDraw, mix, pointerIn, roomIn, tint } from "./drawing";
@@ -11,6 +15,8 @@
   import { passageAt, sample } from "./listening";
   import type { Edit, Hand, Taste } from "./tool";
   import { words } from "./words";
+
+  const names = noteDisplay();
 
   export let piece: Piece;
   export let at: number | null;
@@ -24,6 +30,16 @@
   export let chosen = 0;
 
   const texts = words.tide;
+  let creations: Entry[] = [];
+  onMount(() => {
+    void library().then(items => creations = items).catch(() => {});
+  });
+
+  function chooseVoice(id: PartId, choice: string) {
+    if (choice === "embedded") return;
+    const sound = creations.find(item => item.id === choice);
+    setPart(id, sound ? { recipe: sound.recipe } : { voice: choice as VoiceId, recipe: undefined });
+  }
 
   let width = 0;
   let height = 0;
@@ -80,6 +96,11 @@
     .join("");
 
   $: passage = at === null ? -1 : Math.min(passageAt(piece, at), tide.length - 1);
+  $: pitches = byBar($names ? full.sounds : [], barOf(piece.meter));
+  $: where = passage < 0 ? chosen : passage;
+  $: step = swung(piece.meter, piece.swing, at ?? starts[where]);
+  $: named = pitches(step).filter(n => layers.slice(0, tide[where].level).some(part => part.id === n.part))
+    .map(n => ({ part: n.part, name: inPassage(piece, where, step - starts[where], n.midi) }));
   $: float = () => {
     if (at === null) return null;
     const here = x(at);
@@ -181,7 +202,7 @@
       </g>
       {#each layers as { id, voice }, layer}
         {#if layer}<line class="stratum" x1={left} x2={room.right} y1={y(layer)} y2={y(layer)} />{/if}
-        <text class="layer-name" x={left + 10} y={y(layer) - band + (room.small ? 13 : 20)}>{nameOf(id)}{#if !room.small}<tspan class="voice" dx="8">{texts.voices[voice]}</tspan>{/if}</text>
+        <text class="layer-name" x={left + 10} y={y(layer) - band + (room.small ? 13 : 20)}>{nameOf(id)}{#if !room.small}<tspan class="voice" dx="8">{texts.voices[voice]}</tspan>{/if}{#if $names}<tspan class="note-tag lit" dx="10">{named.filter(n => n.part === id).map(n => n.name).join(" · ")}</tspan>{/if}</text>
       {/each}
       <path class="surface" d={surface} />
 
@@ -218,6 +239,7 @@
 
 <aside class="panel">
   <slot name="top" />
+  <NoteSwitch notes={[...new Set(named.map(n => n.name))]} />
   {#if !bare}
     <section class="field">
       <h2>{texts.passageName(chosen + 1)}</h2>
@@ -242,12 +264,18 @@
     <section class="field">
       <h2>{texts.layers}</h2>
       <ul class="layers" bind:this={list}>
-        {#each [...layers].reverse() as { id, voice, volume }, index (id)}
+        {#each [...layers].reverse() as { id, voice, volume, recipe }, index (id)}
           <li>
             <label class="tick"><input type="checkbox" value={id} checked disabled={layers.length < 2} on:change={() => toggle(id)} />{nameOf(id)}</label>
             <button class="round" on:click={() => edit(movePart(piece, id, 1))} disabled={index === 0} aria-label={texts.up(nameOf(id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6" /></svg></button>
             <button class="round" on:click={() => edit(movePart(piece, id, -1))} disabled={index === layers.length - 1} aria-label={texts.down(nameOf(id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6" /></svg></button>
-            <select value={voice} aria-label={texts.voiceOf(nameOf(id))} on:change={(event) => setPart(id, { voice: event.currentTarget.value as VoiceId })} data-testid={`voice-${id}`}>
+            <select value={recipe ? "embedded" : voice} aria-label={texts.voiceOf(nameOf(id))} on:change={(event) => chooseVoice(id, event.currentTarget.value)} data-testid={`voice-${id}`}>
+              {#if recipe}<option value="embedded">♪ {recipe.name}</option>{/if}
+              {#if creations.length && id !== "drums"}
+                <optgroup label={t("studio_sounds_title")}>
+                  {#each creations as item}<option value={item.id}>{item.recipe.name}</option>{/each}
+                </optgroup>
+              {/if}
               {#each CHOICES[id] as choice}<option value={choice}>{texts.voices[choice]}</option>{/each}
             </select>
             <input type="range" min="0" max="2" step="0.05" value={volume} style={`--played: ${volume * 50}%`} aria-label={texts.volume(nameOf(id))} on:input={(event) => setPart(id, { volume: Number(event.currentTarget.value) }, event.currentTarget)} />

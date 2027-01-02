@@ -1,4 +1,6 @@
 <script lang="ts">
+  import NoteSwitch from "./NoteSwitch.svelte";
+  import { noteDisplay } from "./notes";
   import { createSeededRandom } from "../../generation/random";
   import { FASTEST, setMeter, SLOWEST, type Piece } from "../../compose/piece";
   import { barOf, beatOf, METERS, type Meter } from "../../compose/rhythm";
@@ -10,6 +12,8 @@
   import { SKIES } from "../world/lights";
   import type { Edit, Taste } from "./tool";
   import { words } from "./words";
+
+  const names = noteDisplay();
 
   export let piece: Piece;
   export let section: number;
@@ -165,6 +169,7 @@
     {/if}
     <g class="sun-body" class:held={drag} style={`transform: translate(${sun.x}px, ${sun.y}px)`}>
       <circle class="disc" r={size * (1 + pulse * 0.09)} />
+      {#if $names}<text class="note-tag tonic" text-anchor="middle" y="5">{stepName(piece, 0, locale)}</text>{/if}
       {#each { length: beats } as _, index}
         {@const turn = (index / beats) * 2 * Math.PI}
         {@const strong = index === 0 || (meter === "6/8" && index === beats / 2)}
@@ -185,7 +190,7 @@
     {#each MODES as id, index}
       <g class="light-name" class:active={id === mode} transform={`translate(${room.left} ${heights[index]})`}>
         <circle r="3.5" cx="3.5" cy="-5" />
-        <text x="14">{texts.modes[id][0]}</text>
+        <text x="14" style:font-size={room.small && $names && id === mode && sun.x < 172 ? "14px" : undefined}>{texts.modes[id][0]}</text>
       </g>
     {/each}
     <text class="edge" x={west} y={room.bottom - 2}>{texts.slow}</text>
@@ -211,6 +216,7 @@
 
 <aside class="panel">
   <slot name="top" />
+  <NoteSwitch notes={[stepName(piece, 0, locale)]} />
   {#if !bare}
     <fieldset class="field">
       <legend>{texts.mode}</legend>
@@ -228,10 +234,10 @@
       <h2>{texts.scale} <small>{texts.modes[mode][1]}</small></h2>
       <div class="ladder">
         {#each notes as { step, semitones, name, moved, color } (step)}
-          <button class:moved style={`left: ${(semitones / 12) * 100}%; --hue-color: ${color}`} on:click={() => ring(semitones)}>{name}</button>
+          <button class:moved style={`left: ${(semitones / 12) * 100}%; --hue-color: ${color}`} aria-label={name} on:click={() => ring(semitones)}>{$names === false ? step + 1 : name}</button>
         {/each}
       </div>
-      <p class="aside" role="status">{moves.length ? `${moves.join(", ")}.` : texts.same}</p>
+      {#if $names !== false}<p class="aside" role="status">{moves.length ? `${moves.join(", ")}.` : texts.same}</p>{/if}
     </section>
 
     <label class="field">

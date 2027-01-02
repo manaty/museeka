@@ -1,9 +1,11 @@
 <script lang="ts">
+  import NoteSwitch from "./NoteSwitch.svelte";
+  import { noteDisplay } from "./notes";
   import { follow } from "../../compose/inspire";
   import { journeysIn, tensionOf } from "../../compose/journeys";
   import { editSection, type Piece } from "../../compose/piece";
   import { barOf } from "../../compose/rhythm";
-  import { chordName, colorsOf, natural, rootOf, type Chord, type ChordColor } from "../../compose/theory";
+  import { chordNotes, chordName, colorsOf, natural, rootOf, type Chord, type ChordColor } from "../../compose/theory";
   import { locale } from "../../ui/i18n";
   import { coastOf, currentsFrom, nameOf, spotsIn, wayBetween, type Spot } from "./chart";
   import { mix, polar, roomIn, smooth, tint } from "./drawing";
@@ -12,6 +14,8 @@
   import { pullOf } from "./telling";
   import type { Edit, Taste } from "./tool";
   import { words } from "./words";
+
+  const names = noteDisplay();
 
   export let piece: Piece;
   export let section: number;
@@ -153,6 +157,9 @@
         <path d={coastOf(spot.id, size * 0.78)} fill={tint(color, 0.84, 0.12)} transform={`translate(0 ${-size * 0.08})`} />
         {#if spot.home}<path class="house" d="M-7 0V-7L0-13 7-7V0Z" transform={`translate(0 ${-size * 0.92}) scale(${size / 30})`} />{/if}
         <text text-anchor="middle" y="5" class:tight={label(spot.chord).length > 4}>{label(spot.chord)}</text>
+        {#if $names && !room.small && (sounding < 0 ? islandOf(chords[stop]).id : islandOf(chords[sounding]).id) === spot.id}
+          <text class="note-tag" text-anchor="middle" y={size + 21}>{chordNotes(piece, spot.chord, locale).join(" · ")}</text>
+        {/if}
         {#each visits[index] as visit, turn}
           {@const seat = polar(size * 1.32, 0.14 + turn * 0.13)}
           <g class="stamp" class:next={visit === stop} transform={`translate(${seat.x} ${seat.y})`}>
@@ -169,6 +176,7 @@
 
 <aside class="panel">
   <slot name="top" />
+  <NoteSwitch notes={chordNotes(piece, chords[sounding < 0 ? stop : sounding], locale)} />
   {#if !alone}
     <section class="field">
       <h2>{texts.stops}</h2>

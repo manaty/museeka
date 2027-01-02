@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { currentTo, islandsOf, journeysIn, tensionOf } from "../../src/compose/journeys";
 import {
-  chordName, chordTones, colorsOf, climb, inChord, isSlash, MODES, natural, scaleOf, scaleUnder, stepName,
+  chordName, chordNotes, pitchName, chordTones, colorsOf, climb, inChord, isSlash, MODES, natural, scaleOf, scaleUnder, stepName,
   type Chord, type Key
 } from "../../src/compose/theory";
 
@@ -103,5 +103,25 @@ describe("Journeys", () => {
       expect(journeys.length).toBeGreaterThan(5);
       for (const { chords } of journeys) expect([4, 8]).toContain(chords.length);
     }
+  });
+});
+
+describe("Composer note names", () => {
+  it("spells played pitches across octaves, modes and borrowed harmonies", () => {
+    for (const mode of MODES) {
+      for (let tonic = 0; tonic < 12; tonic++) {
+        scaleOf(mode).forEach((pitch, step) => {
+          expect(pitchName({ tonic, mode }, 60 + tonic + pitch, "fr")).toBe(stepName({ tonic, mode }, step, "fr"));
+        });
+      }
+    }
+    expect(pitchName({ tonic: 9, mode: "minor" }, 68, "en", FIVE)).toBe("G♯");
+    expect(pitchName({ tonic: 5, mode: "minor" }, 68, "fr")).toBe("La♭");
+  });
+
+  it("names the notes actually in the chord, including suspensions and added tones", () => {
+    expect(chordNotes(C, { degree: 4, color: "sus4" }, "fr")).toEqual(["Sol", "Do", "Ré"]);
+    expect(chordNotes(C, { degree: 4, color: "seventh" }, "en")).toEqual(["G", "B", "D", "F"]);
+    expect(chordNotes({ tonic: 9, mode: "minor" }, FIVE, "fr")).toEqual(["Mi", "Sol♯", "Si"]);
   });
 });

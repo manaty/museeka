@@ -11,6 +11,7 @@
         { route: "music", title: "studio_music_title", about: "studio_music_desc" },
         { route: "scene", title: "studio_scene_title", about: "studio_scene_desc" },
         { route: "objects", title: "studio_objects_title", about: "studio_objects_desc" },
+        { route: "sounds", title: "studio_sounds_title", about: "studio_sounds_desc" },
         { route: "instruments", title: "studio_instruments_title", about: "studio_instruments_desc" }
       ]
     },

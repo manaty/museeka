@@ -1,3 +1,6 @@
+import { choirSchema } from "./singing/model";
+import { profileSchema, expressions } from "./expression";
+import { schema as soundRecipe } from "../sound/recipe";
 import { z } from "zod";
 import { barOf, METERS, type Meter, type Swing } from "./rhythm";
 import { CHORD_COLORS, MODES, type Chord } from "./theory";
@@ -42,6 +45,7 @@ const cell = z.object({
 export type Cell = z.infer<typeof cell>;
 
 const section = z.object({
+  expression: expressions.optional(),
   /** One chord per bar. */
   chords: z.array(chord).min(1).max(8),
   /** Bars the theme lasts. */
@@ -52,6 +56,8 @@ const section = z.object({
 export type Section = z.infer<typeof section>;
 
 const block = z.object({
+  choir: choirSchema.optional(),
+  expression: expressions.optional(),
   section: count,
   /** The tide covers this many parts, from the first. */
   level: z.int().min(1).max(PARTS.length),
@@ -67,6 +73,8 @@ export type CounterRole = (typeof COUNTER_ROLES)[number];
 const part = z.object({
   id: z.enum(PARTS),
   voice: z.enum(VOICE_IDS),
+  recipe: soundRecipe.optional(),
+  profile: profileSchema.optional(),
   /** 1 is the usual loudness. */
   volume: z.number().min(0).max(2),
   on: z.boolean()
@@ -198,6 +206,19 @@ export function setMeter(piece: Piece, meter: Meter): Piece {
   return fit({
     ...piece,
     meter,
+    tide: piece.tide.map(block=>{
+      if (!block.choir) return block;
+      const limit = piece.sections[block.section].chords.length * to;
+      const lines = block.choir.lines.map(line=>{
+        const notes = line.notes.flatMap(n=>{
+          const at = move(n.at);
+          const end = move(n.at+n.length) ?? (Math.floor(n.at/from)+1)*to;
+          return at===null||at>=limit ? [] : [{...n,at,length:Math.max(1,Math.min(end,limit)-at)}];
+        }).filter((n,i,all)=>!i||all[i-1].at<n.at);
+        return {...line, notes:notes.map((n,i)=>({...n,length:Math.min(n.length,(notes[i+1]?.at??limit)-n.at)}))};
+      });
+      return {...block,choir:{...block.choir,lines}};
+    }),
     sections: piece.sections.map((each) => {
       const size = each.span * to;
       return {

@@ -1,8 +1,11 @@
 <script lang="ts">
+  import NoteSwitch from "./NoteSwitch.svelte";
+  import { noteDisplay, byBar, inPassage } from "./notes";
   import { CUES, cueOf, type CueId } from "../../compose/game";
-  import { passages } from "../../compose/perform";
+  import { passageAt } from "./listening";
+  import { passages, perform } from "../../compose/perform";
   import { layersOf, type Piece } from "../../compose/piece";
-  import { barOf, stepSeconds } from "../../compose/rhythm";
+  import { barOf, swung, stepSeconds } from "../../compose/rhythm";
   import { mod } from "../../compose/theory";
   import { formatTime } from "../../ui/tracks";
   import { navigate } from "../router";
@@ -12,6 +15,8 @@
   import { packing, takeAway, type Takeaway } from "./takeaway";
   import type { Edit } from "./tool";
   import { words } from "./words";
+
+  const names = noteDisplay();
 
   export let piece: Piece;
   export let at: number | null;
@@ -43,6 +48,12 @@
   /** In a game, the tide is wherever the game wants it. */
   $: drawn = intensity === null ? piece : { ...piece, tide: piece.tide.map((passage) => ({ ...passage, level: intensity! })) };
 
+  $: pitches = byBar($names ? perform(drawn).sounds : [], barOf(piece.meter));
+  $: where = Math.min(piece.tide.length - 1, passageAt(piece, at ?? 0));
+  $: moment = swung(piece.meter, piece.swing, at ?? 0);
+  $: sounding = [...new Set(pitches(moment)
+    .sort((a,b) => Number(b.part === "melody") - Number(a.part === "melody"))
+    .map(n => inPassage(piece, where, moment - starts[where], n.midi)))];
   $: room = roomIn(width, height);
   $: size = Math.min(room.right - room.left, room.bottom - room.top) + (room.small ? 8 : 20);
   $: place = { x: (room.left + room.right - size) / 2, y: (room.top + room.bottom - size) / 2 };
@@ -101,6 +112,9 @@
           {@const { x, y } = polar(19.5, (starts[index] + starts[index + 1]) / 2 / total)}
           <text class="letter" {x} y={y + 1.7}>{LETTERS[section]}</text>
         {/each}
+        {#if $names && sounding.length}
+          <text class="note-tag" y="-8" style="font-size:5.5px;stroke-width:1.3px">{sounding[0]}</text>
+        {/if}
         <text class="time" y={at === null ? 3 : 1.5}>{formatTime(at === null ? total * step : at * step)}</text>
         {#if at !== null}<text class="total" y="7.5">{formatTime(total * step)}</text>{/if}
         <path class="clasp" d="M-3.2 -100a3.2 3.2 0 0 1 6.4 0a3.2 3.2 0 0 1 -6.4 0" />
@@ -128,6 +142,7 @@
 
 <aside class="panel">
   <slot name="top" />
+  <NoteSwitch notes={sounding} />
   {#if !bare}
     <label class="field">
       <span class="legend">{texts.name}</span>
