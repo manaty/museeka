@@ -1,3 +1,4 @@
+import { schema as soundRecipe } from "../sound/recipe";
 import { z } from "zod";
 import { barOf, METERS, type Meter, type Swing } from "./rhythm";
 import { CHORD_COLORS, MODES, type Chord } from "./theory";
@@ -67,6 +68,7 @@ export type CounterRole = (typeof COUNTER_ROLES)[number];
 const part = z.object({
   id: z.enum(PARTS),
   voice: z.enum(VOICE_IDS),
+  recipe: soundRecipe.optional(),
   /** 1 is the usual loudness. */
   volume: z.number().min(0).max(2),
   on: z.boolean()

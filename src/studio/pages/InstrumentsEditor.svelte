@@ -40,6 +40,7 @@
   <header>
     <h1>{t("studio_instruments_title")}</h1>
     <p>{words.listenHint}</p>
+    <a class="link" href="#/sounds">{t("studio_sounds_title")} →</a>
   </header>
   {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
 

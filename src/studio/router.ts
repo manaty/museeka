@@ -13,12 +13,13 @@ export type Route =
   | "corpus"
   | "cloud"
   | "scene"
+  | "sounds"
   | "instruments"
   | "objects"
   | "music"
   | "legacy";
 
-const ROUTES: readonly Route[] = ["learn", "compose", "world", "midi", "melody", "corpus", "cloud", "scene", "instruments", "objects", "music", "legacy"];
+const ROUTES: readonly Route[] = ["learn", "compose", "world", "midi", "melody", "corpus", "cloud", "scene", "sounds", "instruments", "objects", "music", "legacy"];
 
 /** The page asked for, or null when the address names none. */
 export function readRoute(): Route | null {

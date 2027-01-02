@@ -280,11 +280,11 @@ test.describe("on a phone", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
   test("every tool opens at its top, fits the screen and leads back to the same place", async ({ page }) => {
-    test.slow(); // fourteen pages
+    test.slow(); // fifteen pages
     await page.goto("/");
     const scrolled = () => page.evaluate(() => Math.round(window.scrollY));
     const tools = page.locator("[data-testid^=door-], [data-testid^=tool-]");
-    await expect(tools).toHaveCount(14);
+    await expect(tools).toHaveCount(15);
     for (const id of await tools.evaluateAll((all) => all.map((tool) => tool.getAttribute("data-testid")!))) {
       const tool = page.getByTestId(id);
       await tool.scrollIntoViewIfNeeded();

@@ -1,0 +1,111 @@
+import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { readRecipe } from "../../src/sound/recipe";
+
+test.use({ locale: "fr-FR" });
+
+test("create, audition, store and exchange an Osage recipe", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("dialog", (d) => d.accept());
+  await page.goto("/");
+  await page.getByTestId("tool-sounds").click();
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const name = page.getByLabel("Nom du son");
+  await expect(name).toHaveValue("Lame de cuivre");
+  await button("▶ Écouter").click();
+  await button("■ Arrêter").click();
+  await page.keyboard.down("a");
+  await page.keyboard.down("d");
+  await expect(button("■ Arrêter")).toBeVisible();
+  await page.keyboard.up("a");
+  await page.keyboard.up("d");
+  await expect(button("▶ Écouter")).toBeVisible();
+  await button("+ Couche").click();
+  await page.getByLabel("Source").selectOption("triangle");
+  await page.getByLabel("Volume", { exact: true }).press("End");
+  await name.fill("Essai export");
+  await page.getByRole("button", { name: /Enregistrer/ }).click();
+  await expect(page.getByText("Enregistré sur cet appareil.")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: /Essai export/ }).click();
+  await expect(name).toHaveValue("Essai export");
+  await expect(button("3 · Triangle")).toBeVisible();
+  const download = async (text: string) => {
+    const pending = page.waitForEvent("download", { timeout: 10000 });
+    await button(text).click();
+    return readFile(await (await pending).path());
+  };
+  const json = await download("↓ Osage JSON");
+  const recipe = readRecipe(json.toString());
+  expect(recipe.layers[2]).toMatchObject({ gain: 1, kind: "triangle" });
+  const wav = await download("↓ WAV");
+  expect(wav.toString("ascii", 0, 4)).toBe("RIFF");
+  expect((await download("↓ SF2")).toString("ascii", 8, 12)).toBe("sfbk");
+  expect((await download("↓ SFZ")).toString("ascii", 0, 2)).toBe("PK");
+  await page.locator('input[accept="audio/*"]').setInputFiles({ name: "take.wav", mimeType: "audio/wav", buffer: wav });
+  await expect(button("4 · Échantillon")).toBeVisible();
+  await expect(button("+ Couche")).toBeDisabled();
+  const sampled = readRecipe((await download("↓ Osage JSON")).toString());
+  expect(sampled.layers[3].pcm?.length).toBe(48000 * 4 * recipe.seconds);
+  await button("Supprimer").click();
+  await expect(page.getByRole("button", { name: /Essai export/ })).toHaveCount(0);
+  const input = page.locator('input[accept=".json"]');
+  await input.setInputFiles({ name: "test.json", mimeType: "application/json", buffer: json });
+  await expect(name).toHaveValue("Essai export");
+  await input.setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from("{}") });
+  await expect(page.getByText(/Recette invalide/)).toBeVisible();
+  await expect(name).toHaveValue("Essai export");
+  expect(errors).toEqual([]);
+});
+
+test("mobile library filters and live loop", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 810 });
+  await page.goto("/studio/#/sounds");
+  await page.getByLabel("Filtrer").selectOption("machine");
+  await page.getByRole("button", { name: /Moteur/ }).click();
+  await page.getByRole("button", { name: /Écouter/ }).click();
+  await page.getByRole("slider", { name: "Vitesse" }).press("End");
+  await page.waitForTimeout(900);
+  await page.getByRole("button", { name: /Arrêter/ }).click();
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test("a saved instrument travels with the composition", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/studio/#/sounds");
+  await page.getByLabel("Nom du son").fill("Test cuivre");
+  await page.getByRole("button", { name: /Enregistrer/ }).click();
+  await expect(page.getByText("Enregistré sur cet appareil.")).toBeVisible();
+  await page.goto("/studio/#/compose");
+  await page.getByTestId("scene-ocean").click();
+  await page.getByTestId("gesture-tide").click();
+  const voice = page.getByTestId("voice-melody");
+  await voice.selectOption({ label: "Test cuivre" });
+  await expect(voice).toHaveValue("embedded");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("museeka.studio.pieces.v1"))).toContain("Test cuivre");
+  await page.reload();
+  await page.getByTestId("gesture-tide").click();
+  await expect(voice).toHaveValue("embedded");
+  await page.getByTestId("play").click();
+  await expect(page.getByTestId("play")).toHaveAccessibleName(/pause/i);
+  expect(errors).toEqual([]);
+});
+
+test("new sound, precise tuning, duplication and sharing", async ({ page }) => {
+  await page.goto("/studio/#/sounds");
+  await page.getByRole("button", { name: "+ Nouveau" }).click();
+  const frequency = page.getByRole("spinbutton", { name: "Hauteur (Hz)" });
+  await frequency.fill("432");
+  await frequency.press("Enter");
+  await expect(page.getByRole("slider", { name: "Hauteur" })).toHaveValue("432");
+  await page.getByRole("button", { name: /Enregistrer/ }).click();
+  await page.getByRole("button", { name: "Dupliquer" }).click();
+  await expect(page.getByLabel("Nom du son")).toHaveValue("Nouveau son (copie)");
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Partager/ }).click();
+  const recipe = readRecipe((await readFile(await (await pending).path())).toString());
+  expect(recipe.layers).toHaveLength(1);
+  expect(recipe.layers[0].hz).toBe(432);
+});
