@@ -1,9 +1,12 @@
 <script lang="ts">
+  import NoteSwitch from "./NoteSwitch.svelte";
+  import { noteDisplay } from "./notes";
   import { STORIES, tell } from "../../compose/inspire";
   import { melodyOf, turned } from "../../compose/melody";
   import { cellSize, editSection, type Cell, type Piece } from "../../compose/piece";
   import { barOf, beatOf } from "../../compose/rhythm";
-  import { mod } from "../../compose/theory";
+  import { locale } from "../../ui/i18n";
+  import { pitchName, mod } from "../../compose/theory";
   import { within, type ThemeNote } from "../../compose/theme";
   import { createSeededRandom } from "../../generation/random";
   import { between, mayDraw, mix, pointerIn, rays, roomIn, smooth, tint } from "./drawing";
@@ -13,6 +16,8 @@
   import { describe } from "./telling";
   import type { Edit, Hand, Taste } from "./tool";
   import { words } from "./words";
+
+  const names = noteDisplay();
 
   export let piece: Piece;
   export let section: number;
@@ -60,6 +65,8 @@
     notes: melody.filter((note) => note.cell === index).map((note) => ({ ...note, at: note.at - index * size })),
     moved: Boolean(cell.shift || cell.mirror || cell.backward || cell.own || cell.rest || cell.ending)
   }));
+  $: sungName = (note: Figure["notes"][number], index: number) =>
+    pitchName(piece, tonic + note.semitones, locale, part.chords[Math.floor((index * size + note.at) / bar)]);
   $: inner = { x: room.small ? 12 : 30, top: room.small ? 12 : 26, bottom: room.small ? 24 : 44 };
   $: x = (figure: Figure, step: number) => mix(figure.left + inner.x, figure.left + frame.width - inner.x, step / size);
   $: y = (figure: Figure, step: number) => mix(figure.top + frame.height - inner.bottom, figure.top + inner.top, (step - low) / Math.max(1, high - low));
@@ -198,6 +205,9 @@
               <path d={rays(star(note.length))} />
               <circle r={star(note.length) * 0.32} />
             </g>
+            {#if $names && (lit || (frame.height >= 102 && x(figure, figure.notes[each+1]?.at ?? size) - x(figure, note.at) >= 8 * sungName(note,index).length + 4))}
+              <text class="note-tag" class:lit text-anchor="middle" x={x(figure, note.at)} y={Math.max(figure.top + 14, y(figure, note.step) - 15)}>{sungName(note, index)}</text>
+            {/if}
           {/each}
           {#if figure.cell.ending && figure.notes.length}
             {@const last = figure.notes[figure.notes.length - 1]}
@@ -220,6 +230,7 @@
 
 <aside class="panel">
   <slot name="top" />
+  <NoteSwitch notes={(figures[turn < 0 ? chosen : turn]?.notes ?? []).map(note => sungName(note, turn < 0 ? chosen : turn))} />
   {#if !alone}
     <section class="field">
       <h2>{texts.cellName(chosen + 1)} <small>{describe(cell)}</small></h2>

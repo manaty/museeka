@@ -1,11 +1,13 @@
 <script lang="ts">
+  import NoteSwitch from "./NoteSwitch.svelte";
+  import { noteDisplay } from "./notes";
   import { tick } from "svelte";
   import { canListen } from "../../compose/ear/microphone";
   import { follow } from "../../compose/inspire";
   import { melodyOf } from "../../compose/melody";
   import { cellSize, editSection, layBare, writeNotes, type Piece } from "../../compose/piece";
   import { barOf, beatOf, RHYTHMS, weightOf } from "../../compose/rhythm";
-  import { chordName, climb, inChord, mod, rootOf, scaleUnder, STEPS, stepName } from "../../compose/theory";
+  import { pitchName, chordName, climb, inChord, mod, rootOf, scaleUnder, STEPS, stepName } from "../../compose/theory";
   import { dance, heightAt, HIGHEST, hopsOf, hush, LOWEST, merge, split, stretch, themeOf, trace, within, type Hop, type ThemeNote } from "../../compose/theme";
   import { locale } from "../../ui/i18n";
   import { mayDraw, mix, pointerIn, roomIn, smooth, tint, type Point } from "./drawing";
@@ -16,6 +18,8 @@
   import TapPad from "./TapPad.svelte";
   import type { Edit, Hand, Taste } from "./tool";
   import { words } from "./words";
+
+  const names = noteDisplay();
 
   export let piece: Piece;
   export let section: number;
@@ -61,6 +65,8 @@
   $: sung = melodyOf(piece, layBare(piece, section, own).sections[section]);
   $: heard = sung.filter(({ cell: of }) => of === (own ?? 0)).map((note) => ({ ...note, at: note.at - first }));
 
+  $: sungName = (note: { semitones: number; at: number }) =>
+    pitchName(piece, tonic + note.semitones, locale, chords[Math.floor(note.at / bar)]);
   $: room = roomIn(width, height);
   $: left = room.left + (room.small ? 32 : 56);
   $: ground = room.bottom - (room.small ? 14 : 26);
@@ -261,7 +267,7 @@
       {/each}
     {/each}
     {#each HEIGHTS as step}
-      {#if !room.small || mod(step, STEPS) === 0 || mod(step, STEPS) === 4}
+      {#if $names !== false && (!room.small || mod(step, STEPS) === 0 || mod(step, STEPS) === 4)}
         <text class="edge" class:home={mod(step, STEPS) === 0} x={left - (room.small ? 13 : 18)} y={y(step) + 4} text-anchor="end">{stepName(piece, step, locale)}</text>
       {/if}
     {/each}
@@ -277,6 +283,9 @@
       {/if}
       <path d={comet(note, room.small ? 6 : 9)} fill={`url(#comet-${index})`} />
       <circle class="head" class:sounding class:chosen={index === chosen} cx={x(note.at)} cy={y(note.step)} r={(room.small ? 8 : 11) * (sounding ? 1.25 : 1)} fill={tint(colorOf(note.step, Math.floor(note.at / bar)), 0.88, 0.12)} />
+      {#if $names && (sounding || index === chosen || x(heard[index+1]?.at ?? size) - x(note.at) >= 8 * sungName(note).length + 4)}
+        <text class="note-tag" class:lit={sounding || index === chosen} text-anchor="middle" x={x(note.at)} y={y(note.step) + (note.step === HIGHEST ? 24 : -16)}>{sungName(note)}</text>
+      {/if}
       <g
         class="grip"
         role="slider"
@@ -286,7 +295,7 @@
         aria-valuemin={LOWEST}
         aria-valuemax={HIGHEST}
         aria-valuenow={drawn?.step ?? note.step}
-        aria-valuetext={pulled ? texts.pulled(stepName(piece, drawn.step, locale), stepName(piece, note.step, locale)) : stepName(piece, note.step, locale)}
+        aria-valuetext={pulled ? texts.pulled(stepName(piece, drawn.step, locale), sungName(note)) : sungName(note)}
         data-testid={`note-${index + 1}`}
         on:keydown={(event) => onNote(event, index)}
       ><circle cx={x(note.at)} cy={y(note.step)} r={room.small ? 13 : 17} /></g>
@@ -346,6 +355,7 @@
 
 <aside class="panel">
   <slot name="top" />
+  <NoteSwitch notes={heard.map(note => sungName(note))} />
   {#if !bare}
     {#if own !== null}
       <div class="field">
@@ -387,7 +397,7 @@
     </section>
 
     <section class="field">
-      <h2>{texts.chosen(stepName(piece, heard[chosen]?.step ?? 0, locale))}</h2>
+      <h2>{$names === false || !heard[chosen] ? texts.note(chosen + 1) : texts.chosen(sungName(heard[chosen]))}</h2>
       <div class="chips">
         <button on:click={() => jump(chosenHop)} disabled={chosenHop < 0 || hops[chosenHop].length < 2} data-testid="split">{texts.split}</button>
         <button on:click={() => rewrite(merge(hops, chosenHop), hops[chosenHop].at)} disabled={chosenHop < 0 || chosenHop >= hops.length - 1}>{texts.merge}</button>

@@ -9,6 +9,7 @@
   import { worldOf } from "../../compose/worlds";
   import { formatTime } from "../../ui/tracks";
   import { between, mayDraw, mix, pointerIn, type Point } from "../compose/drawing";
+  import { noteDisplay } from "../compose/notes";
   import { isWhole, passageAt, presenceIn, sample } from "../compose/listening";
   import type { Approach, Edit, Hand, Taste } from "../compose/tool";
   import { words } from "../compose/words";
@@ -23,6 +24,7 @@
   import { beside, RUNG, Signs, summitOf } from "./signs";
 
   /** A piece as a land where every gesture is made in place: a drag changes what it holds, a tap comes closer. */
+  const showNames = noteDisplay();
   export let piece: Piece;
   /** The gesture seen closer, or null over the whole land. */
   export let gesture: Gesture | null;
@@ -184,7 +186,7 @@
     const under = hand ?? (hovered && !active ? mouse : null);
     signs.draw(
       {
-        easel: landscape.easel!, frame: page, piece, score, shot, gesture, passage: gesture === null ? here : passage, chosen, cell,
+        easel: landscape.easel!, frame: page, piece, score, shot, gesture, showNames: $showNames !== false, passage: gesture === null ? here : passage, chosen, cell,
         grip: pointed, held: held || focused !== null, hand, near: under ? placeAt(shot.lens, under).step : shot.lens.step
       },
       still ? 1 : settle(seconds, 0.12)

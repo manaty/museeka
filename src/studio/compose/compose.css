@@ -1649,3 +1649,26 @@
     transition: none !important;
   }
 }
+
+/* Legible on the sky, the chord islands and the dark sea. Keep the drawing interactive. */
+.composer .drawing .note-tag,
+.composer .chart .island text.note-tag,
+.composer .rosette .note-tag {
+  fill: #fff6e6;
+  stroke: #0b1230;
+  stroke-width: 3.5px;
+  paint-order: stroke;
+  stroke-linejoin: round;
+  font: 600 13px system-ui, sans-serif;
+  pointer-events:none;
+}
+
+.composer .drawing .note-tag.lit {
+  fill: var(--ember);
+}
+
+.composer .drawing .note-tag.tonic {
+  fill: #2b2044;
+  stroke: none;
+  font-size: 16px;
+}

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import NoteSwitch from "./NoteSwitch.svelte";
+  import { noteDisplay, inPassage } from "./notes";
   import { onMount } from "svelte";
   import { z } from "zod";
   import {
@@ -24,11 +26,14 @@
   import { initial, listen, moods, techniques, tr } from "./interpret";
   import { words } from "./words";
 
+  const names = noteDisplay();
+
   export let piece: Piece;
   export let passage: number;
   export let apply: (value: Piece) => void;
   export let close: () => void;
   let dialog: HTMLDialogElement;
+  let rollWidth = 0;
   let draft = piece;
   let id: PartId = piece.parts.find((p) => p.id === "melody")?.id ?? piece.parts[0].id;
   let scope: Scope = "passage";
@@ -85,6 +90,9 @@
   $: if (programme && playing) void player.refresh().catch(failed);
   $: notes = noteMap(draft, passage, id, p.from, p.to);
   $: current = notes[selected];
+  $: pitch = (n: typeof current) => inPassage(draft, passage, n.at, n.midi);
+  $: labeled = $names && id !== "drums";
+  $: played = cursor < 0 ? (current ? [current] : []) : notes.filter(n => n.x <= cursor * 100 && cursor * 100 < n.x + n.width);
   $: points = Array.from({ length: 9 }, (_, i) => dynamic(p, i / 8));
   $: path = points.map((v, i) => [i * 100, 145 - 130 * v].join(",")).join(" ");
   $: overrides =
@@ -318,6 +326,7 @@
       {plain ? tr("A · Sans expression", "A · Bypass") : tr("B · Interprété", "B · Expressive")}
     </button>
     <label><input type="checkbox" bind:checked={solo} /> Solo</label>
+    <NoteSwitch notes={labeled ? played.map(pitch) : []} />
     <span>{seconds.toFixed(1)} s</span>
   </div>
   {#if scope !== "part"}
@@ -346,19 +355,19 @@
     </div>
   {/if}
   <div class="score">
-    <div class="roll">
+    <div class="roll" bind:clientWidth={rollWidth}>
       {#each notes as n, i}
         <button
           class:marked={markOf(p, n) !== "auto"}
           class:chosen={i === selected && scope !== "part"}
           disabled={scope === "part"}
-          aria-label={tr("Note ", "Note ") + (i + 1) + " · MIDI " + n.midi}
-          title={"MIDI " + n.midi}
+          aria-label={tr("Note ", "Note ") + (i + 1) + (labeled ? " · " + pitch(n) : "") + " · MIDI " + n.midi}
+          title={labeled ? pitch(n) + " · MIDI " + n.midi : undefined}
           style:left={n.x + "%"}
           style:top={n.y + "%"}
           style:width={n.width + "%"}
           on:click={() => (selected = i)}
-        ></button>
+        >{#if labeled && n.width * rollWidth / 100 >= pitch(n).length * 7 + 6}<span class="roll-name">{pitch(n)}</span>{/if}</button>
       {:else}<small>{tr("Aucune note dans cet intervalle.", "No notes in this range.")}</small>{/each}
     </div>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -429,7 +438,7 @@
     </label>
     {#if current && scope !== "part"}
       <label>
-        Note {selected + 1} · MIDI {current.midi}<select
+        Note {selected + 1}{#if labeled} · {pitch(current)} · MIDI {current.midi}{/if}<select
           data-testid="mark"
           value={options.includes(markOf(p, current)) ? markOf(p, current) : "auto"}
           on:change={(e) => mark(e.currentTarget.value as Technique)}
@@ -658,21 +667,22 @@
     display: grid;
     place-items: center;
   }
-  .roll button {
+  .phrasing .roll button {
     position: absolute;
     min-height: 0;
-    height: 15px;
+    height: 17px;
     border: 2px solid #080f28;
     min-width: 4px;
     padding: 0;
     background: #b3beeb;
     border-radius: 7px;
   }
-  .roll button.marked {
+  .roll-name { display:block; color:#091433; font:700 11px/11px system-ui; pointer-events:none; }
+  .phrasing .roll button.marked {
     background: #96ece1;
   }
-  .roll button.chosen,
-  .roll button:hover:enabled {
+  .phrasing .roll button.chosen,
+  .phrasing .roll button:hover:enabled {
     background: #ffdb91;
     box-shadow: 0 0 9px #ffc7597a;
   }

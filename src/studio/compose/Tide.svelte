@@ -1,11 +1,13 @@
 <script lang="ts">
+  import NoteSwitch from "./NoteSwitch.svelte";
+  import { noteDisplay, byBar, inPassage } from "./notes";
   import { library, type Entry } from "../sound/library";
   import { t } from "../../ui/i18n";
   import { onMount, tick } from "svelte";
   import { contrast } from "../../compose/inspire";
   import { passages, perform } from "../../compose/perform";
   import { COUNTER_ROLES, editSection, fit, layersOf, type Part, type Piece } from "../../compose/piece";
-  import { barOf } from "../../compose/rhythm";
+  import { barOf, swung } from "../../compose/rhythm";
   import { LONGEST, movePart, removePassage, repeatPassage, setPassage, togglePart } from "../../compose/tide";
   import { CHOICES, type PartId, type VoiceId } from "../../compose/voices";
   import { between, mayDraw, mix, pointerIn, roomIn, tint } from "./drawing";
@@ -13,6 +15,8 @@
   import { passageAt, sample } from "./listening";
   import type { Edit, Hand, Taste } from "./tool";
   import { words } from "./words";
+
+  const names = noteDisplay();
 
   export let piece: Piece;
   export let at: number | null;
@@ -92,6 +96,11 @@
     .join("");
 
   $: passage = at === null ? -1 : Math.min(passageAt(piece, at), tide.length - 1);
+  $: pitches = byBar($names ? full.sounds : [], barOf(piece.meter));
+  $: where = passage < 0 ? chosen : passage;
+  $: step = swung(piece.meter, piece.swing, at ?? starts[where]);
+  $: named = pitches(step).filter(n => layers.slice(0, tide[where].level).some(part => part.id === n.part))
+    .map(n => ({ part: n.part, name: inPassage(piece, where, step - starts[where], n.midi) }));
   $: float = () => {
     if (at === null) return null;
     const here = x(at);
@@ -193,7 +202,7 @@
       </g>
       {#each layers as { id, voice }, layer}
         {#if layer}<line class="stratum" x1={left} x2={room.right} y1={y(layer)} y2={y(layer)} />{/if}
-        <text class="layer-name" x={left + 10} y={y(layer) - band + (room.small ? 13 : 20)}>{nameOf(id)}{#if !room.small}<tspan class="voice" dx="8">{texts.voices[voice]}</tspan>{/if}</text>
+        <text class="layer-name" x={left + 10} y={y(layer) - band + (room.small ? 13 : 20)}>{nameOf(id)}{#if !room.small}<tspan class="voice" dx="8">{texts.voices[voice]}</tspan>{/if}{#if $names}<tspan class="note-tag lit" dx="10">{named.filter(n => n.part === id).map(n => n.name).join(" · ")}</tspan>{/if}</text>
       {/each}
       <path class="surface" d={surface} />
 
@@ -230,6 +239,7 @@
 
 <aside class="panel">
   <slot name="top" />
+  <NoteSwitch notes={[...new Set(named.map(n => n.name))]} />
   {#if !bare}
     <section class="field">
       <h2>{texts.passageName(chosen + 1)}</h2>
