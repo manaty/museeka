@@ -1,3 +1,4 @@
+import { sing, type Singing } from "./singing/score";
 import { express, type Stroke } from "./expression";
 import { answersOf, melodyOf, type SungNote } from "./melody";
 import { DRUM_RINGS, layersOf, type Block, type Part, type Piece, type Ring, type Section } from "./piece";
@@ -20,7 +21,7 @@ export type Sound = {
   stroke?: Stroke;
 };
 /** Sounds come in the order they are heard: who renders them cannot go back in time. */
-export type Performance = { sounds: Sound[]; length: number };
+export type Performance = { vocals?: Singing[]; sounds: Sound[]; length: number };
 
 export const DRUMS: Record<(typeof DRUM_RINGS)[number], number> = { low: 36, bright: 38, grain: 42, wood: 76 };
 export const CYMBAL = 49;
@@ -350,12 +351,13 @@ export function perform(piece: Piece): Performance {
     }
     return passage;
   });
-  return { sounds: dance(piece, sounds).sort((a, b) => a.at - b.at), length: starts.at(-1)! };
+  const vocals = piece.tide.flatMap(({choir},i) => choir ? sing(choir, piece.meter, piece.swing, starts[i+1]-starts[i], starts[i]) : []);
+  return { ...(vocals.length ? {vocals} : {}), sounds: dance(piece, sounds).sort((a, b) => a.at - b.at), length: starts.at(-1)! };
 }
 
 /** One section over and over, with every part, to work on it. */
 export const rehearse = (piece: Piece, section: number, passage = piece.tide.findIndex(block => block.section === section)): Performance =>
-  perform({ ...piece, tide: [{ section, expression: piece.tide[passage]?.expression, level: PARTS.length }] });
+  perform({ ...piece, tide: [{ section, choir: piece.tide[passage]?.choir, expression: piece.tide[passage]?.expression, level: PARTS.length }] });
 
 /** What some parts play between two moments, as if it started now. */
 export const excerpt = ({ sounds }: Performance, from: number, to: number, parts: readonly PartId[] = PARTS): Sound[] =>

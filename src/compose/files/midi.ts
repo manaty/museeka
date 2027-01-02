@@ -1,4 +1,5 @@
-import { keyOf, meterOf, midiFile, nameOf, noteOf, programOf, quarterOf } from "../../music/midiFile";
+import { desks } from "../singing/score";
+import { lyricOf, keyOf, meterOf, midiFile, nameOf, noteOf, programOf, quarterOf } from "../../music/midiFile";
 import { DRUMS, perform } from "../perform";
 import { layersOf, type Piece } from "../piece";
 import { beatOf, stepSeconds } from "../rhythm";
@@ -21,7 +22,7 @@ export function writeMidi(piece: Piece): Uint8Array<ArrayBuffer> {
   const { name, mode, meter, tempo } = piece;
   const [beats, unit] = meter.split("/").map(Number);
   const conductor = [nameOf(name), quarterOf(4 * stepSeconds(meter, tempo)), meterOf(beats, unit, 6 * beatOf(meter)), keyOf(signatureOf(piece), isShady(mode))];
-  const { sounds } = perform(piece);
+  const { sounds, vocals } = perform(piece);
   const tracks = layersOf(piece).map(({ id, voice }, index) => {
     const channel = id === "drums" ? DRUM_CHANNEL : index;
     return [
@@ -30,5 +31,14 @@ export function writeMidi(piece: Piece): Uint8Array<ArrayBuffer> {
       ...sounds.filter(({ part }) => part === id).flatMap(({ at, length, midi, velocity }) => noteOf(channel, STRUCK[voice]?.[midi] ?? midi, velocity, Math.round(at * TICKS), Math.round((at + length) * TICKS)))
     ];
   });
+  for (const [d, name] of desks.entries()) {
+    const line = vocals?.filter(n => n.desk === d);
+    if (!line?.length) continue;
+    const channel = 10 + d;
+    tracks.push([{tick:0, data:nameOf(name)}, {tick:0,data:programOf(channel,52)}, ...line.flatMap(n => {
+      const tick = Math.round(n.at*TICKS);
+      return [{tick,data:lyricOf(n.syllable.text)}, ...noteOf(channel,n.midi,n.level,tick,Math.round((n.at+n.length)*TICKS))];
+    })]);
+  }
   return midiFile(4 * TICKS, [conductor.map((data) => ({ tick: 0, data })), ...tracks]);
 }

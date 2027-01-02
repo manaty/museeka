@@ -1,3 +1,4 @@
+import { Singers } from "../singing/synth";
 import type { Performance, Sound } from "../perform";
 import type { Part, Piece } from "../piece";
 import { stepSeconds } from "../rhythm";
@@ -81,6 +82,7 @@ const GLIDE = 0.06;
 
 /** The players of a piece, the hall they sit in, and the faders between them and the listener. */
 export class Band {
+  readonly singers: Singers;
   private readonly channels: Map<PartId, Channel>;
   private readonly echoes: DelayNode[];
 
@@ -101,6 +103,7 @@ export class Band {
     walls.forEach((wall, ear) => answer.copyToChannel(wall, ear));
     room.buffer = answer;
     room.connect(out);
+    this.singers = new Singers(context, out, room);
     const echo = this.pingPong(out, room);
     this.echoes = echo.delays;
     this.channels = new Map(PARTS.map((id) => [id, this.channel(id, out, room, echo.input)]));

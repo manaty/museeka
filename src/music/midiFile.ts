@@ -8,6 +8,7 @@ const long = (value: number): number[] => (value < 128 ? [value] : [...long(valu
 const meta = (type: number, data: number[]) => [255, type, ...long(data.length), ...data];
 const chunk = (name: string, data: number[]) => [...text(name), ...number(data.length, 4), ...data];
 
+export const lyricOf = (syllable: string) => meta(0x05, text(syllable));
 export const nameOf = (name: string) => meta(0x03, text(name));
 /** MIDI counts in quarter notes, whatever the beat of the music. */
 export const quarterOf = (seconds: number) => meta(0x51, number(Math.round(seconds * 1e6), 3));
