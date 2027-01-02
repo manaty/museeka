@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
   import { canListen, openMicrophone } from "../../compose/ear/microphone";
+  import { youtubeLink } from "../../music/youtube";
   import "../kit.css";
   import "./hearing.css";
   import { readLink } from "./link";
@@ -89,6 +90,7 @@
       const tape = await record(stream);
       if (mine !== asked) return tape.end();
       // When another page was chosen, the video may already be there: it is left as it is.
+      if (address) tape.youtubeUrl = youtubeLink(address);
       if (isSmall) tape.hidden = play();
       close();
       onTape(tape);

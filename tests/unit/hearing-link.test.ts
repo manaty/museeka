@@ -20,6 +20,7 @@ it("finds the video in every kind of YouTube address, and leaves out the list it
   ]) {
     expect(readLink(pasted), pasted).toBe(VIDEO);
   }
+  expect(readLink("https://www.youtube.com/embed/a-B_c1234_5?start=83")).toBe(`${VIDEO}&t=83`);
   expect(readLink("https://youtu.be/a-B_c1234_5?t=83")).toBe(`${VIDEO}&t=83`);
 });
 

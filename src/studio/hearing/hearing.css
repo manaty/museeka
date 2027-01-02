@@ -22,6 +22,7 @@
   gap: 8px;
 }
 
+.hearing .source input,
 .kit .from-video [type="url"] {
   min-width: 0;
   min-height: 42px;
@@ -316,6 +317,19 @@
   align-items: center;
   gap: 12px 16px;
   animation: arrive 1s;
+}
+
+.hearing .source {
+  display: grid;
+  flex: 1 1 260px;
+  min-width: 0;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.hearing .source span {
+  color: #ff9a7a;
 }
 
 .hearing footer button {

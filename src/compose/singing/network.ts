@@ -1,4 +1,4 @@
-import model from "./acoustic.json";
+import model from "./acoustic.json" with { type: "json" };
 
 // See scripts/voice for the training procedure and SIWIS attribution. The network
 // predicts 64 spectral levels in dB and a periodicity for a point within a phone.

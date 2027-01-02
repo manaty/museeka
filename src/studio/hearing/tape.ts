@@ -4,6 +4,7 @@ import { RATE, samplesFor, turnsFor } from "../../hearing/heard";
 export class Tape {
   length: number;
   ended = false;
+  youtubeUrl?: string;
   /** How much of the page is hidden, on the right, by the window that plays this sound. In pixels. */
   hidden = 0;
   private waiting: Array<() => void> = [];

@@ -1,6 +1,8 @@
 import * as midiModule from "@tonejs/midi";
+import { youtubeLink } from "./youtube";
+
 type MidiCtor = new (data: ArrayBufferLike) => {
-  header: { tempos: { bpm: number }[]; ppq?: number };
+  header: { tempos: { bpm: number }[]; ppq?: number; meta: { type: string; text: string }[] };
   tracks: Array<{
     channel: number;
     name: string;
@@ -94,6 +96,12 @@ export async function parseMidiFile(file: File): Promise<MusicScore> {
 export function parseMidiArrayBuffer(buffer: ArrayBuffer, name = "Imported MIDI"): MusicScore {
   const midi = new Midi(buffer);
   const tempo = midi.header.tempos[0]?.bpm ?? 120;
+  let youtubeUrl: string | undefined;
+  for (const { type, text } of midi.header.meta) {
+    if (type !== "text" || !/^https?:\/\//i.test(text)) continue;
+    youtubeUrl = youtubeLink(text);
+    if (youtubeUrl) break;
+  }
   const trackInstruments: InstrumentId[] = midi.tracks.map((track) => {
     const program = track.instrument?.number ?? 0;
     const channel = track.channel ?? 0;
@@ -151,6 +159,7 @@ export function parseMidiArrayBuffer(buffer: ArrayBuffer, name = "Imported MIDI"
     duration,
     tempo,
     ppq: midi.header.ppq,
+    youtubeUrl,
     events,
     tracks
   };

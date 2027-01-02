@@ -76,6 +76,12 @@ Morceaux, terrain et île restent dans le navigateur (`localStorage`). L'île po
 
 Un MP3 (ou M4A, WAV, OGG, FLAC) ajouté ou déposé dans **Mon île** ou dans **MIDI** est écouté sur l'appareil, sans rien envoyer. On voit ce qui est entendu, on compare l'original et les notes, on règle le détail, on retire ou on ajoute une note, du doigt ou avec les flèches et Entrée, on coupe ce qui précède ou suit le morceau, et on choisit qui joue la mélodie, les accords et la basse. Le morceau est ensuite gardé comme un fichier MIDI, ou téléchargé. Un film (MP4, MOV, WebM) s'ajoute de la même façon : `movie.ts` en sort le son et laisse les images.
 
+Sous **[Voix chantée](voix-et-choeur.md#partir-dune-voix-enregistrée)**, on peut isoler la voix d’un mixage avec Demucs, télécharger la prise vocale, la rejouer avec les instruments et transformer le chant en partition pour l’atelier Voix et chœur. Le traitement se fait dans le navigateur sur une sélection de deux minutes au maximum. L’option de transcription avec SOME est réservée aux usages non commerciaux.
+
+**Télécharger le MP3** conserve le son original entre les deux bords, même si on a modifié les instruments du MIDI. Un MP3 entier est copié à l’identique. Pour les extraits, les autres formats et les enregistrements, [lamejs](https://github.com/shijinyu/lamejs) encode le son sur l’appareil dans un worker séparé. Les prises du micro ou de l’onglet sont en mono à 22,05 kHz. Il faut télécharger le MP3 avant de fermer l’atelier ou de garder le morceau dans la bibliothèque MIDI.
+
+Le champ **Lien YouTube dans le MIDI** reprend la vidéo indiquée au départ. On peut aussi le remplir, le corriger ou l’effacer. Le fichier MIDI contient l’adresse de la vidéo et son éventuel point de départ dans un événement texte (FF 01) au début de la piste de direction. Le lien se retrouve dans la bibliothèque quand on garde ou réimporte le MIDI.
+
 L'oreille est dans `src/hearing/`. Elle travaille dans des workers (`src/studio/hearing/ear.ts`), deux secondes de son à la fois :
 
 1. `spectrum.ts` mesure la force de chaque tiers de demi-ton, 86 fois par seconde.

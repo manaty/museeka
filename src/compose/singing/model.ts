@@ -22,6 +22,7 @@ export const choirSchema = z.object({
   engine: z.enum(["classic", "neural"]).optional(),
   language: z.enum(["fr", "en"]),
   lyrics: z.string().max(2000),
+  colour: fraction.optional(),
   air: fraction,
   vibrato: fraction,
   spread: fraction,

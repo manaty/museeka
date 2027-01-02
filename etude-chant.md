@@ -56,3 +56,27 @@ Les modèles génératifs complets ont d’autres contraintes. À titre de compa
 Les essais automatiques vérifient la fréquence fondamentale d’une note tenue, la stabilité du signal, les différences de timbre, les liaisons, les tessitures des scènes, les changements de mesure et la conservation après sauvegarde. Les essais navigateur couvrent la direction, le solo, la correction phonétique, l’export audio, l’échange MusicXML, l’annulation et le petit écran. Ces tests ne mesurent pas le naturel ni le taux de reconnaissance des mots.
 
 Pour évaluer un futur rendu de concert, constituer un corpus inédit et autorisé de phrases françaises et anglaises. Faire transcrire à l’aveugle les mots entendus en voix seule puis en chœur, mesurer les écarts de hauteur et d’attaque, et comparer les préférences sur le même passage au même niveau sonore. Sur ordinateurs et téléphones, relever la latence au premier son, les interruptions et la mémoire à 1, 4 et 16 voix. Comparer un moteur neuronal différé au rendu actuel en conservant la même partition corrigée. Le point de décision sera le gain d’intelligibilité obtenu pour le temps d’attente et la taille du modèle.
+
+## 7. Retrouver le chant d’un enregistrement
+
+Le convertisseur MP3 vers MIDI repère les notes avec [Basic Pitch](https://github.com/spotify/basic-pitch), puis classe les lignes en mélodie, accords et basse. Un solo de violon peut donc occuper la ligne mélodique pendant que la chanteuse se tait. Le moteur de l’atelier Chœur reçoit, lui, une partition et des syllabes. Aucun de ces deux modèles ne sait isoler une personne dans le mixage.
+
+### Séparer et réécouter
+
+[Demucs](https://github.com/facebookresearch/demucs) sépare une piste de voix du reste du mixage. Le navigateur exécute [la version Web](https://github.com/timcsy/demucs-web) et [le modèle HTDemucs converti en ONNX](https://huggingface.co/timcsy/demucs-web-onnx) à 44,1 kHz. Le lecteur cale la piste vocale sur le début de la sélection et peut lui ajouter la basse et les accords MIDI. Les chœurs et le soliste peuvent rester mêlés, des instruments peuvent encore s’entendre. L’export de la prise isolée est un WAV mono.
+
+### Passer du chant à la partition
+
+La première estimation suit la fréquence fondamentale par la méthode YIN. Une fenêtre médiane lisse les transitions et un seuil de changement de hauteur limite les fausses attaques dues au vibrato. Cette méthode fonctionne bien sur des sons tenus. Elle peut regrouper deux syllabes consécutives chantées à la même hauteur.
+
+Pour un usage non commercial, [SOME](https://github.com/openvpi/SOME) propose une deuxième estimation. Le navigateur charge uniquement sur demande [les poids exportés par kickvn](https://huggingface.co/kickvn/some-onnx), sous [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). La piste est découpée près des passages faibles en fenêtres de quinze secondes au plus. Les silences prédits sont comptés dans le temps de la partition. La ligne vocale est ramenée à la double croche dans une mesure à trois ou quatre temps.
+
+Le chef peut corriger la hauteur et la durée et répartir son propre texte dans Voix et chœur. Le MIDI vocal utilise un programme de chœur et des événements de paroles FF 05. Le MIDI complet peut contenir ces mêmes voix avec le tempo de la transcription instrumentale. La prise originale reste un fichier audio séparé.
+
+### Timbre et limites
+
+Le rapport entre l’énergie des variations rapides et l’énergie du signal propose une première valeur du réglage sombre à clair. Le chanteur peut modifier cette valeur dans l’atelier. Elle décale les résonances du conduit vocal en préservant la hauteur demandée. Ce réglage ne reproduit pas l’identité d’un interprète. La reconnaissance automatique des paroles et la synthèse de la voix d’une personne sur un autre texte restent à étudier.
+
+### Vérifications reproductibles
+
+Le test facultatif `tests/e2e/vocal-models.spec.ts` mélange une vocalise synthétique de quatre notes avec une basse pulsée. Il compare la voix extraite à la voix seule et vérifie les hauteurs du MIDI produit après SOME. Ce test synthétique ne permet pas de conclure sur la qualité de séparation d’un concert ou d’un chœur réel. Pour exécuter le test dans un cadre non commercial avec environ 652 Mo de poids à télécharger, lancer `MUSEEKA_VOCAL_MODELS=noncommercial npm run test:e2e -- vocal-models.spec.ts`.

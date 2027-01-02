@@ -114,7 +114,7 @@ export function neuralSamples(s: Singing, seconds: number, rate: number) {
   const re = new Float64Array(N),
     im = new Float64Array(N);
   const excitation = new Float32Array(n + N * 2);
-  const tract = [1.05, 0.975, 0.88, 0.8][s.desk];
+  const tract = [1.05, 0.975, 0.88, 0.8][s.desk] * 2 ** (((s.colour ?? 0.5) - 0.5) * 0.5);
   for (let member = 0; member < s.count; member++) {
     let seed = (1 + member * 8791 + s.desk * 719 + s.at * 131 + s.midi * 17) | 0;
     function random() {

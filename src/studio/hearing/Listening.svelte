@@ -8,10 +8,11 @@
   import { phrased } from "../../hearing/phrasing";
   import type { Understood } from "../../hearing/understood";
   import { voicesOf, type Voice } from "../../hearing/voices";
-  import { writeHeard } from "../../hearing/write";
+  import { writeHeard, type Sung } from "../../hearing/write";
   import { extractMelodyCandidates } from "../../melody/extraction/extractor";
   import { GM_PROGRAMS, parseMidiArrayBuffer } from "../../music/midi";
   import { midiToNoteName } from "../../music/notes";
+  import { youtubeLink } from "../../music/youtube";
   import { t } from "../../ui/i18n";
   import { instrumentIds, instrumentName } from "../../ui/names";
   import { formatTime, noteLabel } from "../../ui/tracks";
@@ -20,9 +21,13 @@
   import "../kit.css";
   import { download, makeMidiId, type StoredMidi } from "../storage";
   import { bufferOf, HEAVIEST, listenTo, LONGEST, makeSense, soundOf, together, trackOf, type Work } from "./ear";
+  import { encode, segment } from "./exportMp3";
   import "./hearing.css";
+  import { readLink } from "./link";
+  import Mp3Worker from "./mp3.worker?worker&inline";
   import { glowOf, HIGHEST, paintGlow, paintMoments, paintReading, paintRing, paintShade, paintStars, paintWave, prepared, starAt, starFrom, TURN, type Star, type View } from "./sky";
   import { Tape } from "./tape";
+  import Vocals from "./Vocals.svelte";
   import { words } from "./words";
 
   /** A file, or a tape that is still being recorded. */
@@ -77,6 +82,15 @@
   let notice = "";
   let closed = false;
 
+  let source: Blob | Tape | null = song instanceof Tape ? song : null;
+  let originalMp3 = false;
+  let encoder: Worker | null = null;
+  let encoding = false;
+  let mp3Error = false;
+  let link = song instanceof Tape ? song.youtubeUrl ?? "" : "";
+  $: youtubeUrl = link.trim() ? youtubeLink(readLink(link) ?? "") : undefined;
+  $: invalidSource = Boolean(link.trim() && !youtubeUrl);
+
   let listening: Work<unknown> | null = null;
   let recording: Recording | null = null;
   /** What is listened to, until all of it is heard. */
@@ -105,8 +119,12 @@
   let decided: Record<string, boolean> = {};
 
   let mode: (typeof MODES)[number] = "both";
+  let vocals: Sung[] = [];
+  let vocal: Recording | null = null;
+  let preview: "solo" | "mix" | null = null;
   let time = 0;
   let playing = false;
+  let playRequest = 0;
   /** How many times instruments are being waited for. */
   let loading = 0;
   let frame = 0;
@@ -144,8 +162,8 @@
   $: waiting = loading > 0 && !playing;
   /** How much the window of the video hides, as long as it plays. */
   $: hidden = song instanceof Tape && (phase === "opening" || phase === "hearing") ? song.hidden : 0;
-  $: recording?.setVolume(mode === "notes" ? 0 : mode === "both" ? 0.6 : 1);
-  $: listener.hush(!playing || mode === "original");
+  $: recording?.setVolume(preview || mode === "notes" ? 0 : mode === "both" ? 0.6 : 1);
+  $: listener.hush(!playing || (preview ? preview === "solo" : mode === "original"));
   $: if (stripWidth > 0 && phase === "heard") paintStrip(stars, range, kept);
 
   onMount(() => {
@@ -163,8 +181,10 @@
     closed = true;
     cancelAnimationFrame(frame);
     clearTimeout(settling);
+    encoder?.terminate();
     listening?.dismiss();
     tape?.end();
+    vocal?.dispose();
     recording?.dispose();
     listener.dispose();
   });
@@ -196,16 +216,17 @@
       console.error(caught);
       tape.end();
       return fail(words.failed(file?.name));
+    } finally {
+      if (live) duration = tape.seconds;
+      kept = { from: 0, to: duration };
     }
     const surest = understood.notes.reduce((most, { sure }) => Math.max(most, sure), 0);
-    if (surest < ALL) return fail(words.silent(file?.name));
+    if (surest < ALL && (duration < SHORTEST || !tape.sound.some(x => Math.abs(x) > 0.002))) return fail(words.silent(file?.name));
     const isFull = live && tape.seconds >= LONGEST;
     const isUnsure = surest < needed(detail);
     if (isUnsure) detail = 1;
-    notice = [isFull ? words.full(LONGEST / 60) : "", isUnsure ? words.unsure : "", tape.hidden > 0 && (isFull || stopped) ? words.stillPlays : ""].filter(Boolean).join(" ");
+    notice = [isFull ? words.full(LONGEST / 60) : "", surest < ALL ? words.silent(file?.name) : isUnsure ? words.unsure : "", tape.hidden > 0 && (isFull || stopped) ? words.stillPlays : ""].filter(Boolean).join(" ");
     recording = new Recording(buffer ?? bufferOf(tape));
-    if (live) duration = tape.seconds;
-    kept = { from: 0, to: duration };
     tape = null;
     phase = "heard";
     void listener.load(Object.values(players)).catch(console.error); // said again if it still fails when playing
@@ -218,7 +239,11 @@
     const isTooLong = (seconds = 0) => Math.floor(seconds) > LONGEST;
     try {
       const track = await trackOf(file);
-      const buffer = !track || isTooLong(track.seconds) ? null : await soundOf(await track.sound());
+      if (track && !isTooLong(track.seconds)) {
+        source = await track.sound();
+        originalMp3 = Boolean(track.mp3);
+      }
+      const buffer = source instanceof Blob ? await soundOf(source) : null;
       if (buffer && !isTooLong(buffer.duration)) return buffer;
       fail(track ? words.tooLong(file.name, LONGEST / 60) : words.tooHeavy(file.name, HEAVIEST));
     } catch {
@@ -260,7 +285,7 @@
 
   /** Moves an edge of the song, and shows what is there. */
   function pull(edge: Edge, to: number) {
-    if (playing) pause();
+    pause();
     letGo();
     kept = { ...kept, [edge]: edge === "from" ? Math.max(0, Math.min(kept.to - SHORTEST, to)) : Math.min(duration, Math.max(kept.from + SHORTEST, to)) };
     time = kept[edge];
@@ -381,24 +406,48 @@
   }
 
   /** The original needs no instrument. */
-  const heardNow = () => (mode === "original" ? [] : [...new Set(played.map(({ instrument }) => instrument))]);
+  $: backing = played.filter(n => n.voice !== "melody");
+  const audible = () => preview === "mix" ? backing
+    : preview === "solo" || mode === "original" ? [] : played;
+  const heardNow = () => [...new Set(audible().map(({ instrument }) => instrument))];
+
+  async function listenToVoice(buffer: AudioBuffer, mix: boolean) {
+    const next = mix ? "mix" : "solo";
+    const stop = preview === next;
+    pause();
+    if (stop) return;
+    preview = next;
+    vocal = new Recording(buffer);
+    time = kept.from;
+    await play();
+  }
 
   async function play() {
     letGo();
-    if (!recording || !(await gather(heardNow())) || playing) return;
+    const request = ++playRequest;
+    if (!recording || playing) return;
+    const ready = await gather(heardNow());
+    if (request !== playRequest) return;
+    if (!ready) return pause();
     if (time >= kept.to - 0.1) time = kept.from;
     playing = true;
     recording.play(time);
+    vocal?.play(time - kept.from);
   }
 
   function changeMode(choice: typeof mode) {
+    if (preview) pause();
     mode = choice;
     if (playing) void gather(heardNow());
   }
 
   function pause() {
+    playRequest++;
     playing = false;
     recording?.pause();
+    vocal?.dispose();
+    vocal = null;
+    preview = null;
   }
 
   /** Sounds the notes reached since the last time. */
@@ -406,8 +455,8 @@
     if (!recording) return;
     const last = time;
     time = recording.time;
-    if (mode !== "original") {
-      for (const { start, end, midi, velocity, instrument } of played) {
+    if (preview || mode !== "original") {
+      for (const { start, end, midi, velocity, instrument } of audible()) {
         if (start < last || start >= time || time - start > MISSED) continue;
         listener.sound({ generator: "note", instrument, baseNote: midiToNoteName(midi), duration: end - start, velocity }, time - start);
       }
@@ -424,7 +473,10 @@
   function seek(to: number) {
     letGo();
     time = Math.max(kept.from, Math.min(kept.to, to));
-    if (playing) recording?.play(time);
+    if (playing) {
+      recording?.play(time);
+      vocal?.play(time - kept.from);
+    }
   }
 
   function give(voice: Voice, instrument: InstrumentId) {
@@ -493,12 +545,13 @@
   // ─── Keeping it ────────────────────────────────────────────────────────
 
   function written(): Uint8Array<ArrayBuffer> {
-    const instruments = [...new Set(played.map(({ instrument }) => instrument))];
+    const included = vocals.length ? backing : played;
+    const instruments = [...new Set(included.map(({ instrument }) => instrument))];
     const band = instruments.map((instrument) => {
-      const sung = counts.flatMap(({ voice }) => (players[voice] === instrument && !resting[voice] ? [voice] : []));
+      const sung = [...new Set(included.filter(n => n.instrument === instrument).map(n => n.voice))];
       return { name: sung.length === 1 ? words.voices[sung[0]] : instrumentName(instrument), program: GM_PROGRAMS[instrument], voices: sung };
     });
-    return writeHeard(nameIt(), played, played.map(({ voice }) => voice), understood!.pulse, band);
+    return writeHeard(nameIt(), included, included.map(({ voice }) => voice), understood!.pulse, band, youtubeUrl, vocals);
   }
 
   const nameIt = () => title.trim() || words.untitled;
@@ -511,10 +564,35 @@
 
   const take = () => download(`${nameIt()}.mid`, new Blob([written()], { type: "audio/midi" }));
 
+  async function takeMp3() {
+    if (!source || encoding) return;
+    const name = `${nameIt()}.mp3`;
+    const { from, to } = kept;
+    mp3Error = false;
+    encoding = true;
+    try {
+      if (originalMp3 && source instanceof Blob && from === 0 && to === duration) {
+        return download(name, source);
+      }
+      const input = await segment(source, from, to);
+      if (closed) return;
+      encoder = new Mp3Worker();
+      const mp3 = await encode(encoder, input);
+      if (!closed) download(name, mp3);
+    } catch {
+      mp3Error = true;
+    } finally {
+      encoder?.terminate();
+      encoder = null;
+      encoding = false;
+    }
+  }
+
   /** Keys are for this song, not for the page underneath. */
   function onKeydown(event: KeyboardEvent) {
     event.stopPropagation();
-    if (event.key !== " " || (event.target as HTMLElement).closest("button:not(.edge), select, input:not([type=range]), a")) return;
+    if ((event.target as HTMLElement).closest("dialog") !== dialog) return;
+    if (event.key !== " " || (event.target as HTMLElement).closest("button:not(.edge), select, input:not([type=range]), summary, a")) return;
     event.preventDefault();
     if (playing) pause();
     else void play();
@@ -595,7 +673,7 @@
       <time>{waiting ? words.loading : `${formatTime(time - kept.from)} / ${formatTime(kept.to - kept.from)}`}</time>
       <div class="segments" role="radiogroup" aria-label={words.listenTo}>
         {#each MODES as choice}
-          <label><input class="visually-hidden" type="radio" name="hearing-mode" value={choice} checked={mode === choice} on:change={() => changeMode(choice)} />{words.modes[choice]}</label>
+          <label><input class="visually-hidden" type="radio" name="hearing-mode" value={choice} checked={!preview && mode === choice} on:change={() => changeMode(choice)} />{words.modes[choice]}</label>
         {/each}
       </div>
       <p class="aside">{withKeys ? words.keys : words.touch}</p>
@@ -621,11 +699,29 @@
         <span><small>{words.essential}</small><small>{words.everything}</small></span>
       </label>
     </div>
+  {/if}
 
+  {#if phase === "heard" && source && understood}
+    {#key kept}
+      <Vocals bind:vocals {source} from={kept.from} to={kept.to} name={`${title.trim() || words.untitled} · ${words.vocal}`}
+        {youtubeUrl} pulse={understood.pulse} {pause} listen={listenToVoice} {preview} backing={backing.length > 0} />
+    {/key}
+  {/if}
+
+  {#if phase === "heard" || (phase === "failed" && kept.to > 0)}
     <footer>
-      <button class="main" on:click={keep} disabled={played.length === 0} data-testid="hearing-keep">{words.keep}</button>
-      <button on:click={take} disabled={played.length === 0} data-testid="hearing-download">{words.download}</button>
-      <p class="aside">{words.honest} {words.thanks} <a href={LICENSE} target="_blank" rel="noopener">Basic Pitch</a> (Spotify).</p>
+      {#if phase === "heard"}
+        <label class="source">
+          {words.source}
+          <input type="url" bind:value={link} aria-invalid={invalidSource} placeholder="https://youtu.be/…" maxlength="2048" data-testid="hearing-youtube" />
+          {#if invalidSource}<span role="alert">{words.invalidSource}</span>{/if}
+        </label>
+        <button class="main" on:click={keep} disabled={(!played.length && !vocals.length) || invalidSource || encoding} data-testid="hearing-keep">{words.keep}</button>
+        <button on:click={take} disabled={(!played.length && !vocals.length) || invalidSource} data-testid="hearing-download">{words.download}</button>
+      {/if}
+      <button on:click={takeMp3} disabled={encoding} aria-live="polite" data-testid="hearing-mp3">{encoding ? words.encoding : words.mp3}</button>
+      {#if mp3Error}<p class="notice" role="alert">{words.mp3Error}</p>{/if}
+      <p class="aside">{words.honest} {words.thanks} <a href={LICENSE} target="_blank" rel="noopener">Basic Pitch</a> (Spotify). MP3 · <a href="https://lame.sourceforge.io/" target="_blank" rel="noopener noreferrer">LAME</a> / <a href="https://github.com/shijinyu/lamejs" target="_blank" rel="noopener noreferrer">lamejs</a> (LGPL).</p>
     </footer>
   {/if}
 </dialog>

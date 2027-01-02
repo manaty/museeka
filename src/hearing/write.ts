@@ -1,8 +1,10 @@
-import { meterOf, midiFile, nameOf, noteOf, programOf, quarterOf, type Message } from "../music/midiFile";
+import { lyricOf, meterOf, midiFile, nameOf, noteOf, programOf, quarterOf, textOf, type Message } from "../music/midiFile";
 import type { Pulse } from "./beat";
 import type { HeardNote } from "./notes";
 import type { Voice } from "./voices";
 
+/** A sung syllable on the recording timeline. */
+export type Sung = { start: number; end: number; midi: number; velocity: number; text: string; desk: number; name: string };
 /** A line of the file: its name, its General MIDI instrument, and the voices it plays. */
 export type Player = { name: string; program: number; voices: Voice[] };
 
@@ -65,20 +67,22 @@ function aligned(places: number[], beat: number): number[] {
 }
 
 /** Writes what was heard as a MIDI file, with its tempo and its bars. The first bar is the one of the first note: silence before it is left out. */
-export function writeHeard(name: string, heard: HeardNote[], voices: Voice[], { beats, bar, first, steady }: Pulse, players: Player[]): Uint8Array<ArrayBuffer> {
+export function writeHeard(name: string, heard: HeardNote[], voices: Voice[], { beats, bar, first, steady }: Pulse, players: Player[], youtubeUrl?: string, vocals: Sung[] = []): Uint8Array<ArrayBuffer> {
   const notes = gathered(heard);
   const placeOf = counterOf(beats);
   const played = notes.map(({ start }) => placeOf(start));
   const starts = steady ? aligned(played, beats[1] - beats[0]) : played;
   /** A note that ends as another one starts still does once that one has moved. */
   const placeOfStart = new Map(heard.map(({ start }, index) => [start, starts[index]]));
-  const opening = first + bar * Math.floor(((starts[0] ?? first) - first + 1 / 16) / bar);
+  const earliest = vocals.length ? Math.min(starts[0] ?? Infinity, placeOf(vocals[0].start)) : starts[0] ?? first;
+  const opening = first + bar * Math.floor((earliest - first + 1 / 16) / bar);
   const tickOf = (place: number) => Math.max(0, Math.round((place - opening) * TICKS));
 
   const conductor: Message[] = [
     { tick: 0, data: nameOf(name) },
     { tick: 0, data: meterOf(bar, 4) }
   ];
+  if (youtubeUrl) conductor.push({ tick: 0, data: textOf(youtubeUrl) });
   for (let beat = opening; beat <= (steady ? opening : beats.length - 2); beat++) {
     const from = Math.min(Math.max(0, beat), beats.length - 2);
     conductor.push({ tick: tickOf(beat), data: quarterOf(beats[from + 1] - beats[from]) });
@@ -99,5 +103,17 @@ export function writeHeard(name: string, heard: HeardNote[], voices: Voice[], { 
       ...ended.filter(({ from, to }) => to > from).flatMap(({ midi, velocity, from, to }) => noteOf(channel, midi, velocity, from, to))
     ];
   });
+  for (const desk of new Set(vocals.map(n => n.desk))) {
+    const line = vocals.filter(n => n.desk === desk);
+    const channel = 10 + desk;
+    tracks.push([
+      { tick: 0, data: nameOf(line[0].name) },
+      { tick: 0, data: programOf(channel, 52) },
+      ...line.flatMap(n => {
+        const tick = tickOf(placeOf(n.start));
+        return [{ tick, data: lyricOf(n.text) }, ...noteOf(channel, n.midi, n.velocity, tick, Math.max(tick + 1, tickOf(placeOf(n.end))))];
+      })
+    ]);
+  }
   return midiFile(TICKS, [conductor, ...tracks.filter((track) => track.length > 2)]);
 }

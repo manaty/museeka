@@ -24,6 +24,7 @@ export type Singing = {
   syllable: Syllable;
   level: number;
   count: number;
+  colour?: number;
   air: number;
   vibrato: number;
   spread: number;
@@ -149,6 +150,7 @@ export function sing(
           syllable,
           level: l.level * n.strength,
           count: l.count,
+          colour: score.colour,
           air: score.air,
           vibrato: score.vibrato,
           spread: score.spread,
