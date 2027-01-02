@@ -6,7 +6,7 @@ import type { PartId } from "../voices";
 import { Band } from "./band";
 
 /** What to play: read again at every moment, so that a change is heard at once. */
-export type Programme = { piece: Piece; performance: Performance; focus?: Partial<Record<PartId, number>> };
+export type Programme = { deskLevels?: number[]; piece: Piece; performance: Performance; focus?: Partial<Record<PartId, number>> };
 
 /** How often the player looks for notes to play, and how far ahead, in seconds. */
 const EVERY = 0.04;
@@ -50,6 +50,7 @@ export function playOnce({ piece, performance }: Programme): { stop: () => void;
     const step = stepSeconds(piece.meter, piece.tempo);
     const start = context.currentTime + 0.08;
     for (const sound of performance.sounds) band.play(sound, start + sound.at * step, step);
+    for (const note of performance.vocals ?? []) band.singers.play(note, start + note.at * step, step);
     await Promise.race([stopped, new Promise((resolve) => setTimeout(resolve, performance.length * step * 1000 + RING))]);
   })().finally(() => leave(context, volume));
   return { stop: () => stop(), done };
@@ -102,7 +103,8 @@ export class Player {
 
   /** Follows a change of instruments, volumes or tempo. */
   async refresh(): Promise<void> {
-    const { piece, performance, focus } = this.programme();
+    const { piece, performance, focus, deskLevels } = this.programme();
+    if (deskLevels) this.band?.singers.balance(deskLevels);
     await this.band?.prepare(piece, performance, focus);
   }
 
@@ -188,7 +190,7 @@ export class Player {
   }
 
   private tick(): void {
-    const { sounds, length } = this.programme().performance;
+    const { sounds, length, vocals } = this.programme().performance;
     const pace = this.step();
     if (pace !== this.pace) {
       // The new tempo starts from the next note, not from the first.
@@ -204,6 +206,9 @@ export class Player {
       const [from, to] = [this.cursor - lap, Math.min(until - lap, length)];
       for (const sound of sounds) {
         if (sound.at >= from && sound.at < to) this.band!.play(sound, this.timeOf(lap + sound.at), pace);
+      }
+      for (const note of vocals ?? []) {
+        if (note.at >= from && note.at < to) this.band!.singers.play(note, this.timeOf(lap + note.at), pace);
       }
       this.cursor = lap + to;
     }

@@ -23,7 +23,7 @@ const wheel = (rings: Partial<Wheel>): Wheel => ({ cascade: [], chords: [], bass
 
 /** A piece that stops instead of starting again: one more bar, where everyone comes home and rests. */
 export function withEnd(piece: Piece): Performance {
-  const { sounds, length } = perform(piece);
+  const { sounds, length, vocals } = perform(piece);
   const bar = barOf(piece.meter);
   const { section, level } = piece.tide[piece.tide.length - 1];
   const dusk = during(piece, piece.tide.length - 1);
@@ -47,7 +47,7 @@ export function withEnd(piece: Piece): Performance {
   const band = new Set(sounds.map(({ part }) => part));
   const end = perform(rest).sounds.filter(({ part, at }) => at >= bar && band.has(part));
   if (end.some(({ part }) => part === "drums")) end.unshift({ part: "drums", at: bar, length: bar, midi: CYMBAL, velocity: 0.6, nudge: 0 });
-  return { sounds: [...sounds, ...end.map((sound) => ({ ...sound, at: sound.at - bar + length }))], length: length + bar };
+  return { ...(vocals ? { vocals } : {}), sounds: [...sounds, ...end.map((sound) => ({ ...sound, at: sound.at - bar + length }))], length: length + bar };
 }
 
 // ─── Cues ────────────────────────────────────────────────────────────────

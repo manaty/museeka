@@ -56,6 +56,7 @@ export async function takePhrase({ piece, performance }: Programme) {
   const band = new Band(context, context.destination);
   await band.prepare(piece, performance);
   for (const s of performance.sounds) band.play(s, s.at * step, step);
+  for (const n of performance.vocals ?? []) band.singers.play(n, n.at * step, step);
   const take = await capture(context, piece.name.trim() || "Museeka", true);
   return { ...take, category: "instrument" as const };
 }

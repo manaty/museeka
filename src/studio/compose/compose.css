@@ -99,7 +99,7 @@
   left: 20px;
   display: flex;
   justify-content: space-between;
-  max-width: 720px;
+  max-width: 790px;
   margin: 0 auto;
   padding: 5px;
   border-radius: 999px;
@@ -110,7 +110,7 @@
 .composer .rail :is(a, button) {
   position: relative;
   display: grid;
-  flex: 1 0 auto;
+  flex: 1 1 auto;
   justify-items: center;
   align-content: center;
   gap: 2px;
