@@ -1,3 +1,4 @@
+import { neuralSamples } from "./neural";
 import type { Singing } from "./score";
 
 export const vocalRate = 22050;
@@ -65,6 +66,7 @@ function sequence(s: Singing, duration: number) {
 /** A pulse of glottal flow opens slowly, then shuts more sharply. Radiate its derivative
  * through damped formant resonators. The random stream is reproducible for exports. */
 export function vocalSamples(s: Singing, seconds: number): Float32Array<ArrayBuffer> {
+  if (s.engine === "neural") return neuralSamples(s, seconds, vocalRate);
   const frames = Math.max(1, Math.ceil(seconds * vocalRate));
   const samples = new Float32Array(frames);
   const duration = seconds * (s.breath ? 0.79 : s.linked ? 1 : 0.965);

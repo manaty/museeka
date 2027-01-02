@@ -2,6 +2,12 @@
 
 Dans [Composer](https://museeka.com/studio/#/compose), ouvre un morceau puis **Chœur**, à droite d’**Interpréter**. En anglais, cherche **Choir**. Sur téléphone, l’icône représente trois personnes. Le chant est calculé dans le navigateur. Aucun texte ni échantillon de voix n’est envoyé à un service de synthèse.
 
+## Comparer les deux voix
+
+Les nouveaux arrangements utilisent **Voix neuronale** (**Neural voice** en anglais). Un passage enregistré avant cette version s’ouvre en **Classique**. Le choix est enregistré par passage avec **Appliquer** et conservé dans le JSON du morceau. Le WAV et les prises Osage suivent ce choix. MusicXML et MIDI transmettent les notes et les paroles indépendamment du moteur.
+
+Pour comparer, isole une soprano avec **Solo**, règle son effectif à 1, coche **Une mesure** et lance **Diriger**. Alterne entre **Voix neuronale** et **Classique**. À chaque changement, la mesure en cours reprend depuis le début avec les mêmes notes et les mêmes paroles. Réactive ensuite le chœur pour vérifier le mélange des voix.
+
 ## Faire chanter une phrase
 
 1. Ouvre **Océan**, choisis **Chœur**, puis le premier passage. Dans **Diction**, choisis **Français**. Écris « Bonjour le monde » et clique sur **Répartir les syllabes**. Les quatre attaques portent « Bon », « jour », « le » et « monde ». Les notes qui suivent restent silencieuses. Sans paroles, le chœur vocalise sur « la ».
@@ -33,6 +39,6 @@ L’import accepte un fichier MusicXML **score-partwise** non compressé de 1,5 
 
 ## Limites d’écoute
 
-Les chanteurs sont synthétiques. Le modèle imite le débit d’air de la glotte et les résonances du conduit vocal. Il n’emploie ni enregistrements d’interprètes ni clonage. La prononciation automatique française et anglaise est approximative. Vérifie les noms propres, le e muet, les liaisons et les diphtongues. Les notes courtes et les grands effectifs réduisent l’intelligibilité. Pour travailler le texte, commence par une voix, ralentis, corrige les syllabes, puis ouvre le chœur.
+Les chanteurs sont synthétiques. **Voix neuronale** apprend le timbre et les transitions à partir de parole française synthétisée par Piper SIWIS. La partition pilote les hauteurs, le rythme et le vibrato. Les quatre pupitres utilisent le même modèle avec des variations de registre et de timbre. **Classique** imite le débit d’air de la glotte et les résonances du conduit vocal par des règles. [Origine, crédits et mesures du modèle neuronal](scripts/voice/README.md). La prononciation automatique française et anglaise est approximative. Vérifie les noms propres, le e muet, les liaisons et les diphtongues. Les notes courtes et les grands effectifs réduisent l’intelligibilité. Pour travailler le texte, commence par une voix, ralentis, corrige les syllabes, puis ouvre le chœur.
 
 Voir [Étude des moteurs et choix de conception](etude-chant.md).

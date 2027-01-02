@@ -14,6 +14,9 @@ export const ranges = [
   [40, 62]
 ];
 export type Singing = {
+  engine?: Choir["engine"];
+  before?: string;
+  after?: string;
   at: number;
   length: number;
   desk: number;
@@ -98,7 +101,7 @@ export function arrange(piece: Piece, index: number, language: Language): Choir 
       top = pitch;
     }
   }
-  return { language, lyrics: "", air: 0.18, vibrato: 0.38, spread: 0.45, lines };
+  return { engine: "neural", language, lyrics: "", air: 0.18, vibrato: 0.38, spread: 0.45, lines };
 }
 
 export function sing(
@@ -127,8 +130,18 @@ export function sing(
           syllable.coda = last.syllable.coda;
           last.syllable.coda = "";
         }
-        if (last && joined) last.linked = true;
+        // Pass neighbouring phonemes across a legato boundary, never across a rest.
+        let before: string | undefined;
+        if (last && joined) {
+          last.linked = true;
+          if (score.engine === "neural") {
+            before = last.syllable.coda.at(-1) ?? last.syllable.vowel;
+            last.after = syllable.onset[0] ?? syllable.vowel;
+          }
+        }
         events.push({
+          engine: score.engine,
+          before,
           at,
           length,
           desk: d,

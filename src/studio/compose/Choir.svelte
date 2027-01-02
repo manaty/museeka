@@ -120,6 +120,20 @@
     playing = true;
     void player.play(loopBar ? 0 : measure * bar).catch(fail);
   }
+  // Restart on the same bar so that the two timbres can be compared on the same words.
+  async function engine(value: "classic" | "neural") {
+    if ((score.engine ?? "classic") === value) return;
+    const restart = playing;
+    if (restart) {
+      measure = activeBar;
+      stop();
+    }
+    score = { ...score, engine: value };
+    if (restart) {
+      await tick();
+      await play();
+    }
+  }
   function selectBar(m: number) {
     measure = m;
     selected = score.lines[desk].notes.findIndex(
@@ -258,6 +272,21 @@
       {tr("Appliquer", "Apply")}
     </button>
   </header>
+  <div class="engines row">
+    <div class="choices" role="group" aria-label={tr("Moteur vocal", "Vocal engine")}>
+      <button data-testid="voice-neural" aria-pressed={score.engine === "neural"} on:click={() => engine("neural")}>
+        {tr("Voix neuronale", "Neural voice")}
+      </button>
+      <button data-testid="voice-classic" aria-pressed={score.engine !== "neural"} on:click={() => engine("classic")}>
+        {tr("Classique", "Classic")}
+      </button>
+    </div>
+    <small>
+      {score.engine === "neural"
+        ? tr("Timbre appris sur la parole française · Calcul local", "Trained on French speech · Runs locally")
+        : tr("Synthèse par formants · Calcul local", "Formant synthesis · Runs locally")}
+    </small>
+  </div>
   <section class="text">
     <label class="phrase">
       {tr("Paroles", "Lyrics")}
@@ -528,7 +557,7 @@
     </label>
     <button
       on:click={() => {
-        score = setText(arrange(piece, passage, score.language), lyrics, score.language);
+        score = setText({ ...arrange(piece, passage, score.language), engine: score.engine }, lyrics, score.language);
         pending = false;
         selectBar(0);
       }}
@@ -579,6 +608,21 @@
     </p>
   </details>
   {#if status}<p role="status">{status}</p>{/if}
+  {#if score.engine === "neural"}
+    <p class="hint source">
+      {tr("Modèle acoustique Museeka dérivé de", "Museeka acoustic model derived from")}
+      <a
+        href="https://huggingface.co/rhasspy/piper-voices/blob/8d2c956a41f53fda9e69322732b123196795ab29/fr/fr_FR/siwis/medium/MODEL_CARD"
+        target="_blank"
+        rel="noreferrer"
+      >
+        Piper SIWIS
+      </a>
+      · Yamagishi, Honnet, Garner &amp; Lazaridis ·
+      <a href="https://doi.org/10.7488/ds/1705" target="_blank" rel="noreferrer">SIWIS</a>
+      (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>)
+    </p>
+  {/if}
   <div class="row foot">
     <small>
       {tr(
@@ -711,6 +755,30 @@
   .choir .accent:hover:enabled,
   .choir [aria-pressed="true"]:hover:enabled:not(.desk) {
     background: #adebe4;
+  }
+  .engines {
+    margin: 0 0 15px;
+    gap: 6px 14px;
+  }
+  .engines small,
+  .choir .source {
+    font-size: 12px;
+  }
+  .source a {
+    color: #a3e9de;
+  }
+  .choices {
+    display: inline-flex;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: #09132e;
+  }
+  .choices button {
+    border: none;
+    min-height: 34px;
+    border-radius: 10px;
+    font-weight: 500;
   }
   .toolbar {
     padding: 12px 0;
