@@ -150,6 +150,17 @@ describe("Heard notes", () => {
     expect(ends("piano")).toEqual([1.4, 2.5, 3, 1.2, 9, 9]);
   });
 
+  it("keeps a YouTube URL as conductor text without changing any notes", () => {
+    const source = "https://www.youtube.com/watch?v=a-B_c1234_5&t=30";
+    const args: Parameters<typeof writeHeard> = ["Solo", [heardNote(0, 0.4, 65)], ["melody"], { beats: [0, 0.5, 1], bar: 4, first: 0, steady: true }, PLAYERS];
+    const plain = written(...args);
+    args[5] = source;
+    const linked = written(...args);
+    expect(plain.youtubeUrl).toBeUndefined();
+    expect(linked.youtubeUrl).toBe(source);
+    expect(linked.events).toEqual(plain.events);
+  });
+
   it("moves the end of a note with the next one it touches", () => {
     const beats = [0, 0.5, 1, 1.5, 2];
     const notes = [heardNote(0, 0.53, 60), heardNote(0.53, 1.02, 62), heardNote(1.02, 1.3, 64)];

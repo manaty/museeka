@@ -372,3 +372,19 @@ test.describe("on a tablet", () => {
     await expect.poll(awake).toBe(0);
   });
 });
+
+test("a video recording carries its YouTube link and can be saved as MP3", async ({ page, context }) => {
+  await answering(page, "another");
+  await context.route("https://www.youtube.com/**", (route) => route.abort());
+  await page.goto("/studio/#/midi");
+  await paste(page, context, "https://youtu.be/a-B_c1234_5?t=83&list=PL123");
+  await page.getByTestId("video-share").click();
+  await expect(page.getByTestId("hearing-status")).toContainText("0:02");
+  await page.getByTestId("hearing-end").click();
+  await expect(page.getByTestId("hearing-youtube")).toHaveValue("https://www.youtube.com/watch?v=a-B_c1234_5&t=83");
+  const saved = page.waitForEvent("download");
+  await page.getByTestId("hearing-mp3").click();
+  const mp3 = await saved;
+  expect(mp3.suggestedFilename()).toMatch(/\.mp3$/);
+  expect(await mp3.failure()).toBeNull();
+});

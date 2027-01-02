@@ -291,6 +291,7 @@ export type MusicTrack = {
 };
 
 export type MusicScore = {
+  youtubeUrl?: string;
   id: string;
   name: string;
   duration: number;

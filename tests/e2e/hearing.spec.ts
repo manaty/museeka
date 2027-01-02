@@ -78,6 +78,7 @@ test("a file that nobody can hear says so, and leaves the page as it was", async
   expect(await hearing.evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)).toBe(0);
   await page.keyboard.press("Escape");
   await expect(hearing.getByRole("alert")).toContainText("silence.wav", { timeout: 30_000 });
+  await expect(page.getByTestId("hearing-mp3")).toBeEnabled();
   await page.getByTestId("hearing-close").click();
   await expect(hearing).toHaveCount(0);
   await expect(songs).toHaveCount(5);
@@ -283,4 +284,116 @@ test("a sound where nothing stands out shows every note there may be, and says s
   await expect(page.getByTestId("hearing").getByRole("alert")).toBeVisible();
   await expect(page.getByTestId("hearing-detail")).toHaveValue("1");
   await expect(page.getByTestId("hearing-status")).toHaveText(/^[1-9]/);
+});
+
+test("the MP3 follows the cut and the MIDI keeps the YouTube source", async ({ page }) => {
+  await page.goto("/studio/#/midi");
+  await page.getByTestId("midi-file").setInputFiles(recording);
+  const heard = () => expect(page.getByTestId("hearing")).toHaveAttribute("data-phase", "heard", { timeout: 30_000 });
+  await heard();
+  const save = async (id: string, filename: string) => {
+    const saved = page.waitForEvent("download");
+    await page.getByTestId(id).click();
+    const file = await saved;
+    expect(file.suggestedFilename()).toBe(filename);
+    return readFile(await file.path());
+  };
+  const link = page.getByTestId("hearing-youtube");
+  const url = "https://www.youtube.com/watch?v=a-B_c1234_5&t=42";
+  await link.fill("https://youtube.com.example.org/watch?v=a-B_c1234_5");
+  await expect(page.getByTestId("hearing-download")).toBeDisabled();
+  await link.fill("https://youtu.be/a-B_c1234_5?list=x&t=42");
+  await page.getByTestId("hearing-from").press("PageUp");
+  const duration = Number(await page.getByTestId("hearing-to").getAttribute("aria-valuenow")) - 1;
+  const audio = await save("hearing-mp3", "my band.mp3");
+  const seconds = await page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    return (await new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes.buffer)).duration;
+  }, audio.toString("base64"));
+  expect(Math.abs(seconds - duration)).toBeLessThan(0.1);
+  const midi = await save("hearing-download", "my band.mid");
+  expect(parseMidiArrayBuffer(new Uint8Array(midi).buffer).youtubeUrl).toBe(url);
+  await page.getByTestId("hearing-keep").click();
+  await expect(page.getByTestId("midi-youtube")).toHaveAttribute("href", url);
+
+  // The uncut MP3 is copied byte for byte, and does not inherit the previous source.
+  await page.getByTestId("midi-file").setInputFiles({ name: "copy.mp3", mimeType: "audio/mpeg", buffer: audio });
+  await heard();
+  await expect(link).toHaveValue("");
+  expect((await save("hearing-mp3", "copy.mp3")).equals(audio)).toBe(true);
+});
+
+test("a solo becomes editable vocal notes with lyrics and a reusable choir score", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("request", r => { if (r.url().includes("huggingface.co")) errors.push("Unexpected model download"); });
+  const id = (name: string) => page.getByTestId(name);
+  const signal = Float32Array.from({length: 22050 * 4}, (_, i) => {
+    const t = i / 22050;
+    return t % 1 > 0.86 ? 0 : 0.25 * Math.sin(2 * Math.PI * [220, 247, 277, 294][Math.floor(t)] * t);
+  });
+  await page.goto("/studio/#/midi");
+  await id("midi-file").setInputFiles({name:"Solo.wav", mimeType:"audio/wav", buffer:Buffer.from(wavOf(signal))});
+  await id("vocal-panel").locator("summary").first().click();
+  await id("vocal-transcribe").click();
+  await expect(id("vocal-panel")).toContainText("4 notes");
+  await expect(id("vocal-some")).toBeDisabled();
+  await id("vocal-solo").click();
+  await expect(id("vocal-solo")).toHaveAttribute("aria-pressed", "true");
+  await id("vocal-solo").click();
+  const voice = page.waitForEvent("download");
+  await id("vocal-wav").click();
+  const wav = await readFile(await (await voice).path());
+  expect(wav.subarray(0,4).toString()).toBe("RIFF");
+  expect(wav.length).toBe(4*44100*2+44);
+  await id("vocal-edit").click();
+  await expect(id("voice-neural")).toHaveAttribute("aria-pressed","true");
+  await id("lyrics").fill("We sing on time");
+  await id("align-lyrics").click();
+  await id("choir-colour").press("ArrowRight");
+  await id("apply-choir").click();
+  await expect(id("vocal-panel")).toContainText("Score saved");
+  await id("hearing-youtube").fill("https://youtu.be/a-B_c1234_5");
+  await id("vocal-include").check();
+  for (const button of ["vocal-midi", "hearing-download"]) {
+    const saved = page.waitForEvent("download");
+    await id(button).click();
+    const data = await readFile(await (await saved).path());
+    const score = parseMidiArrayBuffer(new Uint8Array(data).buffer);
+    expect(score.youtubeUrl).toBe("https://www.youtube.com/watch?v=a-B_c1234_5");
+    expect(score.tracks?.some(t => t.notes.map(n => n.midi).join() === "57,59,61,62")).toBe(true);
+    expect(data.toString()).toContain("sing");
+  }
+  await id("hearing-from").press("PageUp");
+  await expect(id("vocal-edit")).toHaveCount(0);
+  await page.goto("/studio/#/compose");
+  await page.getByText("Solo · Vocals",{exact:true}).first().click();
+  await id("choir").click();
+  await expect(id("lyrics")).toHaveValue("We sing on time");
+  expect(errors).toEqual([]);
+});
+
+test("a cancelled or unavailable model leaves the recording and local transcription usable", async ({ page }) => {
+  const by = (id: string) => page.getByTestId(id);
+  await hearBand(page);
+  await by("vocal-panel").locator("summary").first().click();
+  await page.context().route("https://huggingface.co/**", route => route.abort("internetdisconnected"));
+  try {
+    // Stop the job immediately, before audio decoding or model loading finishes.
+    await by("vocal-separate").evaluate(async (button: HTMLButtonElement) => {
+      button.click();
+      await Promise.resolve();
+      document.querySelector<HTMLButtonElement>('[data-testid="vocal-cancel"]')!.click();
+    });
+    await expect(by("vocal-separate")).toBeEnabled();
+    await expect(by("vocal-panel").getByRole("alert")).toHaveCount(0);
+    await by("vocal-separate").click();
+    await expect(by("vocal-panel").getByRole("alert")).toBeVisible();
+    await by("vocal-transcribe").click();
+    await expect(by("vocal-wav")).toBeEnabled();
+    await expect(by("hearing-mp3")).toBeEnabled();
+    await expect(by("hearing-download")).toBeEnabled();
+  } finally {
+    await page.context().unroute("https://huggingface.co/**");
+  }
 });

@@ -72,7 +72,7 @@ export function vocalSamples(s: Singing, seconds: number): Float32Array<ArrayBuf
   const duration = seconds * (s.breath ? 0.79 : s.linked ? 1 : 0.965);
   const segments = sequence(s, duration);
   const f0 = 440 * 2 ** ((s.midi - 69) / 12);
-  const tract = [1.15, 1.075, 1, 0.93][s.desk];
+  const tract = [1.15, 1.075, 1, 0.93][s.desk] * 2 ** (((s.colour ?? 0.5) - 0.5) * 0.5);
   for (let member = 0; member < s.count; member++) {
     let seed = (1 + member * 8791 + s.desk * 719 + s.at * 131 + s.midi * 17) | 0;
     const random = () => {

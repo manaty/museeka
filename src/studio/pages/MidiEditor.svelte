@@ -6,6 +6,7 @@
   import { saveUserCorpusRecord } from "../../melody/corpus/storage";
   import { extractMelodyCandidates, type MelodyExtractionCandidate } from "../../melody/extraction/extractor";
   import { parseMidiFile } from "../../music/midi";
+  import { youtubeLink } from "../../music/youtube";
   import { t } from "../../ui/i18n";
   import { instrumentName } from "../../ui/names";
   import { formatTime, trackInfo } from "../../ui/tracks";
@@ -44,6 +45,7 @@
   let showEvents = false;
 
   $: selected = library.find(({ id }) => id === selectedId) ?? null;
+  $: video = selected?.score.youtubeUrl && youtubeLink(selected.score.youtubeUrl);
   $: events = alone ? melodyEvents(alone) : (selected?.score.events ?? []);
   $: notes = rollNotes(events);
   $: ({ duration, lowest, span } = rollFrame(notes));
@@ -256,6 +258,9 @@
       <article>
         <header>
           <h2>{titleOf(selected).title}</h2>
+          {#if video}
+            <a class="link" href={video} target="_blank" rel="noopener noreferrer" data-testid="midi-youtube">YouTube ↗</a>
+          {/if}
           {#if selected.composed}<button on:click={() => navigate("compose", selected.id)}>{words.rewrite}</button>{/if}
           <button class="main" on:click={() => navigate("music", selected.id)} data-testid="midi-to-island">{words.grow}</button>
         </header>

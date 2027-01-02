@@ -42,7 +42,8 @@
   let sheet: HTMLDivElement;
   let dialog: HTMLDialogElement;
   let file: HTMLInputElement;
-  let desk = 0,
+  const firstDesk = (choir: Choir) => Math.max(0, choir.lines.findIndex(l => l.on && l.notes.length));
+  let desk = firstDesk(score),
     selected = 0,
     measure = 0,
     solo = -1,
@@ -184,7 +185,7 @@
     passage = index;
     score = drafts[index] ?? arrange(piece, index, locale);
     lyrics = score.lyrics;
-    desk = 0;
+    desk = firstDesk(score);
     selected = 0;
     measure = 0;
     solo = -1;
@@ -544,6 +545,11 @@
       {tr("Note hors de la tessiture habituelle du pupitre.", "Outside the usual range of this part.")}
     </small>{/if}
   <div class="row tone">
+    <label>
+      {tr("Timbre · sombre à clair", "Tone · dark to bright")}
+      <input type="range" min="0" max="1" step=".01" value={score.colour ?? 0.5}
+        on:input={(event) => (score.colour = event.currentTarget.valueAsNumber)} data-testid="choir-colour" />
+    </label>
     <label>Vibrato<input type="range" min="0" max="1" step=".01" bind:value={score.vibrato} /></label>
     <label>{tr("Souffle", "Air")}<input type="range" min="0" max="1" step=".01" bind:value={score.air} /></label>
     <label>

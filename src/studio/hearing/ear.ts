@@ -29,12 +29,12 @@ export const HEAVIEST = 500;
 const EARS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 
 /** What there is to hear in a file, without the pictures of a film. Nothing if it is too heavy. */
-export async function trackOf(file: File): Promise<Track | null> {
+export async function trackOf(file: File): Promise<(Track & { mp3?: boolean }) | null> {
   const track = isFilm(file) ? await soundTrackOf(file).catch(() => null) : null;
   if (track) return track;
   if (file.size > HEAVIEST * 1e6) return null;
   const counted = /\.mp3$/i.test(file.name) || /mpeg|mp3/.test(file.type) ? secondsOfMp3(new Uint8Array(await file.arrayBuffer())) : undefined;
-  return { seconds: counted ?? (await announced(file)), sound: async () => file };
+  return { mp3: counted !== undefined, seconds: counted ?? (await announced(file)), sound: async () => file };
 }
 
 /** What the browser says of it. */

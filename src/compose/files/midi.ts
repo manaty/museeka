@@ -1,5 +1,5 @@
 import { desks } from "../singing/score";
-import { lyricOf, keyOf, meterOf, midiFile, nameOf, noteOf, programOf, quarterOf } from "../../music/midiFile";
+import { textOf, lyricOf, keyOf, meterOf, midiFile, nameOf, noteOf, programOf, quarterOf } from "../../music/midiFile";
 import { DRUMS, perform } from "../perform";
 import { layersOf, type Piece } from "../piece";
 import { beatOf, stepSeconds } from "../rhythm";
@@ -18,10 +18,11 @@ const STRUCK: Partial<Record<VoiceId, Record<number, number>>> = {
 };
 
 /** Writes a piece as a MIDI file, one track per part, without the tiny delays of its players. */
-export function writeMidi(piece: Piece): Uint8Array<ArrayBuffer> {
+export function writeMidi(piece: Piece, youtubeUrl?: string): Uint8Array<ArrayBuffer> {
   const { name, mode, meter, tempo } = piece;
   const [beats, unit] = meter.split("/").map(Number);
   const conductor = [nameOf(name), quarterOf(4 * stepSeconds(meter, tempo)), meterOf(beats, unit, 6 * beatOf(meter)), keyOf(signatureOf(piece), isShady(mode))];
+  if (youtubeUrl) conductor.push(textOf(youtubeUrl));
   const { sounds, vocals } = perform(piece);
   const tracks = layersOf(piece).map(({ id, voice }, index) => {
     const channel = id === "drums" ? DRUM_CHANNEL : index;
