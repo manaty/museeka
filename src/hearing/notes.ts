@@ -1,16 +1,14 @@
-import { KEYS, LOWEST, secondsOf, type Heard } from "./heard";
+import { endsIn } from "./ends";
+import { LOWEST, secondsOf, type Heard } from "./heard";
 import type { Strike } from "./judge";
 
 /** A note that was heard: when it starts and ends, in seconds, then how strong it is and how sure the ear is, from 0 to 1. */
 export type HeardNote = { start: number; end: number; midi: number; velocity: number; sure: number };
 
-/** A note goes on while it is held at least this much, and this share of how much it was at first. It may be lost for a few frames. */
-const HELD = 0.3;
-const SHARE = 0.65;
-const LOST = 7;
-/** Frames in the shortest note, and those when a note is at its strongest. */
+/** A possible note less sure than this is an echo: it is not even shown. */
+const DOUBTFUL = 0.15;
+/** Frames in the shortest note. */
 const SHORTEST = 4;
-const FIRST = 8;
 
 /** Each decibel counts for this much in the strength of a note. Low keys sound louder than they are played. */
 const FORCE = 0.012;
@@ -18,27 +16,20 @@ const LOWER = 0.4;
 const USUAL = 0.63;
 const SOFTEST = 0.25;
 
-/** Follows each possible note until it fades. */
-export function notesIn({ held }: Heard, strikes: Strike[]): HeardNote[] {
-  const frames = held.length / KEYS;
+/** Gives each possible note its end and its strength. */
+export function notesIn(heard: Heard, strikes: Strike[]): HeardNote[] {
   const force = ({ loudness, key }: Strike) => loudness + LOWER * key;
   const forces = strikes.filter(({ sure }) => sure > 0.5).map(force).sort((a, b) => a - b);
   const usual = forces[forces.length >> 1] ?? 0;
-  return strikes.map((strike) => {
-    const { frame, key, sure } = strike;
-    const heldAt = (at: number) => held[at * KEYS + key];
-    let most = 0;
-    for (let at = frame + 1; at < Math.min(frames, frame + 1 + FIRST); at++) most = Math.max(most, heldAt(at));
-    let last = frame;
-    for (let at = frame + 1; at < frames && at - last <= LOST; at++) if (heldAt(at) >= Math.max(HELD, SHARE * most)) last = at;
-    return {
-      start: secondsOf(frame),
-      end: secondsOf(Math.max(last + 1, frame + SHORTEST)),
-      midi: LOWEST + key,
-      velocity: Math.min(1, Math.max(SOFTEST, USUAL + FORCE * (force(strike) - usual))),
-      sure
-    };
-  });
+  const possible = strikes.filter(({ sure }) => sure > DOUBTFUL);
+  const ends = endsIn(heard, possible);
+  return possible.map((strike, index) => ({
+    start: secondsOf(strike.frame),
+    end: secondsOf(Math.max(ends[index], strike.frame + SHORTEST)),
+    midi: LOWEST + strike.key,
+    velocity: Math.min(1, Math.max(SOFTEST, USUAL + FORCE * (force(strike) - usual))),
+    sure: strike.sure
+  }));
 }
 
 /** A key cannot be struck twice within this many seconds. */

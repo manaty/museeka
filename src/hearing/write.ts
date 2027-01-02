@@ -70,6 +70,8 @@ export function writeHeard(name: string, heard: HeardNote[], voices: Voice[], { 
   const placeOf = counterOf(beats);
   const played = notes.map(({ start }) => placeOf(start));
   const starts = steady ? aligned(played, beats[1] - beats[0]) : played;
+  /** A note that ends as another one starts still does once that one has moved. */
+  const placeOfStart = new Map(heard.map(({ start }, index) => [start, starts[index]]));
   const opening = first + bar * Math.floor(((starts[0] ?? first) - first + 1 / 16) / bar);
   const tickOf = (place: number) => Math.max(0, Math.round((place - opening) * TICKS));
 
@@ -84,7 +86,7 @@ export function writeHeard(name: string, heard: HeardNote[], voices: Voice[], { 
 
   const tracks = players.map((player, index) => {
     const channel = index < DRUM_CHANNEL ? index : index + 1;
-    const mine = notes.flatMap(({ end, midi, velocity }, at) => (player.voices.includes(voices[at]) ? [{ midi, velocity, from: tickOf(starts[at]), to: tickOf(placeOf(end)) }] : []));
+    const mine = notes.flatMap(({ end, midi, velocity }, at) => (player.voices.includes(voices[at]) ? [{ midi, velocity, from: tickOf(starts[at]), to: tickOf(placeOfStart.get(end) ?? placeOf(end)) }] : []));
     const again = new Map<number, number>();
     const ended = mine.reverse().map((note) => {
       const next = again.get(note.midi) ?? Infinity;

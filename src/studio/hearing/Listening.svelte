@@ -5,6 +5,7 @@
   import { usualLook } from "../../generation/stones";
   import { LOWEST, type Heard } from "../../hearing/heard";
   import { pickNotes, type HeardNote } from "../../hearing/notes";
+  import { phrased } from "../../hearing/phrasing";
   import type { Understood } from "../../hearing/understood";
   import { voicesOf, type Voice } from "../../hearing/voices";
   import { writeHeard } from "../../hearing/write";
@@ -124,13 +125,14 @@
   const inSong = (moment: number, { from, to }: typeof kept) => moment >= from && moment < to;
 
   $: possible = (understood?.notes ?? []).filter(({ start }) => inSong(start, kept)).map((note) => (nameOf(note) in decided ? { ...note, sure: decided[nameOf(note)] ? 1 : 0 } : note));
-  $: notes = pickNotes(possible, needed(detail));
-  $: voices = voicesOf(notes);
+  $: heardNotes = pickNotes(possible, needed(detail));
+  $: voices = voicesOf(heardNotes);
+  $: notes = phrased(heardNotes, voices, players);
   $: counts = VOICES.map((voice) => ({ voice, count: voices.filter((other) => other === voice).length })).filter(({ count }) => count > 0);
   $: played = notes.flatMap((note, index) => (resting[voices[index]] ? [] : [{ ...note, voice: voices[index], instrument: players[voices[index]] }]));
   $: chosen = new Set(notes.map(nameOf));
   $: stars = [
-    ...possible.filter((note) => !chosen.has(nameOf(note)) && (note.sure > ALL / 2 || nameOf(note) in decided)).map(({ start, end, midi }): Star => ({ start, end, midi, color: WAITING, strength: 0, faint: true })),
+    ...possible.filter((note) => !chosen.has(nameOf(note))).map(({ start, end, midi }): Star => ({ start, end, midi, color: WAITING, strength: 0, faint: true })),
     ...notes.map(({ start, end, midi, velocity }, index): Star => ({ start, end, midi, color: colorOf(players[voices[index]]), strength: velocity, faint: Boolean(resting[voices[index]]) }))
   ];
   $: pitches = phase === "heard" && notes.length > 0 ? notes.map(({ midi }) => midi) : [LOWEST + 2, HIGHEST - 2];

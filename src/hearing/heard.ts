@@ -59,6 +59,22 @@ export function between({ held, starts, levels }: Heard, from: number, to: numbe
   return { held: held.slice(from * KEYS, to * KEYS), starts: starts.slice(from * KEYS, to * KEYS), levels: levels.slice(from * BINS, to * BINS) };
 }
 
+/** How strong a frequency is, in the three thirds of its semitone. */
+export function levelAt({ levels }: Heard, frame: number, bin: number): number {
+  if (bin < 0 || bin >= BINS) return -Infinity;
+  const at = frame * BINS + bin;
+  return Math.max(levels[at], bin > 0 ? levels[at - 1] : -Infinity, bin < BINS - 1 ? levels[at + 1] : -Infinity);
+}
+
+/** How strong the loudest frequency is, frame after frame. */
+export function loudestIn({ levels }: Heard): Float32Array {
+  return Float32Array.from({ length: levels.length / BINS }, (_, frame) => {
+    let most = -Infinity;
+    for (let at = frame * BINS; at < (frame + 1) * BINS; at++) most = Math.max(most, levels[at]);
+    return most;
+  });
+}
+
 /** The memory it takes, to be handed over rather than copied: there can be a lot of it. */
 export const memoryOf = ({ held, starts, levels }: Heard): Transferable[] => [held.buffer, starts.buffer, levels.buffer];
 
