@@ -2,10 +2,12 @@
 import { describe, expect, it } from "vitest";
 import type { InstrumentId } from "../../src/core/types";
 import { fourier } from "../../src/hearing/fourier";
-import { BINS, KEPT, KEYS, nothingYet, RATE, remember, turnsFor, WINDOW, windowOf } from "../../src/hearing/heard";
+import { BINS, KEPT, KEYS, nothingYet, RATE, remember, turnsFor, WINDOW, windowOf, type Heard } from "../../src/hearing/heard";
+import { strikesIn } from "../../src/hearing/judge";
 import { hear, understand } from "../../src/hearing/listen";
 import { glimpse } from "../../src/hearing/network";
-import { pickNotes, type HeardNote } from "../../src/hearing/notes";
+import { notesIn, pickNotes, type HeardNote } from "../../src/hearing/notes";
+import { phrased } from "../../src/hearing/phrasing";
 import { spectrumOf } from "../../src/hearing/spectrum";
 import { voicesOf, type Voice } from "../../src/hearing/voices";
 import { writeHeard, type Player } from "../../src/hearing/write";
@@ -18,13 +20,14 @@ const LEAD = 0.3;
 const sound = soundOf(played(2), { lead: LEAD });
 
 /** Listens to a sound, and to the seconds of silence that follow it. No silence is perfect: in this breath, the network believes that it hears a note. */
-function listenTo(sound: Float32Array, silence = 0) {
+function heardIn(sound: Float32Array, silence = 0): Heard {
   const whole = nothingYet(sound.length + silence * RATE);
   for (let turn = 0; turn < turnsFor(sound.length); turn++) remember(whole, turn, hear(windowOf(sound, turn)));
   const breath = hear(Float32Array.from({ length: WINDOW }, (_, at) => 1e-4 * Math.sin((at + 1050368) ** 2)));
   for (let turn = turnsFor(sound.length); turn < turnsFor(sound.length + silence * RATE); turn++) remember(whole, turn, breath);
-  return understand(whole);
+  return whole;
 }
+const listenTo = (...said: Parameters<typeof heardIn>) => understand(heardIn(...said));
 
 const PLAYERS: Player[] = [
   { name: "Mélodie", program: GM_PROGRAMS.violin, voices: ["melody"] },
@@ -80,6 +83,16 @@ describe("The ear", () => {
     expect(tracks![0].notes.map(({ time, note }) => [Math.round(time * 1e4) / 1e4, noteNameToMidi(note)])).toEqual([0, 1].flatMap((turn) => TUNE.melody.map(({ start, midi }) => [start + turn * 16 * BEAT, midi])));
   });
 
+  it("follows a note until it stops sounding, even when others are played over it", () => {
+    const strings = [55, 62].map((midi): Played => ({ start: 0, end: 4, midi, velocity: 0.6 }));
+    const line = [74, 76, 77, 79, 81, 79, 77, 76, 74, 72, 71, 72, 74, 76, 77, 74].map((midi, step): Played => ({ start: step / 4, end: step / 4 + 0.22, midi, velocity: 0.7 }));
+    const notes = pickNotes(listenTo(soundOf([...strings, ...line], { lead: LEAD })).notes, 0.5);
+    const lengthOf = ({ start, midi }: Played) => notes.filter((note) => note.midi === midi && Math.abs(note.start - LEAD - start) < 0.05).map((note) => note.end - note.start);
+    for (const string of strings) expect(Math.abs(lengthOf(string)[0] - 4), `string ${string.midi}`).toBeLessThan(0.4);
+    for (const note of line) expect(Math.abs(lengthOf(note)[0] - 0.22), `note ${note.midi} at ${note.start}`).toBeLessThan(0.05);
+    expect(voicesOf(notes)).toEqual(notes.map(({ midi }) => (midi < 70 ? "chords" : "melody")));
+  });
+
   it("finds nothing in the silence after a tune, and keeps its tempo", () => {
     const { notes, pulse } = listenTo(soundOf(played(1), { lead: LEAD }), 20);
     expect(notes.filter(({ start }) => start > LEAD + 16 * BEAT)).toEqual([]);
@@ -104,14 +117,44 @@ describe("The ear", () => {
 });
 
 describe("Heard notes", () => {
+  it("does not cut a note that seems to begin twice, but ends it where its key is struck again", () => {
+    const struck = [0, 1.5].map((start): Played => ({ start, end: start + 1.5, midi: 60, velocity: 0.7 }));
+    const heard = heardIn(soundOf(struck, { lead: LEAD }));
+    const strikes = strikesIn(heard).filter(({ sure }) => sure > 0.5);
+    const twice = strikes.flatMap((strike) => [strike, { ...strike, frame: strike.frame + 3 }]);
+    expect(twice).toHaveLength(4);
+    notesIn(heard, twice).forEach(({ end }, index) => expect(Math.abs(end - LEAD - [1.5, 1.5, 3, 3][index]), `note ${index}`).toBeLessThan(0.1));
+  });
+
   it("keeps the surest of two beginnings of a key, and ends a note where the next one starts", () => {
     const notes = [heardNote(1, 3, 60, 0.9), heardNote(1.03, 3, 60, 0.95), heardNote(2, 4, 60, 0.7), heardNote(1, 5, 64, 0.4)];
     expect(pickNotes(notes, 0.5).map(({ start, end, midi }) => [start, end, midi])).toEqual([[1.03, 2, 60], [2, 4, 60]]);
     expect(pickNotes(notes, 0.3)).toHaveLength(3);
   });
 
-  it("gives a single voice to a line that nobody accompanies", () => {
-    expect(new Set(voicesOf(TUNE.melody.map((note) => ({ ...note, sure: 1 }))))).toEqual(new Set(["melody"]));
+  it("gives a single voice to a line that nobody accompanies, even with a pedal", () => {
+    for (const pedal of [0, 1.5]) expect(new Set(voicesOf(TUNE.melody.map((note) => ({ ...note, end: note.end + pedal, sure: 1 })))), `${pedal} s`).toEqual(new Set(["melody"]));
+  });
+
+  it("finds the same voices when notes ring over the next ones", () => {
+    const tune = Object.entries(TUNE).flatMap(([line, notes]) => notes.map((note) => ({ ...note, line, sure: 1 }))).sort((a, b) => a.start - b.start || a.midi - b.midi);
+    const ringing = tune.map((note) => ({ ...note, end: (Math.floor(note.start / (4 * BEAT)) + 1) * 4 * BEAT }));
+    expect(voicesOf(ringing)).toEqual(voicesOf(tune));
+  });
+
+  it("does not hold a note under its neighbour on a violin, and lets chords and pianos ring", () => {
+    const notes = [heardNote(0, 1.4, 60), heardNote(0.5, 2.5, 64), heardNote(0.52, 3, 62), heardNote(1, 1.2, 65), heardNote(2, 9, 72), heardNote(2.02, 9, 74)];
+    const voices: Voice[] = ["melody", "melody", "chords", "melody", "melody", "melody"];
+    const ends = (melody: InstrumentId) => phrased(notes, voices, { melody, chords: "warm_pad", bass: "cello" }).map(({ end }) => end);
+    expect(ends("violin")).toEqual([1.4, 1, 3, 1.2, 9, 9]);
+    expect(ends("piano")).toEqual([1.4, 2.5, 3, 1.2, 9, 9]);
+  });
+
+  it("moves the end of a note with the next one it touches", () => {
+    const beats = [0, 0.5, 1, 1.5, 2];
+    const notes = [heardNote(0, 0.53, 60), heardNote(0.53, 1.02, 62), heardNote(1.02, 1.3, 64)];
+    const [line] = written("Together", notes, notes.map(() => "melody"), { beats, bar: 4, first: 0, steady: true }, PLAYERS).tracks!;
+    expect(line.notes.map(({ time, duration }) => [time, time + duration].map((at) => Math.round(at * 1000) / 1000))).toEqual([[0, 0.5], [0.5, 1], [1, 1.3]]);
   });
 
   it("keeps free music as it was played, with a tempo that follows it", () => {

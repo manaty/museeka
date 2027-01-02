@@ -1,3 +1,4 @@
+import { clamp } from "../core/vec3";
 import type { HeardNote } from "./notes";
 
 /** The line that sings above, the one that carries below, and all that is between. */
@@ -15,8 +16,10 @@ const SILENCE = 0.4;
 const BASS_TOP = 52;
 const SINGABLE = [60, 86];
 const STRAY = 0.08;
+/** A note has company when another one begins with it, or still sounds further than this, in semitones: closer, it may belong to the same line, and ring on. */
+const AWAY = 7;
 /** Below this share of notes with company, there is only one voice. */
-const COMPANY = 0.3;
+const COMPANY = 0.6;
 /** A line of fewer notes than this is not a voice. */
 const FEWEST = 8;
 
@@ -30,7 +33,7 @@ function lineOf(notes: HeardNote[], worthOf: (index: number) => number): Set<num
     for (let other = index - 1; other >= Math.max(0, index - BEFORE); other--) {
       const { start: from, end, midi: pitch } = notes[other];
       if (start - from < TOGETHER) continue;
-      const value = worth[other] - LEAP * Math.max(0, Math.abs(midi - pitch) - STEP) - SILENCE * Math.min(2, Math.abs(start - end));
+      const value = worth[other] - LEAP * Math.max(0, Math.abs(midi - pitch) - STEP) - SILENCE * clamp(start - end, 0, 2);
       if (value > most) [most, before[index]] = [value, other];
     }
     worth[index] = worthOf(index) + most;
@@ -45,15 +48,18 @@ function lineOf(notes: HeardNote[], worthOf: (index: number) => number): Set<num
 export function voicesOf(notes: HeardNote[]): Voice[] {
   const around = notes.map(({ start, midi }, index) => {
     let [above, below] = [0, 0];
+    let inCompany = false;
     for (let other = Math.max(0, index - BEFORE); other < notes.length && notes[other].start <= start + TOGETHER; other++) {
-      if (notes[other].end <= start + TOGETHER) continue;
-      if (notes[other].midi > midi) above++;
-      if (notes[other].midi < midi) below++;
+      const { start: from, end, midi: pitch } = notes[other];
+      if (other === index || end <= start + TOGETHER) continue;
+      inCompany ||= start - from < TOGETHER || Math.abs(pitch - midi) > AWAY;
+      if (pitch > midi) above++;
+      if (pitch < midi) below++;
     }
-    return { above, below };
+    return { above, below, inCompany };
   });
   const loudness = notes.map(({ velocity }) => velocity).sort((a, b) => a - b)[notes.length >> 1];
-  if (around.filter(({ above, below }) => above + below > 0).length < COMPANY * notes.length) return notes.map(() => "melody");
+  if (around.filter(({ inCompany }) => inCompany).length < COMPANY * notes.length) return notes.map(() => "melody");
 
   const lasting = (index: number) => Math.min(0.6, notes[index].end - notes[index].start);
   const bass = lineOf(notes, (index) => (around[index].below > 0 ? -1 : 1) - (notes[index].midi > BASS_TOP ? 1 : 0) + lasting(index));

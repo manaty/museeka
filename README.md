@@ -78,7 +78,8 @@ L'oreille est dans `src/hearing/`. Elle travaille dans des workers (`src/studio/
 1. `spectrum.ts` mesure la force de chaque tiers de demi-ton, 86 fois par seconde.
 2. `network.ts` y cherche les notes. Ses nombres (`weights.ts`) sont ceux de [Basic Pitch](https://github.com/spotify/basic-pitch), de Spotify, sous licence Apache 2.0 : la licence est servie avec le site (`public/licenses/basic-pitch.txt`). Le code est réécrit ici, sans dépendance, et les tests le comparent à l'original.
 3. `judge.ts` sépare les vraies notes de leurs échos. Ce petit réseau est propre à Museeka : il a appris sur douze heures de musique tirée au hasard et jouée par des synthétiseurs, dont les notes sont connues.
-4. `notes.ts`, `voices.ts` et `beat.ts` en tirent les notes, les voix, les battements et les mesures. `write.ts` les écrit en MIDI. Une musique régulière est calée sur ses battements, une musique libre garde ses temps.
+4. `ends.ts` cherche où chaque note finit. Le réseau perd vite une note qui s'éteint, ou que d'autres couvrent. Un second petit réseau la suit donc jusqu'à ce qu'elle ne sonne plus : il a appris de la même façon, avec et sans pédale.
+5. `notes.ts`, `voices.ts` et `beat.ts` en tirent les notes, les voix, les battements et les mesures. `phrasing.ts` donne à chaque note la durée que son instrument jouera : celle qui a été entendue, mais un violon ne tient pas deux notes voisines l'une sous l'autre. `write.ts` les écrit en MIDI. Une musique régulière est calée sur ses battements, une musique libre garde ses temps.
 
 ### Depuis le lien d'une vidéo
 
