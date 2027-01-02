@@ -1,11 +1,14 @@
 <script lang="ts">
+  import NoteSwitch from "./NoteSwitch.svelte";
+  import { noteDisplay, tonesAt } from "./notes";
   import { tick } from "svelte";
   import { cubicOut } from "svelte/easing";
   import { tweened } from "svelte/motion";
   import { grooveIn, GROOVES, scatter } from "../../compose/inspire";
   import { LANES, RINGS, type Piece, type Ring, type RingId } from "../../compose/piece";
   import { barOf, beatOf, swung, unswung, weightOf, type Meter } from "../../compose/rhythm";
-  import { mod } from "../../compose/theory";
+  import { locale } from "../../ui/i18n";
+  import { chordNotes, pitchName, mod } from "../../compose/theory";
   import { togglePart } from "../../compose/tide";
   import { at as point, between, mayDraw, mix, pointerIn, polar, rimIn, RING_HUES, roomIn, smooth, wedge, type Point } from "./drawing";
   import Firefly from "./Firefly.svelte";
@@ -13,6 +16,8 @@
   import { partOf, sample, type Instrument } from "./listening";
   import type { Edit, Hand, Taste } from "./tool";
   import { words } from "./words";
+
+  const names = noteDisplay();
 
   export let piece: Piece;
   export let section: number;
@@ -68,7 +73,17 @@
   const figure = (ring: RingId, points: Point[]) =>
     ring === "cascade" ? smooth(points, points.length > 2) : points.length > 1 ? `M${points.map(point).join("L")}Z` : "";
 
+  $: measure = Math.floor((at ?? 0) / bar) % piece.sections[section].chords.length;
+  $: chord = piece.sections[section].chords[measure];
+  $: pitched = $names ? sample(piece, section, measure * bar, (measure + 1) * bar, ["pad", "cascade", "bass"]) : [];
+  $: pebbleName = (ring: RingId, step: number) => {
+    const time = swung(meter, piece.swing, step);
+    const note = pitched.find(n => n.part === partOf(ring) && Math.abs(n.at - time) < 0.001);
+    return note ? pitchName(piece, note.midi, locale, chord) : "";
+  };
   $: local = at === null ? null : at % bar;
+  $: current = tonesAt(pitched, swung(meter, piece.swing, local ?? 0)).filter(n => n.part === partOf(active));
+  $: wheelNames = current.length ? current.map(n => pitchName(piece, n.midi, locale, chord)) : chordNotes(piece, chord, locale);
   /** Pebbles shine as the hand passes over them. */
   $: glow = (step: number) => (local === null ? 0 : Math.max(0, 1 - mod(local - step, bar) / 2.2));
   $: count = wheel[active].filter((lane) => lane !== null).length;
@@ -205,6 +220,9 @@
         {#each pebbles(ring) as { step, lane, x, y } (step)}
           {@const shine = rests ? 0 : glow(step)}
           <circle class="pebble" class:resting={rests} cx={x} cy={y} r={size * (LANES[ring] === 2 && lane === 0 ? 0.68 : 1) * (1 + shine * 0.5)} fill={colorOf(ring, 0.78 + shine * 0.2)} />
+          {#if $names && (ring === "bass" || ring === "cascade") && (ring === active || (!room.small && rim > 180))}
+            <text class="note-tag" class:lit={shine > 0} x={x} y={y + 4} text-anchor="middle">{pebbleName(ring, step)}</text>
+          {/if}
         {/each}
       {/each}
 
@@ -234,6 +252,7 @@
 
 <aside class="panel">
   <slot name="top" />
+  <NoteSwitch notes={wheelNames} />
   <section class="field">
     <h2>{texts.rings[active]} <small>{texts.pebbles(count)}</small></h2>
     {#if bare}

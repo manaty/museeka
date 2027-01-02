@@ -2,6 +2,12 @@
 
 Dans [Composer](https://museeka.com/studio/#/compose), ouvre un morceau et choisis **Interpréter** à droite de **Boucle**. Sur téléphone, le dernier dessin de la barre représente une courbe.
 
+## Afficher les notes
+
+L’interrupteur **Nom des notes** est activé au départ. Désactive-le dans un atelier pour masquer les indications dans tout le compositeur, y compris la fenêtre **Interpréter**. Ce choix reste sur cet appareil et ne change pas le morceau. Les symboles des accords et le sélecteur de tonalité restent disponibles pour composer.
+
+Dans **Thème** et **Constellations**, les noms suivent le dessin et la phrase. **Voyage** indique les notes de l’accord. **Marée** et **Boucle** affichent les hauteurs en cours de lecture. Dans **Roue**, les galets de basse et de cascade indiquent leurs notes quand la place le permet. Les frappes de percussion restent sans hauteur. Sur un petit écran, lis aussi les noms près de l’interrupteur.
+
 ## Essai au violon
 
 1. Ouvre **Océan**, puis **Interpréter**. Garde la partie **Mélodie** et choisis **Violon**. Le choix de l’instrument concerne toute cette partie.

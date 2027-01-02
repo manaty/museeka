@@ -10,6 +10,7 @@
   import { findPiece, keepPiece } from "../compose/pieces";
   import Start from "../compose/Start.svelte";
   import { words } from "../compose/words";
+  import { provideNotes } from "../compose/notes";
   import Interpretation from "../compose/Interpretation.svelte";
   import { tr } from "../compose/interpret";
   import Workshop from "../compose/Workshop.svelte";
@@ -18,6 +19,7 @@
 
   /** The same piece is a land at one address, and seven drawings at the other. */
   let land = false;
+  provideNotes();
   let piece: Piece | null = null;
   /** The piece as this browser holds it. */
   let kept: Piece | null = null;

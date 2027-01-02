@@ -169,3 +169,18 @@ export function chordName(key: Key, chord: Chord, language: Language): string {
 
 /** Pitch class of a chord's bass, which gives it its hue. */
 export const rootOf = ({ tonic, mode }: Key, chord: Chord): number => mod(tonic + chordTones(mode, chord)[0], 12);
+
+/** Spell a sounding pitch in its local scale, including alterations borrowed by the chord. */
+export function pitchName(key: Key, midi: number, language: Language, chord?: Chord): string {
+  const scale = chord ? scaleUnder(key.mode, chord) : scaleOf(key.mode);
+  const step = scale.findIndex((offset) => mod(key.tonic + offset - midi, 12) === 0);
+  if (step >= 0) return stepName(key, step, language, scale);
+  const fifths = mod(midi * 7, 12);
+  return nameAt(fifths > (signatureOf(key) < 0 ? 5 : 6) ? fifths - 12 : fifths, language);
+}
+
+/** Keep the spelling of each chord degree, including suspended and added tones. */
+export function chordNotes(key: Key, chord: Chord, language: Language): string[] {
+  const scale = scaleUnder(key.mode, chord);
+  return tonesOf(key.mode, chord).map(({ step }) => stepName(key, step, language, scale));
+}
