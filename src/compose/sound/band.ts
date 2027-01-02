@@ -3,6 +3,7 @@ import type { Part, Piece } from "../piece";
 import { stepSeconds } from "../rhythm";
 import { PARTS, type PartId, type VoiceId } from "../voices";
 import { createInstrument, type Play } from "./instruments";
+import { workshopVoice } from "./workshop";
 import { hall } from "./space";
 
 const gainOf = (decibels: number) => 10 ** (decibels / 20);
@@ -68,6 +69,7 @@ type Channel = {
   hall: GainNode;
   echo: GainNode;
   voice?: VoiceId;
+  recipe?: Part["recipe"];
   /** Settles once that voice can play. */
   ready?: Promise<void>;
   play?: Play;
@@ -161,23 +163,25 @@ export class Band {
     await Promise.all([...parts].map((id) => this.channels.get(id)!.ready));
   }
 
-  private seat({ id, voice, volume }: Part, focus: number): void {
+  private seat({ id, voice, volume, recipe }: Part, focus: number): void {
     const channel = this.channels.get(id)!;
     this.move(channel, channel.fader.gain, volume * focus);
-    if (channel.voice === voice) return;
+    if (channel.voice === voice && channel.recipe === recipe) return;
+    channel.recipe = recipe;
     channel.voice = voice;
-    channel.ready = this.hire(channel, voice).catch((error) => {
-      if (channel.voice === voice) channel.voice = undefined; // the network may do better next time
+    channel.ready = this.hire(channel, voice, recipe).catch((error) => {
+      if (channel.voice === voice && channel.recipe === recipe) channel.voice = undefined; // the network may do better next time
       throw error;
     });
     channel.ready.catch(() => {}); // nobody may be waiting for a part that is silent
   }
 
-  private async hire(channel: Channel, voice: VoiceId): Promise<void> {
-    const [trim, room, echo] = VOICES[voice];
-    const play = await createInstrument(this.context, voice, this.gain(gainOf(trim), channel.fader));
+  private async hire(channel: Channel, voice: VoiceId, recipe: Part["recipe"]): Promise<void> {
+    const [trim, room, echo] = recipe ? [0, 0.15, 0] : VOICES[voice];
+    const out = this.gain(gainOf(trim), channel.fader);
+    const play = recipe ? workshopVoice(this.context, out, recipe) : await createInstrument(this.context, voice, out);
     // Someone may have asked for another voice in the meantime.
-    if (channel.voice !== voice) return channel.ready;
+    if (channel.voice !== voice || channel.recipe !== recipe) return channel.ready;
     this.move(channel, channel.hall.gain, room);
     this.move(channel, channel.echo.gain, echo);
     channel.play = play;

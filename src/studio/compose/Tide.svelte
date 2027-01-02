@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { library, type Entry } from "../sound/library";
+  import { t } from "../../ui/i18n";
+  import { onMount, tick } from "svelte";
   import { contrast } from "../../compose/inspire";
   import { passages, perform } from "../../compose/perform";
   import { COUNTER_ROLES, editSection, fit, layersOf, type Part, type Piece } from "../../compose/piece";
@@ -24,6 +26,16 @@
   export let chosen = 0;
 
   const texts = words.tide;
+  let creations: Entry[] = [];
+  onMount(() => {
+    void library().then(items => creations = items).catch(() => {});
+  });
+
+  function chooseVoice(id: PartId, choice: string) {
+    if (choice === "embedded") return;
+    const sound = creations.find(item => item.id === choice);
+    setPart(id, sound ? { recipe: sound.recipe } : { voice: choice as VoiceId, recipe: undefined });
+  }
 
   let width = 0;
   let height = 0;
@@ -242,12 +254,18 @@
     <section class="field">
       <h2>{texts.layers}</h2>
       <ul class="layers" bind:this={list}>
-        {#each [...layers].reverse() as { id, voice, volume }, index (id)}
+        {#each [...layers].reverse() as { id, voice, volume, recipe }, index (id)}
           <li>
             <label class="tick"><input type="checkbox" value={id} checked disabled={layers.length < 2} on:change={() => toggle(id)} />{nameOf(id)}</label>
             <button class="round" on:click={() => edit(movePart(piece, id, 1))} disabled={index === 0} aria-label={texts.up(nameOf(id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6" /></svg></button>
             <button class="round" on:click={() => edit(movePart(piece, id, -1))} disabled={index === layers.length - 1} aria-label={texts.down(nameOf(id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6" /></svg></button>
-            <select value={voice} aria-label={texts.voiceOf(nameOf(id))} on:change={(event) => setPart(id, { voice: event.currentTarget.value as VoiceId })} data-testid={`voice-${id}`}>
+            <select value={recipe ? "embedded" : voice} aria-label={texts.voiceOf(nameOf(id))} on:change={(event) => chooseVoice(id, event.currentTarget.value)} data-testid={`voice-${id}`}>
+              {#if recipe}<option value="embedded">♪ {recipe.name}</option>{/if}
+              {#if creations.length && id !== "drums"}
+                <optgroup label={t("studio_sounds_title")}>
+                  {#each creations as item}<option value={item.id}>{item.recipe.name}</option>{/each}
+                </optgroup>
+              {/if}
               {#each CHOICES[id] as choice}<option value={choice}>{texts.voices[choice]}</option>{/each}
             </select>
             <input type="range" min="0" max="2" step="0.05" value={volume} style={`--played: ${volume * 50}%`} aria-label={texts.volume(nameOf(id))} on:input={(event) => setPart(id, { volume: Number(event.currentTarget.value) }, event.currentTarget)} />

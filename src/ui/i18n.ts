@@ -39,6 +39,8 @@ const STRINGS = {
   studio_scene_title:         { fr: "Le terrain",                                                 en: "The land" },
   studio_scene_desc:          { fr: "Sculpter ses collines et ses rivages, choisir ses couleurs.", en: "Sculpt its hills and shores, choose its colors." },
 
+  studio_sounds_title: { fr: "Atelier sonore", en: "Sound workshop" },
+  studio_sounds_desc: { fr: "Crée des sons et des instruments pour tes expériences Osage.", en: "Create sounds and instruments for your Osage experiences." },
   studio_instruments_title:   { fr: "Instruments",                                                en: "Instruments" },
   studio_instruments_desc:    { fr: "Écouter les dix voix de Museeka.",                           en: "Hear the ten voices of Museeka." },
 
