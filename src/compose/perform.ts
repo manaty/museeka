@@ -1,3 +1,4 @@
+import { express, type Stroke } from "./expression";
 import { answersOf, melodyOf, type SungNote } from "./melody";
 import { DRUM_RINGS, layersOf, type Block, type Part, type Piece, type Ring, type Section } from "./piece";
 import { barOf, beatOf, stepSeconds, swung, weightOf } from "./rhythm";
@@ -16,6 +17,7 @@ export type Sound = {
   nudge: number;
   /** A note of the blues: who can bend a note slides into it. */
   blue?: boolean;
+  stroke?: Stroke;
 };
 /** Sounds come in the order they are heard: who renders them cannot go back in time. */
 export type Performance = { sounds: Sound[]; length: number };
@@ -334,8 +336,8 @@ export function perform(piece: Piece): Performance {
     const heard = layers.slice(0, level);
     const strength = 0.82 + (0.18 * Math.min(level, layers.length)) / Math.max(1, layers.length);
     const growing = after && after.level > level ? 0.12 : 0;
-    const passage = heard.flatMap(({ id }) =>
-      (hear(block).get(id) ?? []).map((sound) => {
+    const passage = heard.flatMap((part) =>
+      express(piece, index, part, hear(block).get(part.id) ?? [], end - start).map((sound) => {
         const at = start + sound.at;
         const swell = 1 + growing * Math.max(0, 1 - (end - at) / rise);
         return { ...sound, at, velocity: Math.min(1, sound.velocity * strength * swell) };
@@ -352,8 +354,8 @@ export function perform(piece: Piece): Performance {
 }
 
 /** One section over and over, with every part, to work on it. */
-export const rehearse = (piece: Piece, section: number): Performance =>
-  perform({ ...piece, tide: [{ section, level: PARTS.length }] });
+export const rehearse = (piece: Piece, section: number, passage = piece.tide.findIndex(block => block.section === section)): Performance =>
+  perform({ ...piece, tide: [{ section, expression: piece.tide[passage]?.expression, level: PARTS.length }] });
 
 /** What some parts play between two moments, as if it started now. */
 export const excerpt = ({ sounds }: Performance, from: number, to: number, parts: readonly PartId[] = PARTS): Sound[] =>

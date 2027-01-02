@@ -1,6 +1,8 @@
 # Créer un son dans Museeka
 
 Ouvre **Atelier sonore** depuis l’accueil ou la page Instruments. Le Studio fonctionne localement sur `/studio/#/sounds`.
+Dans la bibliothèque, choisis aussi une voix du compositeur pour créer une prise modifiable. Pour travailler une mélodie, consulte [Interpréter un morceau](interpretation.md).
+
 
 ## Trois essais
 

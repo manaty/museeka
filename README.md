@@ -4,6 +4,7 @@ Des outils pour apprendre, composer et transformer la musique, sur `museeka.com`
 
 - Accueil : `/`
 - [Atelier sonore et export Osage](atelier-sonore.md) — `/studio/#/sounds`
+- [Interpréter une phrase, un passage ou une partie](interpretation.md) — `/studio/#/compose`
 - Composer une musique : `/studio/#/compose` ou dans un paysage, `/studio/#/world`, et l'apprendre : `/studio/#/learn`
 - Les genres de musique et leur histoire : `/studio/#/learn/genres`
 - MP3, vidéos et MIDI : `/studio/#/midi`

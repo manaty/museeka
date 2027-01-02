@@ -1,7 +1,23 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { available, type Technique } from "../../compose/expression";
+  import { CHOICES, VOICE_IDS, type VoiceId } from "../../compose/voices";
+  import { recordingOf } from "../../compose/sound/instruments";
+  import { takeVoice } from "../sound/capture";
+  import { techniques } from "../compose/interpret";
+  import { words } from "../compose/words";
+  import { onDestroy, onMount, tick } from "svelte";
   import { locale } from "../../ui/i18n";
-  import { categories, kinds, layer, MAX_BYTES, presets, readRecipe, schema, vary, type Recipe } from "../../sound/recipe";
+  import {
+    categories,
+    kinds,
+    layer,
+    MAX_BYTES,
+    presets,
+    readRecipe,
+    schema,
+    vary,
+    type Recipe
+  } from "../../sound/recipe";
   import { render, wav } from "../../sound/render";
   import { library, type Entry } from "../sound/library";
   import { sf2, sfz } from "../sound/banks";
@@ -63,11 +79,68 @@
   let dirtyAudio = false;
   let busy = false;
 
+  let source: VoiceId | null = null;
+  let technique: Technique = "auto";
+  let drum = 36;
+  let version = 0;
+  const kitNames = [
+    tr("Grave", "Low"),
+    tr("Caisse claire", "Snare"),
+    tr("Charleston", "Hi-hat"),
+    tr("Bois", "Wood"),
+    tr("Cymbale", "Cymbal")
+  ];
+  $: catalogue = VOICE_IDS.filter(
+    (voice) =>
+      (!category || category === (CHOICES.drums.includes(voice) ? "impact" : "instrument")) &&
+      words.tide.voices[voice].toLowerCase().includes(query.trim().toLowerCase())
+  );
+  async function loadVoice(voice: VoiceId, next: Technique = "auto", hit = 36, append = false) {
+    if (busy || (!append && !discard())) return;
+    const request = ++version;
+    busy = true;
+    status = tr("Préparation du son…", "Preparing sound…");
+    try {
+      const kit = CHOICES.drums.includes(voice);
+      const midi = kit ? hit : CHOICES.bass.includes(voice) && !CHOICES.melody.includes(voice) ? 36 : 60;
+      const take = await takeVoice(voice, next, midi);
+      if (request !== version) return;
+      if (kit) take.name += " · " + kitNames[[36, 38, 42, 76, 49].indexOf(hit)];
+      stop();
+      if (append) {
+        selected = recipe.layers.length;
+        recipe = {
+          ...recipe,
+          seconds: Math.max(recipe.seconds, take.seconds),
+          layers: [...recipe.layers, take.layers[0]]
+        };
+      } else {
+        recipe = take;
+        selected = 0;
+        current = "preset-voice-" + voice;
+        original = JSON.stringify(recipe);
+        speed = 1;
+        source = voice;
+        technique = next;
+        drum = hit;
+      }
+      await tick();
+      play();
+    } catch {
+      status = tr(
+        "Instrument indisponible. Réessaie avec une connexion.",
+        "Instrument unavailable. Check your connection and retry."
+      );
+    } finally {
+      busy = false;
+    }
+  }
   $: changed = original !== JSON.stringify(recipe);
   $: all = [...mine, ...factory.map((r, i) => ({ id: "preset-" + i, recipe: r }))];
   $: filtered = all.filter(
     (item) =>
-      (!category || item.recipe.category === category) && item.recipe.name.toLowerCase().includes(query.trim().toLowerCase())
+      (!category || item.recipe.category === category) &&
+      item.recipe.name.toLowerCase().includes(query.trim().toLowerCase())
   );
   $: player.control(level, speed);
   $: schedule(recipe);
@@ -80,6 +153,7 @@
   }
   onDestroy(() => {
     clearTimeout(timer);
+    version++;
     player.dispose();
   });
   function storageError() {
@@ -147,12 +221,17 @@
     return !changed || confirm(tr("Abandonner les modifications en cours ?", "Discard unsaved changes?"));
   }
   function blank() {
-    choose({ ...factory[0], name: tr("Nouveau son", "New sound"), seconds: 1, layers: [layer("sine")], echo: 0 }, "", true);
+    choose(
+      { ...factory[0], name: tr("Nouveau son", "New sound"), seconds: 1, layers: [layer("sine")], echo: 0 },
+      "",
+      true
+    );
   }
   function choose(value: Recipe, id = "", imported = false) {
     if (!discard()) return;
     stop();
     selected = 0;
+    source = null;
     recipe = structuredClone(value);
     original = imported ? "" : JSON.stringify(recipe);
     current = id;
@@ -192,6 +271,7 @@
     try {
       mine = await library(current);
       stop();
+      source = null;
       recipe = structuredClone(factory[0]);
       selected = 0;
       original = JSON.stringify(recipe);
@@ -266,7 +346,10 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
     if (action === "share")
-      status = tr("Envoie le fichier téléchargé pour partager le son.", "Send the downloaded file to share this sound.");
+      status = tr(
+        "Envoie le fichier téléchargé pour partager le son.",
+        "Send the downloaded file to share this sound."
+      );
   }
 </script>
 
@@ -279,7 +362,9 @@
       <input hidden type="file" accept=".json" bind:this={jsonFile} on:change={() => read(jsonFile, false)} />
       <button disabled={busy} on:click={() => jsonFile.click()}>{tr("Importer", "Import")} JSON</button>
       <button on:click={() => send("share")}>{tr("Partager", "Share")} ↗</button>
-      <button class="main" disabled={busy} on:click={() => save(false)}>{tr("Enregistrer", "Save")}{changed ? " •" : ""}</button>
+      <button class="main" disabled={busy} on:click={() => save(false)}>
+        {tr("Enregistrer", "Save")}{changed ? " •" : ""}
+      </button>
     </div>
   </header>
   <div aria-live="polite" class="feedback">{status}</div>
@@ -303,7 +388,25 @@
               {labels[item.recipe.category]}{item.id.startsWith("preset-") ? "" : " · " + tr("Moi", "Mine")}
             </small>
           </button>
-        {:else}<small>{tr("Aucun son trouvé", "No matches")}</small>{/each}
+        {/each}
+        {#each catalogue as voice}
+          <button
+            disabled={busy}
+            class:active={source === voice}
+            data-testid={"catalog-" + voice}
+            on:click={() => loadVoice(voice)}
+          >
+            <span>{words.tide.voices[voice]}</span>
+            <small>
+              {CHOICES.drums.includes(voice)
+                ? tr("Kit de percussions", "Drum kit")
+                : recordingOf(voice)
+                  ? tr("Instrument enregistré", "Recorded instrument")
+                  : tr("Instrument synthétisé", "Synthesized instrument")}
+            </small>
+          </button>
+        {/each}
+        {#if !filtered.length && !catalogue.length}<small>{tr("Aucun son trouvé", "No matches")}</small>{/if}
       </div>
     </aside>
     <article>
@@ -318,6 +421,51 @@
           <option value="loop">{tr("Boucle", "Loop")}</option>
         </select>
       </div>
+      {#if source}
+        {@const voice = source}
+        <div class="source-controls">
+          <label>
+            {tr("Mode de jeu", "Playing technique")}
+            <select
+              disabled={busy}
+              data-testid="catalog-technique"
+              value={technique}
+              on:change={async (e) => {
+                const el = e.currentTarget;
+                await loadVoice(voice, el.value as Technique, drum);
+                el.value = technique;
+              }}
+            >
+              {#each available(voice).filter((t) => !["normal", "slide", "legato", "breath"].includes(t)) as t}
+                <option value={t}>{t === "auto" ? tr("Ordinaire", "Ordinary") : techniques[t]}</option>
+              {/each}
+            </select>
+          </label>
+          {#if CHOICES.drums.includes(voice)}
+            <label>
+              {tr("Percussion", "Drum")}
+              <select
+                disabled={busy}
+                data-testid="drum"
+                value={drum}
+                on:change={async (e) => {
+                  const el = e.currentTarget;
+                  await loadVoice(voice, technique, +el.value);
+                  el.value = String(drum);
+                }}
+              >
+                {#each [36, 38, 42, 76, 49] as n, i}<option value={n}>{kitNames[i]}</option>{/each}
+              </select>
+            </label>
+          {/if}
+          <small>
+            {tr(
+              "Prise modifiable. Changer le jeu remplace la prise.",
+              "Editable take. Changing technique replaces the take."
+            )}
+          </small>
+        </div>
+      {/if}
       <div class="scope">
         <svg viewBox="0 0 960 100" preserveAspectRatio="none" aria-label={tr("Forme d’onde", "Waveform")} role="img">
           <path d={drawing} fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" />
@@ -350,6 +498,26 @@
           {/each}
         </div>
       {/if}
+      <div class="source-controls">
+        <select
+          aria-label={tr("Ajouter un instrument", "Layer an instrument")}
+          disabled={busy || recipe.layers.length >= 4}
+          on:change={(e) => {
+            if (e.currentTarget.value) void loadVoice(e.currentTarget.value as VoiceId, "auto", 36, true);
+            e.currentTarget.value = "";
+          }}
+        >
+          <option value="">{tr("+ Ajouter un instrument", "+ Layer an instrument")}</option>
+          {#each VOICE_IDS as voice}<option value={voice}>{words.tide.voices[voice]}</option>{/each}
+        </select>
+        <small>
+          {tr("Prises adaptées de", "Recordings adapted from")}
+          <a href="https://github.com/Makefully-Studios/tonejs-instruments" target="_blank" rel="noreferrer">
+            tonejs-instruments
+          </a>
+          · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a>
+        </small>
+      </div>
       <div class="layers">
         <div class="actions">
           {#each recipe.layers as l, i}
@@ -381,7 +549,10 @@
               <Fader title="Volume" bind:value={l.gain} />
               <Fader title={tr("Attaque", "Attack")} max={2} step={0.001} unit="s" bind:value={l.attack} />
               <Fader title={tr("Déclin", "Decay")} max={8} unit="s" bind:value={l.decay} />
-              {#if ["bar", "string", "noise"].includes(l.kind)}<Fader title={tr("Couleur", "Color")} bind:value={l.color} />{/if}
+              {#if ["bar", "string", "noise"].includes(l.kind)}<Fader
+                  title={tr("Couleur", "Color")}
+                  bind:value={l.color}
+                />{/if}
             </div>
             <button
               class="link"
