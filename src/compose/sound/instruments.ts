@@ -1,10 +1,12 @@
+import type { Stroke } from "../expression";
+import { inflect, swell } from "./articulation";
 import type { VoiceId } from "../voices";
 import { CYMBAL, DRUMS } from "../perform";
 import { beatKit, KITS, type KitId } from "./drums";
 import { nearest, recordings, type Recording, type RecordingId } from "./samples";
 
 /** A note to play now or soon. Times are in seconds, on the clock of the context. */
-export type Note = { midi: number; velocity: number; at: number; length: number; blue?: boolean };
+export type Note = { midi: number; velocity: number; at: number; length: number; blue?: boolean; stroke?: Stroke };
 export type Play = (note: Note) => void;
 
 type Maker = (context: BaseAudioContext, out: AudioNode, samples: Recording[]) => Play;
@@ -14,7 +16,13 @@ const pitchOf = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
 type Touch = { attack: number; release: number; sink?: { to: number; in: number } };
 
 /** Opens a gain on time and lets it fall after the note. Returns the moment it has gone silent. */
-function shape(gain: AudioParam, { at, length }: Note, peak: number, { attack, release, sink }: Touch): number {
+function shape(gain: AudioParam, { at, length, stroke }: Note, peak: number, { attack, release, sink }: Touch): number {
+  if (stroke) {
+    if (stroke.linked) attack = Math.min(0.018, attack);
+    if (stroke.technique === "spiccato" || stroke.technique === "accent") attack *= 0.38;
+    if (["spiccato", "staccato", "detache", "mute", "roll", "tremolo", "breath"].includes(stroke.technique)) release = Math.min(release, 0.05);
+    if (stroke.technique === "pedal") release = Math.max(release, 0.85);
+  }
   const top = at + Math.min(attack, length * 0.6);
   const end = Math.max(top, at + length);
   gain.setValueAtTime(0, at);
@@ -48,8 +56,10 @@ type Take = Touch & { dark?: number; bright?: number; skip?: number; longest?: n
 const BEND = { from: -0.8, to: 0.2, seconds: 0.13 };
 
 /** A soft touch is quieter and darker, as on any instrument. */
-const recorded = ({ dark = 900, bright = 9000, skip = 0, longest = Infinity, bends = false, ...touch }: Take): Maker =>
-  (context, out, samples) => (note) => {
+const recorded =
+  ({ dark = 900, bright = 9000, skip = 0, longest = Infinity, bends = false, ...touch }: Take): Maker =>
+  (context, out, samples) =>
+  (note) => {
     const { pitch, buffer } = nearest(samples, note.midi);
     const source = context.createBufferSource();
     source.buffer = buffer;
@@ -62,56 +72,85 @@ const recorded = ({ dark = 900, bright = 9000, skip = 0, longest = Infinity, ben
     const tone = lowpass(context, dark + (bright - dark) * note.velocity ** 1.5 + pitchOf(note.midi) * 2);
     const gain = context.createGain();
     const end = shape(gain.gain, { ...note, length: Math.min(note.length, longest) }, note.velocity ** 1.4, touch);
-    source.connect(tone).connect(gain).connect(out);
-    source.start(note.at, skip);
+    inflect(context, note, source.detune, end);
+    if (note.stroke?.technique === "mute") tone.frequency.value *= 0.24;
+    source
+      .connect(tone)
+      .connect(gain)
+      .connect(swell(context, note, out));
+    const offset = note.stroke?.linked ? 0.085 : note.stroke?.alternate ? 0.004 : 0;
+    source.start(note.at, Math.min(buffer.duration * 0.45, skip + offset));
     source.stop(end);
   };
 
 /** A bow has a length: long notes take several strokes, each a little under the next. */
-const bowed = (stroke: number, take: Take): Maker => (context, out, samples) => {
-  const play = recorded(take)(context, out, samples);
-  return (note) => {
-    const strokes = Math.max(1, Math.ceil(note.length / stroke));
-    const length = note.length / strokes;
-    for (let index = 0; index < strokes; index++) play({ ...note, at: note.at + index * length, length });
+const bowed =
+  (stroke: number, take: Take): Maker =>
+  (context, out, samples) => {
+    const play = recorded(take)(context, out, samples);
+    return (note) => {
+      const strokes = Math.max(1, Math.ceil(note.length / stroke));
+      const length = note.length / strokes;
+      for (let index = 0; index < strokes; index++) play({ ...note, at: note.at + index * length, length });
+    };
   };
-};
 
 /** A place among those who play the same notes: where it sits, how it tunes in semitones, and when it enters the recording. */
 type Desk = { pan: number; tune: number; from: number };
 
-const VIOLINS: Desk[] = [{ pan: -0.7, tune: -0.07, from: 0.2 }, { pan: 0, tune: 0.01, from: 0.55 }, { pan: 0.7, tune: 0.08, from: 0.9 }];
-const TRUMPETS: Desk[] = [{ pan: -0.5, tune: -0.06, from: 0.012 }, { pan: 0, tune: 0.01, from: 0 }, { pan: 0.5, tune: 0.07, from: 0.02 }];
+const VIOLINS: Desk[] = [
+  { pan: -0.7, tune: -0.07, from: 0.2 },
+  { pan: 0, tune: 0.01, from: 0.55 },
+  { pan: 0.7, tune: 0.08, from: 0.9 }
+];
+const TRUMPETS: Desk[] = [
+  { pan: -0.5, tune: -0.06, from: 0.012 },
+  { pan: 0, tune: 0.01, from: 0 },
+  { pan: 0.5, tune: 0.07, from: 0.02 }
+];
 /** The strings of a piano that nobody has tuned for years. */
-const WORN: Desk[] = [{ pan: -0.3, tune: -0.09, from: 0 }, { pan: 0.3, tune: 0.09, from: 0 }];
+const WORN: Desk[] = [
+  { pan: -0.3, tune: -0.09, from: 0 },
+  { pan: 0.3, tune: 0.09, from: 0 }
+];
 /** A harpsichord key pulls two strings, the second an octave higher. */
-const CHOIRS: Desk[] = [{ pan: -0.15, tune: 0, from: 0 }, { pan: 0.15, tune: 12.02, from: 0 }];
+const CHOIRS: Desk[] = [
+  { pan: -0.15, tune: 0, from: 0 },
+  { pan: 0.15, tune: 12.02, from: 0 }
+];
 
-const ensemble = (desks: Desk[], { dark = 2400, bright = 7600, ...touch }: Take): Maker => (context, out, samples) => (note) => {
-  const { pitch, buffer } = nearest(samples, note.midi);
-  const tone = lowpass(context, dark + (bright - dark) * note.velocity);
-  const gain = context.createGain();
-  const end = shape(gain.gain, note, note.velocity ** 1.3 * 0.6, touch);
-  tone.connect(gain).connect(out);
-  for (const { pan, tune, from } of desks) {
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.playbackRate.value = 2 ** ((note.midi - pitch + tune) / 12);
-    source.connect(side(context, pan, tone));
-    source.start(note.at, from);
-    source.stop(end);
-  }
-};
+const ensemble =
+  (desks: Desk[], { dark = 2400, bright = 7600, ...touch }: Take): Maker =>
+  (context, out, samples) =>
+  (note) => {
+    const { pitch, buffer } = nearest(samples, note.midi);
+    const tone = lowpass(context, dark + (bright - dark) * note.velocity);
+    const gain = context.createGain();
+    const end = shape(gain.gain, note, note.velocity ** 1.3 * 0.6, touch);
+    tone.connect(gain).connect(swell(context, note, out));
+    for (const { pan, tune, from } of desks) {
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.playbackRate.value = 2 ** ((note.midi - pitch + tune) / 12);
+      source.connect(side(context, pan, tone));
+      inflect(context, note, source.detune, end);
+      if (note.stroke?.technique === "mute") tone.frequency.value = 1100;
+      source.start(note.at, from);
+      source.stop(end);
+    }
+  };
 
 /** An amplifier asked for more than it can give: it rounds off every wave, and a note that fades still fills it. */
-const overdriven = (make: Maker): Maker => (context, out, samples) => {
-  const amplifier = context.createWaveShaper();
-  amplifier.curve = Float32Array.from({ length: 2049 }, (_, index) => Math.tanh((index / 1024 - 1) * 14));
-  amplifier.oversample = "2x";
-  const speaker = lowpass(context, 4200);
-  amplifier.connect(speaker).connect(level(context, 0.3, out));
-  return make(context, amplifier, samples);
-};
+const overdriven =
+  (make: Maker): Maker =>
+  (context, out, samples) => {
+    const amplifier = context.createWaveShaper();
+    amplifier.curve = Float32Array.from({ length: 2049 }, (_, index) => Math.tanh((index / 1024 - 1) * 14));
+    amplifier.oversample = "2x";
+    const speaker = lowpass(context, 4200);
+    amplifier.connect(speaker).connect(level(context, 0.3, out));
+    return make(context, amplifier, samples);
+  };
 
 // ─── Invented instruments ────────────────────────────────────────────────
 
@@ -190,7 +229,7 @@ const mist: Maker = (context, out) => {
     tone.frequency.linearRampToValueAtTime(bright, note.at + Math.min(1.4, note.length * 0.7));
     const gain = context.createGain();
     const end = shape(gain.gain, note, note.velocity ** 1.2 * 0.13, { attack: 0.4, release: 1.1 });
-    tone.connect(gain).connect(out);
+    tone.connect(gain).connect(swell(context, note, out));
     const voices: Array<[OscillatorNode, number]> = [
       [sing(context, note, saw, -7), -0.6],
       [sing(context, note, saw, 7), 0.6],
@@ -226,7 +265,7 @@ const choir: Maker = (context, out) => {
   return (note) => {
     const gain = context.createGain();
     const end = shape(gain.gain, note, note.velocity ** 1.2 * 0.24, { attack: 0.2, release: 0.55 });
-    gain.connect(mouth);
+    gain.connect(swell(context, note, mouth));
     const singers = [-9, 1, 10].map((cents, index) => {
       const voice = sing(context, note, buzz, cents);
       voice.connect(side(context, (index - 1) * 0.7, gain));
@@ -256,6 +295,7 @@ const musicbox: Maker = (context, out) => (note) => {
     gain.gain.setValueAtTime(0, note.at);
     gain.gain.linearRampToValueAtTime(strength * note.velocity ** 1.3, note.at + 0.002);
     gain.gain.setTargetAtTime(0, note.at + 0.002, decay);
+    if (note.stroke) gain.gain.setTargetAtTime(0, note.at + note.length, 0.035);
     voice.connect(gain).connect(out);
     voice.start(note.at);
     voice.stop(note.at + decay * 7);
@@ -280,13 +320,18 @@ const ocarina: Maker = (context, out) => {
   return (note) => {
     const gain = context.createGain();
     const end = shape(gain.gain, note, note.velocity ** 1.2 * 0.4, { attack: 0.045, release: 0.13 });
-    gain.connect(out);
+    gain.connect(swell(context, note, out));
     const voice = sing(context, note, clay);
     // The breath reaches the pitch from just below.
-    voice.detune.setValueAtTime(-28, note.at);
-    voice.detune.linearRampToValueAtTime(0, note.at + 0.07);
-    voice.connect(gain);
-    tremble(context, note, [voice], { speed: 4.9, cents: 9, after: 0.3 }, end);
+    if (!note.stroke?.linked) {
+      voice.detune.setValueAtTime(-28, note.at);
+      voice.detune.linearRampToValueAtTime(0, note.at + 0.07);
+    }
+    inflect(context, note, voice.detune, end);
+
+    if (note.stroke?.technique === "mute") voice.connect(lowpass(context, 480)).connect(gain);
+    else voice.connect(gain);
+    if (!note.stroke?.vibrato) tremble(context, note, [voice], { speed: 4.9, cents: 9, after: 0.3 }, end);
     const wind = context.createBufferSource();
     wind.buffer = air;
     wind.loop = true;
@@ -335,7 +380,7 @@ const organ: Maker = (context, out) => {
   return (note) => {
     const gain = context.createGain();
     const end = shape(gain.gain, note, 0.2 * (0.5 + 0.5 * note.velocity), { attack: 0.006, release: 0.05 });
-    gain.connect(out);
+    gain.connect(swell(context, note, out));
     const voice = sing(context, { ...note, midi: note.midi - 12 }, wave);
     voice.connect(gain);
     // The loudspeaker turns in its cabinet.
@@ -346,21 +391,23 @@ const organ: Maker = (context, out) => {
 };
 
 /** Lead, arpeggio or bass of an old console, by its wave and its touch. */
-const console8 = (strengths: number[], peak: number, touch: Touch, cutoff: number, held: number): Maker => (context, out) => {
-  const wave = timbre(context, strengths);
-  const tone = lowpass(context, cutoff);
-  tone.connect(out);
-  return (note) => {
-    const heard = { ...note, length: note.length * held };
-    const gain = context.createGain();
-    const end = shape(gain.gain, heard, peak * (0.55 + 0.45 * note.velocity), touch);
-    const voice = sing(context, note, wave);
-    voice.connect(gain).connect(tone);
-    tremble(context, heard, [voice], { speed: 6, cents: 14, after: 0.22 }, end);
-    voice.start(note.at);
-    voice.stop(end);
+const console8 =
+  (strengths: number[], peak: number, touch: Touch, cutoff: number, held: number): Maker =>
+  (context, out) => {
+    const wave = timbre(context, strengths);
+    const tone = lowpass(context, cutoff);
+    tone.connect(out);
+    return (note) => {
+      const heard = { ...note, length: note.length * held };
+      const gain = context.createGain();
+      const end = shape(gain.gain, heard, peak * (0.55 + 0.45 * note.velocity), touch);
+      const voice = sing(context, note, wave);
+      voice.connect(gain).connect(swell(context, note, tone));
+      tremble(context, heard, [voice], { speed: 6, cents: 14, after: 0.22 }, end);
+      voice.start(note.at);
+      voice.stop(end);
+    };
   };
-};
 
 const TRIANGLE = Array.from({ length: 15 }, (_, index) => (index % 2 ? 0 : (index % 4 ? -1 : 1) / (index + 1) ** 2));
 
@@ -371,7 +418,7 @@ const sub: Maker = (context, out) => {
     const gain = context.createGain();
     const end = shape(gain.gain, note, note.velocity ** 1.2 * 0.5, { attack: 0.012, release: 0.16, sink: { to: 0.62, in: 0.35 } });
     const voice = sing(context, note, wave);
-    voice.connect(gain).connect(out);
+    voice.connect(gain).connect(swell(context, note, out));
     voice.start(note.at);
     voice.stop(end);
   };
@@ -383,31 +430,85 @@ const SEATS: Record<number, number> = { [DRUMS.low]: 0, [DRUMS.bright]: 0.06, [D
 
 const kits = new Map<string, ReturnType<typeof beatKit>>();
 
-const drums = (id: KitId): Maker => (context, out) => {
-  const key = `${id} ${context.sampleRate}`;
-  const waves = kits.get(key) ?? beatKit(id, context.sampleRate);
-  kits.set(key, waves);
-  const skins = new Map(
-    [...waves].map(([midi, { samples, gain }]) => {
-      const buffer = context.createBuffer(1, samples.length, context.sampleRate);
-      buffer.copyToChannel(samples, 0);
-      return [midi, { buffer, seat: level(context, gain, side(context, SEATS[midi], out)) }];
-    })
-  );
-  return (note) => {
-    const skin = skins.get(note.midi);
-    if (!skin) return;
-    const source = context.createBufferSource();
-    source.buffer = skin.buffer;
-    const tone = lowpass(context, 1800 + 16000 * note.velocity ** 1.6);
-    source.connect(tone).connect(level(context, note.velocity ** 1.5, skin.seat));
-    source.start(note.at);
+const drums =
+  (id: KitId): Maker =>
+  (context, out) => {
+    const key = `${id} ${context.sampleRate}`;
+    const waves = kits.get(key) ?? beatKit(id, context.sampleRate);
+    kits.set(key, waves);
+    const skins = new Map(
+      [...waves].map(([midi, { samples, gain }]) => {
+        const buffer = context.createBuffer(1, samples.length, context.sampleRate);
+        buffer.copyToChannel(samples, 0);
+        return [midi, { buffer, seat: level(context, gain, side(context, SEATS[midi], out)) }];
+      })
+    );
+    return (note) => {
+      const skin = skins.get(note.midi);
+      if (!skin) return;
+      const source = context.createBufferSource();
+      source.buffer = skin.buffer;
+      const tone = lowpass(context, 1800 + 16000 * note.velocity ** 1.6);
+      const tap = level(context, note.velocity ** 1.5, skin.seat);
+      if (note.stroke?.technique === "mute") {
+        tone.frequency.value = 1050;
+        tap.gain.setTargetAtTime(0, note.at + 0.033, 0.013);
+      }
+      if (note.stroke) source.detune.value = note.stroke.alternate ? 13 : -9;
+      source.connect(tone).connect(tap);
+      source.start(note.at);
+    };
   };
-};
 
 // ─── The band ────────────────────────────────────────────────────────────
 
+/** Additive models. The body resonances stay fixed as the played pitch moves.
+ * Odd partials dominate the clarinet register. Brass opens with the attack. */
+function model(formants: number[], strength: number[], attack: number, release: number): Maker {
+  return (context, out) => {
+    const wave = timbre(context, strength);
+    const body = context.createGain();
+    let to: AudioNode = body;
+    for (const hz of formants) {
+      const resonance = context.createBiquadFilter();
+      resonance.type = "peaking";
+      resonance.frequency.value = hz;
+      resonance.Q.value = 2.4;
+      resonance.gain.value = 4.5;
+      to.connect(resonance);
+      to = resonance;
+    }
+    to.connect(out);
+    return (note) => {
+      const osc = sing(context, note, wave);
+      const gain = context.createGain();
+      const end = shape(gain.gain, note, 0.115 * note.velocity ** 1.28, { attack, release });
+      inflect(context, note, osc.detune, end);
+      const tone = lowpass(context, 900);
+      tone.frequency.setTargetAtTime(note.stroke?.technique === "mute" ? 650 : 1000 + 6500 * note.velocity ** 2, note.at, attack * 0.55);
+      osc
+        .connect(tone)
+        .connect(gain)
+        .connect(swell(context, note, body));
+      osc.start(note.at);
+      osc.stop(end);
+    };
+  };
+}
+
 const VOICES: Record<VoiceId, { recording?: RecordingId; make: Maker }> = {
+  viola: {
+    make: model(
+      [430, 1550, 2450],
+      SAW.map((v, i) => v * (i === 1 ? 1.6 : 1.2)),
+      0.055,
+      0.25
+    )
+  },
+  oboe: { make: model([1030, 1730, 2960], [0.43, 0.63, 0.58, 0.4, 0.24, 0.27, 0.15, 0.11, 0.09, 0.04], 0.026, 0.14) },
+  clarinet: { make: model([420, 1390], [0.95, 0.065, 0.48, 0.04, 0.25, 0.045, 0.13, 0.03, 0.075, 0.01, 0.036], 0.037, 0.16) },
+  bassoon: { make: model([495, 1230], [0.55, 0.72, 0.47, 0.37, 0.26, 0.14, 0.11, 0.09, 0.06, 0.05, 0.04], 0.044, 0.22) },
+  trombone: { make: model([530, 850, 2110], [0.76, 0.52, 0.35, 0.28, 0.17, 0.12, 0.09, 0.06, 0.055, 0.04, 0.035, 0.02], 0.067, 0.21) },
   piano: { recording: "piano", make: recorded({ attack: 0.001, release: 0.45, dark: 1000, bright: 11000 }) },
   harp: { recording: "harp", make: recorded({ attack: 0.001, release: 1.3, dark: 1900, bright: 14000 }) },
   guitar: { recording: "guitar", make: recorded({ attack: 0.001, release: 0.4, dark: 1500, bright: 11000 }) },
@@ -438,7 +539,15 @@ const VOICES: Record<VoiceId, { recording?: RecordingId; make: Maker }> = {
   ocarina: { make: ocarina },
   sub: { make: sub },
   chip: { make: console8(pulse(0.25), 0.2, { attack: 0.002, release: 0.04, sink: { to: 0.5, in: 0.09 } }, 6500, 0.92) },
-  chipbass: { make: console8(TRIANGLE.map((value, index) => value + pulse(0.5)[index] * 0.12), 0.5, { attack: 0.002, release: 0.03 }, 3500, 0.86) },
+  chipbass: {
+    make: console8(
+      TRIANGLE.map((value, index) => value + pulse(0.5)[index] * 0.12),
+      0.5,
+      { attack: 0.002, release: 0.03 },
+      3500,
+      0.86
+    )
+  },
   ...(Object.fromEntries(KITS.map((id) => [id, { make: drums(id) }])) as Record<KitId, { make: Maker }>)
 };
 
@@ -448,5 +557,26 @@ export const recordingOf = (voice: VoiceId): RecordingId | undefined => VOICES[v
 /** Prepares an instrument that plays into `out`, once its recordings have arrived. */
 export async function createInstrument(context: BaseAudioContext, voice: VoiceId, out: AudioNode): Promise<Play> {
   const { recording, make } = VOICES[voice];
-  return make(context, out, recording ? await recordings(recording) : []);
+  const samples = recording ? await recordings(recording) : [];
+  const play = make(context, out, samples);
+  let pluck: Play | undefined;
+  return (note) => {
+    const t = note.stroke?.technique;
+    if (t === "pizzicato") {
+      // Excite a short plucked string instead of cutting a bowed sample short.
+      pluck ??= recorded({ attack: 0.002, release: 0.15, dark: 1200, bright: 5200, sink: { to: 0.035, in: 0.14 } })(context, out, strings(context, 32, 96));
+      pluck({ ...note, length: Math.min(0.66, note.length), stroke: undefined });
+    } else if (t === "tremolo" || t === "roll") {
+      const hits = Math.max(2, Math.round(note.length * (t === "roll" ? 15 : 10)));
+      const gap = note.length / hits;
+      for (let i = 0; i < hits; i++)
+        play({
+          ...note,
+          at: note.at + i * gap,
+          length: gap * 0.89,
+          velocity: note.velocity * (i % 2 ? 0.63 : 0.84),
+          stroke: { ...note.stroke!, alternate: !!(i % 2), linked: false }
+        });
+    } else play(note);
+  };
 }

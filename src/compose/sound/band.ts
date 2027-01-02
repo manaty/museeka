@@ -23,6 +23,7 @@ const PLACES: Record<PartId, { level: number; pan: number; floor: number }> = {
  * the echo.
  */
 const VOICES: Record<VoiceId, [trim: number, hall: number, echo: number]> = {
+  viola: [2, 0.36, 0.04], oboe: [0, 0.27, 0], clarinet: [1, 0.35, 0], bassoon: [2, 0.24, 0], trombone: [1, 0.32, 0],
   mist: [-2, 0.4, 0],
   strings: [-1.5, 0.42, 0],
   choir: [1, 0.5, 0],
@@ -194,7 +195,7 @@ export class Band {
   }
 
   /** Plays one note of a performance, `at` a moment of the context's clock. */
-  play({ part, midi, velocity, length, nudge, blue }: Sound, at: number, step: number): void {
-    this.channels.get(part)?.play?.({ midi, velocity, at: Math.max(this.context.currentTime, at + nudge), length: length * step, blue });
+  play({ part, midi, velocity, length, nudge, blue, stroke }: Sound, at: number, step: number): void {
+    this.channels.get(part)?.play?.({ midi, velocity, at: Math.max(this.context.currentTime, at + nudge), length: length * step, blue, stroke });
   }
 }

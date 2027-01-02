@@ -241,6 +241,12 @@
     if (!player.wanted && !locked) void player.taste(sounds).catch(noSound);
   }
 
+  export function selectedPassage() {
+    if (land) return gesture==="tide" ? chosen : passage;
+    if (gesture==="tide") return chosen;
+    if (isWhole(gesture)) return passageAt(piece,now??place);
+    return Math.max(0,firstOf(piece,section));
+  }
   export function quiet() {
     player.stop();
     hushCue();
@@ -356,6 +362,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (event.target instanceof Element && event.target.closest("dialog")) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target?.closest("input:not([type=range], [type=radio], [type=checkbox]), select")) return;
     const key = event.key.toLowerCase();

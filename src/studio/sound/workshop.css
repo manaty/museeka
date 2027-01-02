@@ -220,3 +220,19 @@
   margin-top: 8px;
   color: var(--ink-soft);
 }
+.workshop .source-controls {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.workshop .source-controls label {
+  display: grid;
+  gap: 5px;
+}
+.workshop .source-controls small {
+  flex: 1 1 200px;
+}
+.workshop .source-controls a {
+  color: var(--blue);
+}

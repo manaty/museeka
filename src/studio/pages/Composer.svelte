@@ -10,6 +10,8 @@
   import { findPiece, keepPiece } from "../compose/pieces";
   import Start from "../compose/Start.svelte";
   import { words } from "../compose/words";
+  import Interpretation from "../compose/Interpretation.svelte";
+  import { tr } from "../compose/interpret";
   import Workshop from "../compose/Workshop.svelte";
   import Overhead from "../world/Overhead.svelte";
   import { navigate, readRoute, readSubject } from "../router";
@@ -22,6 +24,7 @@
   /** A land may be seen whole, when no gesture is being made. */
   let gesture: Gesture | null = null;
   let workshop: Workshop;
+  let interpreting: number | null = null;
   let notice = "";
   let keepTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -33,6 +36,7 @@
 
   /** The address names the piece on the table, so that the browser's arrows go from one to the other. */
   function openAddress() {
+    interpreting = null;
     const route = readRoute();
     if (route !== "compose" && route !== "world") return;
     const id = readSubject();
@@ -152,6 +156,13 @@
           {#if done.length > 0 && done.every(({ ok }) => ok)}<i aria-hidden="true"></i>{/if}
         </button>
       {/each}
+      <button data-testid="interpret" on:click={()=>{interpreting=workshop.selectedPassage();workshop.quiet()}} title={tr("Interpréter","Interpret")}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 15Q8 1 13 12T22 6M3 20h18"/><circle cx="8" cy="8" r="2"/></svg>
+        <span>{tr("Interpréter","Interpret")}</span>
+      </button>
     </nav>
   </Workshop>
+  {#if interpreting!==null}
+    <Interpretation {piece} passage={interpreting} close={()=>interpreting=null} apply={next=>{workshop.edit(next);interpreting=null}}/>
+  {/if}
 {/if}
