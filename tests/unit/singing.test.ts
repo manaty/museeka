@@ -7,6 +7,7 @@ import { withEnd } from "../../src/compose/game";
 import { writeMidi } from "../../src/compose/files/midi";
 import { ipa, syllables } from "../../src/compose/singing/lyrics";
 import { arrange, choirSchema, sing, setText, ranges } from "../../src/compose/singing/score";
+import { predict } from "../../src/compose/singing/network";
 import { vocalSamples, vocalRate } from "../../src/compose/singing/synth";
 import { musicXML, readMusicXML } from "../../src/compose/singing/musicxml";
 import { rehearsal } from "../../src/studio/compose/choral";
@@ -64,37 +65,80 @@ describe("Choir", () => {
     expect(solo.performance.vocals?.every((n) => n.desk === 1 && n.at + n.length <= 16)).toBe(true);
     expect(rehearsal(p, 0, score, 80, 2, false, 0, true).deskLevels).toEqual([0, 0, 0.78, 0]);
   });
-  it("makes reproducible pitched samples and differentiates pronunciation, voice count and air", () => {
-    const n = sing(score, p.meter, undefined, 128)[0];
-    const base = {
-      ...n,
-      midi: 60,
-      count: 1,
-      vibrato: 0,
-      spread: 0,
-      air: 0,
-      syllable: { text: "a", onset: "", vowel: "a", coda: "" }
-    };
-    const s = vocalSamples(base, 0.45);
-    expect(s.length).toBe(Math.ceil(vocalRate * 0.45));
-    expect(s.every((v) => Number.isFinite(v) && Math.abs(v) < 1)).toBe(true);
-    const energy = (f: number) => {
-      let x = 0,
-        y = 0;
-      for (let i = 2000; i < 8000; i++) {
-        const a = (2 * Math.PI * i * f) / vocalRate;
-        x += s[i] * Math.cos(a);
-        y += s[i] * Math.sin(a);
-      }
-      return Math.hypot(x, y);
-    };
-    expect(energy(261.63)).toBeGreaterThan(energy(285) * 4 + 2);
-    expect(s).toEqual(vocalSamples(base, 0.45));
-    for (const variation of [{ count: 3, spread: 1 }, { air: 0.7 }, { syllable: { ...base.syllable, vowel: "u" } }]) {
-      const b = vocalSamples({ ...base, ...variation }, 0.45);
-      expect(s.some((v, i) => Math.abs(v - b[i]) > 0.01)).toBe(true);
-    }
+  it("applies voicing and coarticulation learned by the acoustic model", () => {
+    const a = predict("a", "l", "m", 0.5);
+    expect(a).toHaveLength(65);
+    expect(a.every(Number.isFinite)).toBe(true);
+    expect(a[64]).toBeGreaterThan(0.8);
+    expect(predict("s", "a", "i", 0.5)[64]).toBeLessThan(0.45);
+    expect(predict("i", "m", "s", 0.15)).not.toEqual(predict("i", "t", "s", 0.15));
+    const phrase = setText(score, "la si", "fr");
+    const line = phrase.lines[0].notes;
+    line[0].length = line[1].at - line[0].at;
+    const notes = sing(phrase, p.meter, undefined, 128, 0, 0);
+    expect(notes[0].after).toBe("s");
+    expect(notes[1].before).toBe("a");
+    line[0].breath = true;
+    expect(sing(phrase, p.meter, undefined, 128, 0, 0)[1].before).toBeUndefined();
   });
+  it("keeps older arrangements on their original engine and saves each passage independently", () => {
+    const legacy = structuredClone(score);
+    delete legacy.engine;
+    expect(score.engine).toBe("neural");
+    const mixed = readPiece({
+      ...p,
+      tide: [
+        { ...p.tide[0], choir: legacy },
+        { ...p.tide[0], choir: score }
+      ]
+    })!;
+    const notes = perform(mixed).vocals!;
+    expect(notes[0].engine).toBeUndefined();
+    expect(notes.at(-1)!.engine).toBe("neural");
+    const first = notes[0];
+    const a = vocalSamples(first, 0.15);
+    expect(a).toEqual(vocalSamples({ ...first, engine: "classic" }, 0.15));
+    expect(a).not.toEqual(vocalSamples({ ...first, engine: "neural" }, 0.15));
+  });
+  it.each(["neural", "classic"] as const)(
+    "makes reproducible pitched samples with %s, varying pronunciation, count and air",
+    (engine) => {
+      const n = sing(score, p.meter, undefined, 128)[0];
+      const base = {
+        ...n,
+        engine,
+        midi: 60,
+        count: 1,
+        vibrato: 0,
+        spread: 0,
+        air: 0,
+        syllable: { text: "a", onset: "", vowel: "a", coda: "" }
+      };
+      const s = vocalSamples(base, 0.45);
+      expect(s.length).toBe(Math.ceil(vocalRate * 0.45));
+      expect(s.every((v) => Number.isFinite(v) && Math.abs(v) < 1)).toBe(true);
+      const energy = (f: number) => {
+        let x = 0,
+          y = 0;
+        for (let i = 2000; i < 8000; i++) {
+          const a = (2 * Math.PI * i * f) / vocalRate;
+          x += s[i] * Math.cos(a);
+          y += s[i] * Math.sin(a);
+        }
+        return Math.hypot(x, y);
+      };
+      expect(energy(261.63)).toBeGreaterThan(energy(285) * 4 + 2);
+      expect(s).toEqual(vocalSamples(base, 0.45));
+      for (const variation of [
+        { count: 3, spread: 1 },
+        { air: 0.7 },
+        { syllable: { ...base.syllable, vowel: "u" } }
+      ]) {
+        const b = vocalSamples({ ...base, ...variation }, 0.45);
+        expect(s.some((v, i) => Math.abs(v - b[i]) > 0.01)).toBe(true);
+      }
+    }
+  );
   it("round trips written pitches and lyrics across a barline and rejects unsupported notation", () => {
     const test = structuredClone(sung);
     test.lines[0].notes = [{ ...test.lines[0].notes[0], at: 12, length: 9, text: "A&B", breath: true }];

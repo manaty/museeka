@@ -48,7 +48,11 @@ export const fileName = ({ name }: Piece) =>
 /** Lines a game owes to the people who recorded the instruments. */
 export const creditsOf = (piece: Piece) => {
   const recordings = new Set(layersOf(piece).flatMap(({ voice }) => recordingOf(voice) ?? []));
-  return words.takeaway.credits(piece.name || words.start.untitled, [...recordings].map((id) => words.takeaway.recordings[id]));
+  const credits = words.takeaway.credits(piece.name || words.start.untitled, [...recordings].map((id) => words.takeaway.recordings[id]));
+  if (!piece.tide.some((block) => block.choir?.engine === "neural")) return credits;
+  return credits + "\nMuseeka · Piper fr_FR-siwis-medium (rhasspy) → Museeka acoustic model\n" +
+    "SIWIS · Yamagishi, Honnet, Garner & Lazaridis, University of Edinburgh (2017)\n" +
+    "https://doi.org/10.7488/ds/1705 · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/\n";
 };
 
 /** Everything a game needs to play a piece and follow the player's adventure with it. */

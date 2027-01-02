@@ -19,6 +19,7 @@ const line = z.object({
     .refine((ns) => ns.every((n, i) => n.at + n.length <= 128 && (!i || ns[i - 1].at + ns[i - 1].length <= n.at)))
 });
 export const choirSchema = z.object({
+  engine: z.enum(["classic", "neural"]).optional(),
   language: z.enum(["fr", "en"]),
   lyrics: z.string().max(2000),
   air: fraction,

@@ -11,6 +11,7 @@ test("conduct, transfer a score, render a solo and undo a vocal arrangement", as
   await by("scene-ocean").click();
   await page.waitForTimeout(500);
   await by("choir").click();
+  await expect(by("voice-neural")).toHaveAttribute("aria-pressed", "true");
   await by("lyrics").fill("Bonjour _ le monde");
   await by("align-lyrics").click();
   await expect(by("sing-note").first()).toContainText("Bon");
@@ -34,6 +35,11 @@ test("conduct, transfer a score, render a solo and undo a vocal arrangement", as
   expect(audio.subarray(44, 80000).some((x) => x !== 0)).toBe(true);
   const a = JSON.parse((await grab("↓ Osage JSON")).toString());
   expect(a.layers[0].pcm).toMatch(/[1-9a-f]/);
+  await by("voice-classic").click();
+  const classic = JSON.parse((await grab("↓ Osage JSON")).toString());
+  expect(a.layers[0].pcm.length).toBe(classic.layers[0].pcm.length);
+  expect(a.layers[0].pcm === classic.layers[0].pcm).toBe(false);
+  await by("voice-neural").click();
   await by("phonemes").fill("mi");
   const b = JSON.parse((await grab("↓ Osage JSON")).toString());
   expect(a.layers[0].pcm === b.layers[0].pcm).toBe(false);
@@ -42,6 +48,7 @@ test("conduct, transfer a score, render a solo and undo a vocal arrangement", as
   await by("sing-note").nth(1).click();
   await by("voice-pitch").selectOption("70");
   await by("phonemes").fill("ʒuʁ");
+  await by("voice-classic").click();
   await by("apply-choir").click();
   await expect.poll(saved).toContain("ʒuʁ");
   await by("undo").click();
@@ -54,6 +61,7 @@ test("conduct, transfer a score, render a solo and undo a vocal arrangement", as
   await by("choir").click();
   await expect(by("sing-note").first()).toContainText("Bon");
   await by("sing-note").nth(1).click();
+  await expect(by("voice-classic")).toHaveAttribute("aria-pressed", "true");
   await expect(by("voice-pitch")).toHaveValue("70");
   await expect(by("phonemes")).toHaveValue("ʒuʁ");
   expect(await page.locator("dialog").evaluate((e) => e.clientWidth >= e.scrollWidth)).toBe(true);
@@ -79,6 +87,10 @@ test("conduct a draft with a gesture, sing typed text without an explicit alignm
   await expect(page.getByRole("slider", { name: "Tempo", exact: true })).toHaveValue("110");
   await by("choir-play").click();
   await expect(by("sing-note").first()).toContainText("Une");
+  await by("voice-classic").click();
+  await expect(by("choir-play")).toHaveAttribute("aria-pressed", "true");
+  await by("voice-neural").click();
+  await expect(by("choir-play")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("dialog .baton").first()).toBeVisible();
   await by("choir-play").click();
   await page.getByRole("button", { name: "Effacer", exact: true }).click();
